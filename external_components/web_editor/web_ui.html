@@ -3243,8 +3243,13 @@ async function renderDiagnostics() {
   const syncBtn = el('button', { class: 'btn primary', onclick: async () => {
     const r = await api('/api/ntp_sync', {});
     if (r.ok) {
-      await loadNtp();
       showMessage('NTP sync requested', 'ok');
+      // Give the device a moment to apply the sync, then mirror the synced time
+      // into the Set Date / Set Time fields so it can be written to the RTC.
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await loadNtp();
+      const st = await api('/api/ntp_status');
+      if (st.ok && st.data && st.data.ntp_server_time) fillRtcInputsFromEpoch(st.data.ntp_server_time);
     } else {
       showMessage('NTP sync failed: ' + ((r.data && r.data.error) || r.status), 'bad');
     }
@@ -3263,6 +3268,13 @@ async function renderDiagnostics() {
   const rtcDetected = el('span', {}, '--');
   const dateInput = el('input', { type: 'date' });
   const timeInput = el('input', { type: 'time', step: 1 });
+
+  function fillRtcInputsFromEpoch(epochSeconds) {
+    const d = new Date(epochSeconds * 1000);
+    const pad = (n, w) => String(n).padStart(w, '0');
+    dateInput.value = pad(d.getFullYear(), 4) + '-' + pad(d.getMonth() + 1, 2) + '-' + pad(d.getDate(), 2);
+    timeInput.value = pad(d.getHours(), 2) + ':' + pad(d.getMinutes(), 2) + ':' + pad(d.getSeconds(), 2);
+  }
 
   async function loadRtc() {
     const r = await api('/api/rtc/time');
@@ -3283,9 +3295,10 @@ async function renderDiagnostics() {
 
   const setBtn = el('button', { class: 'btn primary', onclick: async () => {
     const d = dateInput.value;
-    const t = timeInput.value;
+    let t = timeInput.value;
     if (!d || !t) { showMessage('Enter both date and time', 'bad'); return; }
-    const r = await api('/api/rtc/set', { method: 'POST', body: JSON.stringify({ date: d, time: t }) });
+    if (t.length === 5) t += ':00';
+    const r = await api('/api/rtc/set', { date: d, time: t });
     if (r.ok) {
       showMessage('RTC time set', 'ok');
       loadRtc();
@@ -3295,7 +3308,7 @@ async function renderDiagnostics() {
   } }, 'Set RTC Time');
 
   const probeBtn = el('button', { class: 'btn', onclick: async () => {
-    const r = await api('/api/addons/detection', { method: 'POST' });
+    const r = await api('/api/addons/detection', {});
     if (r.ok) {
       await loadRtc();
       showMessage('I2C re-probed', 'ok');
@@ -3325,6 +3338,59 @@ async function renderDiagnostics() {
       'Set the date/time here for standalone operation when NTP is unavailable.'));
   const cfgRes = await api('/api/config');
   const savedLevel = (cfgRes.ok && cfgRes.data && cfgRes.data.config && cfgRes.data.config['config.log_level'] != null) ? cfgRes.data.config['config.log_level'] : 3;
+  const levelSelect = el('select', { onchange: async () => {
+    const level = parseInt(levelSelect.value, 10);
+    const r = await api('/api/log_level', { level: level });
+    await api('/api/config', { version: state.configVersion, config: { 'config.log_level': level } });
+    if (r.ok) showMessage('Log level set', 'ok'); else showMessage('Failed: ' + r.status, 'bad');
+  } },
+    el('option', { value: '0' }, 'NONE'),
+    el('option', { value: '1' }, 'ERROR'),
+    el('option', { value: '2' }, 'WARN'),
+    el('option', { value: '3' }, 'INFO'),
+    el('option', { value: '4' }, 'DEBUG'),
+    el('option', { value: '5' }, 'VERBOSE'));
+  levelSelect.value = String(savedLevel);
+  const section3 = el('div', { class: 'card' },
+    el('div', { class: 'section-title' }, 'Logs'),
+    el('h3', {}, 'Device logs'),
+    el('p', { class: 'muted small', style: 'margin: 0' }, 'Download captured logs (500-line ring buffer) and adjust log verbosity.'),
+    el('div', { class: 'row-actions' },
+      el('a', { class: 'btn', href: '/api/logs', target: '_blank', rel: 'noopener' }, 'Download logs'),
+      el('label', { style: 'min-width: 180px' }, 'Log level', levelSelect)));
+
+  const backupsRes = await api('/api/backups');
+  const backups = (backupsRes.ok && backupsRes.data && Array.isArray(backupsRes.data.backups)) ? backupsRes.data.backups : [];
+  const backupView = el('pre', { class: 'view hidden' });
+  const backupList = el('ul', { class: 'backups' }, backups.map((b) => el('li', {},
+    el('span', {}, new Date(b.mtime * 1000).toLocaleString()),
+    el('button', { class: 'btn icon', onclick: async () => {
+      const got = await api('/api/backups/' + encodeURIComponent(b.name));
+      if (!got.ok) return showMessage((got.data && got.data.error) || 'Failed to load backup', 'bad');
+      backupView.textContent = got.data.text; backupView.classList.remove('hidden'); backupView.scrollIntoView({ behavior: 'smooth' });
+    } }, 'View'),
+    el('button', { class: 'btn icon', onclick: async () => {
+      if (!confirm('Restore the settings from ' + new Date(b.mtime * 1000).toLocaleString() + '? The current file is backed up first.')) return;
+      const raw = await api('/api/raw');
+      if (!raw.ok) return showMessage((raw.data && raw.data.error) || 'Failed to read settings', 'bad');
+      const restored = await api('/api/restore', { name: b.name, version: raw.data.version });
+      if (!restored.ok) return showMessage('Not restored: ' + ((restored.data && restored.data.error) || 'unknown'), 'bad');
+      showMessage('Restored; the display updates within a second', 'ok');
+      state.model = null; setDirty(false); renderDiagnostics();
+    } }, 'Restore'))));
+  const section4 = el('div', { class: 'card' },
+    el('div', { class: 'section-title' }, 'Backups'),
+    el('h3', {}, 'Restore or inspect saved settings'),
+    el('p', { class: 'muted small', style: 'margin: 0' }, 'A copy is kept automatically before every change (latest 30). Restore creates a backup of the current file first.'),
+    backups.length ? backupList : el('p', { class: 'muted', style: 'margin:0' }, 'No backups yet.'),
+    backupView);
+
+  root.replaceChildren(
+    el('div', { class: 'page-head' },
+      el('div', {}, el('div', { class: 'section-title' }, 'Diagnostics'), el('h3', {}, 'Display, time, and logs')),
+      el('span', { class: 'pill' }, 'Troubleshooting')),
+    el('div', { class: 'stack' }, section1, section2, section3, section4));
+}
 
 function relayIds(row) { return row.entries.filter(e => e.btn.className.includes('on')).map(e => e.info.id); }
 function relayDuration(row) { const onEntries = row.entries.filter(e => e.btn.className.includes('on')); return onEntries.length ? (onEntries[0].dur ? onEntries[0].dur.value : '') : ''; }
