@@ -420,9 +420,293 @@ pre.view { overflow: auto; max-height: 55vh; border-radius: 14px; padding: 12px;
 pre.view { overflow: auto; max-height: 55vh; border-radius: 14px; padding: 12px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: rgba(0,0,0,0.25); }
 .backup-row pre.view { border-radius: 0 0 var(--radius-md) var(--radius-md); margin: 0; }
 
-.addon-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 10px 0; }
-.addon-card h3 { font-size: 16px; }
-.addon-desc { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 0; }
+/* Add-on marketplace — modern, touch-friendly cards.
+   Active (enabled) cards pop with full colour + glow; disabled cards dim
+   and go grayscale with an "Off" flag so state is obvious at a glance. */
+.addon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 12px;
+  margin: 12px 0 2px;
+}
+.addon-card {
+  position: relative;
+  border-radius: var(--radius-lg);
+  padding: 16px 16px 18px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+  transition: transform .12s ease, opacity .2s ease, filter .2s ease,
+    border-color .2s ease, box-shadow .2s ease;
+}
+.addon-card:active { transform: scale(0.996); }
+.addon-card.active {
+  border-color: rgba(34, 211, 238, 0.4);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.25), var(--shadow);
+}
+.addon-card.active .addon-title { color: var(--text-strong); }
+.addon-card.disabled {
+  opacity: 0.62;
+  filter: grayscale(0.55);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+.addon-card.disabled .addon-title,
+.addon-card.disabled .addon-sub { color: var(--text-dim); }
+.addon-card.disabled::before {
+  content: "Off";
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.4);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* Card header: title/desc on left, controls on right */
+.addon-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+@media (max-width: 640px) {
+  .addon-head { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .addon-controls { width: 100%; justify-content: space-between; }
+}
+.addon-info { flex: 1; min-width: 0; }
+.addon-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-strong);
+  margin: 0 0 2px;
+  letter-spacing: -0.01em;
+}
+.addon-sub {
+  font-size: 11.5px;
+  color: var(--text-dim);
+  margin: 0;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.addon-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* State toggle — single On/Off button replacing pill + enable/disable button */
+.addon-toggle {
+  min-width: 60px;
+  height: 36px;
+  min-height: 0;
+  border-radius: 999px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all .18s ease;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.addon-toggle.on {
+  background: linear-gradient(135deg, #22c55e, #16a34a);
+  color: #052e15;
+  border-color: rgba(34, 197, 94, 0.5);
+  box-shadow: 0 4px 12px rgba(34, 197, 94, 0.25);
+}
+.addon-toggle.off {
+  background: transparent;
+  color: var(--text-dim);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: none;
+}
+.addon-toggle:hover:not(:disabled) { filter: brightness(1.12); }
+.addon-toggle:active:not(:disabled) { transform: scale(0.96); }
+.addon-toggle:disabled { opacity: 0.5; cursor: default; }
+.addon-card.disabled .addon-toggle { opacity: 0.95; }
+
+/* Detection status chip */
+.detect-chip {
+  height: 28px;
+  min-height: 0;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+}
+.detect-chip .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+.detect-chip.detected {
+  background: rgba(34, 197, 94, 0.14);
+  color: #a7f3d0;
+  border-color: rgba(34, 197, 94, 0.4);
+}
+.detect-chip.detected .dot { box-shadow: 0 0 10px rgba(34, 197, 94, 0.7); }
+.detect-chip.notdetected {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-dim);
+  border-color: var(--border);
+}
+.detect-chip.notdetected .dot { opacity: 0.45; }
+.detect-chip.warn {
+  background: rgba(251, 191, 36, 0.14);
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.4);
+}
+.detect-chip.warn .dot { box-shadow: 0 0 10px rgba(251, 191, 36, 0.6); }
+.detect-chip.none {
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted);
+  border-color: transparent;
+}
+.detect-chip.checking {
+  background: rgba(59, 130, 246, 0.14);
+  color: #bfdbfe;
+  border-color: rgba(59, 130, 246, 0.4);
+}
+.detect-chip.checking .dot {
+  animation: detectPulse 1.2s ease-in-out infinite;
+}
+@keyframes detectPulse {
+  0%, 100% { opacity: 0.45; transform: scale(1); }
+  50% { opacity: 0.95; transform: scale(1.25); }
+}
+
+/* Re-detect icon button — subtle, only for auto-addons awaiting detection */
+button.addon-redetect {
+  width: 34px;
+  height: 34px;
+  min-height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all .15s ease;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+button.addon-redetect:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+button.addon-redetect[hidden] { display: none !important; }
+
+/* Details expansion */
+.addon-details {
+  margin-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.addon-details summary {
+  padding: 8px 0;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.addon-details summary::-webkit-details-marker { display: none; }
+.addon-details summary::marker { content: ""; }
+.addon-details-body {
+  padding: 10px 0 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-dim);
+}
+.addon-info-line {
+  margin: 0 0 4px;
+  padding-left: 10px;
+  border-left: 2px solid rgba(255, 255, 255, 0.06);
+  color: var(--text-dim);
+}
+.addon-details-body .detail-line {
+  margin: 0 0 5px;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.addon-details-body .detail-line .tag {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--primary-2);
+  min-width: 72px;
+  letter-spacing: 0.04em;
+}
+.addon-details-body .detail-line .val {
+  overflow-wrap: anywhere;
+  color: var(--text-dim);
+}
+
+/* PaHub channel map */
+.channel-map {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 6px 0 0;
+}
+.channel-chip {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.02);
+}
+.channel-chip.active {
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #a7f3d0;
+  background: rgba(34, 197, 94, 0.12);
+}
+.channel-chip.empty { color: var(--text-dim); border-color: rgba(255, 255, 255, 0.07); }
+
+@media (max-width: 640px) {
+  .addon-card { padding: 14px 14px 16px; }
+  .addon-toggle { min-width: 52px; height: 32px; font-size: 11px; padding: 0 10px; }
+  .detect-chip { font-size: 10px; padding: 0 8px; height: 26px; }
+}
 
 .progress-end-bar { position: relative; height: 105px; border-radius: 24px; overflow: hidden; background: #fff; border: 8px solid #000; width: 100%; box-sizing: border-box; }
 .progress-band { position: absolute; top: 0; height: 100%; }
@@ -3045,8 +3329,8 @@ async function renderAddonMarketplace() {
   let market = document.getElementById('addon-marketplace');
   if (!market) {
     market = el('section', { id: 'addon-marketplace', class: 'card' },
-      el('h3', {}, 'Add-ons 🔧'),
-      el('p', { class: 'muted small', style: 'margin: 0' }, 'Hardware add-on drivers are compiled into the firmware. Enable detected hardware with a tap — no manual pin or address config needed. Disabled add-ons hide their related config throughout the UI.'),
+      el('h3', {}, 'Add-ons'),
+      el('p', { class: 'muted small', style: 'margin: 0' }, 'Hardware add-on drivers are compiled into the firmware. Tap On/Off to enable or disable each add-on. Detected hardware is shown on the chip; disabled cards are dimmed and their config is hidden throughout the UI.'),
       el('div', { class: 'addon-grid' }));
     $('tab-config').prepend(market);
   }
@@ -3054,77 +3338,123 @@ async function renderAddonMarketplace() {
   const det = addonDetection || {};
   grid.replaceChildren();
   for (const a of ADDONS) {
-    const intent = state.configValues[`config.addons.${a.key}`] === true;
-    const detected = det[a.key] === true;
-    // Manual enable overrides detection gating for auto-addons (rtc, pahub, wifi).
-    // User can force-enable even if auto-detection failed; detection is informational.
-    const enabled = intent;
-    const showDetail = enabled || detected;
-    const pillCls = a.auto ? (detected ? (intent ? 'enabled' : 'detected') : 'notdetected') : 'manual';
-    const pillText = a.auto ? (detected ? (intent ? 'Enabled' : 'Detected') : 'Not detected') : 'Manual';
-    // Enable button is never disabled for manual override; only auto-gating shows disabled state visually.
-    const btnDisabled = false;
-    const btnText = intent ? 'Disable' : 'Enable';
-    const btnCls = intent ? 'btn danger' : 'btn primary';
+    const intent = state.configValues && state.configValues[`config.addons.${a.key}`] === true;
+    const detected = det && det[a.key] === true;
+    // Effective enable: auto-addons (rtc, pahub, wifi) need both intent and detection;
+    // manual add-ons (relays, pushbutton, uart) need intent only.
+    const enabled = intent && (!a.auto || detected);
+    const showDetail = enabled || detected || intent;
 
-    const infoLines = (a.info || []).map((line) => el('div', { class: 'muted small', style: 'margin: 2px 0' }, line));
-    // PaHub per-channel detection results.
+    // Detection chip state.
+    let chipCls, chipText;
+    if (!a.auto) { chipCls = 'none'; chipText = '—'; }
+    else if (detected) { chipCls = 'detected'; chipText = 'Detected'; }
+    else if (intent) { chipCls = 'warn'; chipText = 'Not detected'; }  // forced on but unseen
+    else { chipCls = 'notdetected'; chipText = 'Not detected'; }
+
+    const cardCls = 'addon-card' + (intent ? ' active' : ' disabled');
+
+    // Detail lines (info + per-channel detection map).
+    const infoLines = [];
+    for (const line of (a.info || [])) {
+      const sep = line.indexOf(':');
+      if (sep > 0) {
+        infoLines.push(el('div', { class: 'detail-line' },
+          el('span', { class: 'tag' }, line.slice(0, sep).trim()),
+          el('span', { class: 'val' }, line.slice(sep + 1).trim())));
+      } else {
+        infoLines.push(el('div', { class: 'addon-info-line' }, line));
+      }
+    }
+    // PaHub per-channel map.
     if (a.key === 'pahub' && det.pahub) {
       const mask = det.pahub_channel_mask || 0;
-      const rtcCh = Number.isInteger(det.pahub_rtc_channel) ? det.pahub_rtc_channel : -1;
-      const relayCh = Number.isInteger(det.pahub_relay_channel) ? det.pahub_relay_channel : -1;
       const chAddrs = det.pahub_channel_addrs || [];
-      const chInfo = [];
+      const chips = [];
       for (let ch = 0; ch < 8; ch++) {
         const bit = 1 << ch;
-        if (mask & bit) {
-          const addr = chAddrs[ch] || 0;
-          let label = `0x${addr.toString(16)}`;
-          if (addr === 81) label = 'RTC (PCF8563/HYM8563)';
-          else if (addr === 38) label = '4Relay (0x26)';
-          chInfo.push(`Ch${ch}: ${label}`);
-        } else {
-          chInfo.push(`Ch${ch}: —`);
-        }
+        const active = mask & bit;
+        const addr = chAddrs[ch] || 0;
+        let label = `Ch${ch}`;
+        if (active && addr === 81) label += ' · RTC';
+        else if (active && addr === 38) label += ' · 4Relay';
+        chips.push(el('span', {
+          class: 'channel-chip ' + (active ? 'active' : 'empty'),
+          title: active ? `Channel ${ch}: 0x${addr.toString(16)}` : `Channel ${ch}: empty`
+        }, label));
       }
-      infoLines.push(el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'PaHub channels: ' + chInfo.join('  ')));
+      infoLines.push(el('div', { class: 'detail-line' },
+        el('span', { class: 'tag' }, 'PaHub channels'),
+        el('div', { class: 'channel-map', style: 'margin-top: 4px' }, ...chips)));
+      const rtcCh = Number.isInteger(det.pahub_rtc_channel) ? det.pahub_rtc_channel : -1;
+      const relayCh = Number.isInteger(det.pahub_relay_channel) ? det.pahub_relay_channel : -1;
       if (rtcCh >= 0) {
-        infoLines.push(el('div', { class: 'muted small ok', style: 'margin-top: 2px' }, `RTC (0x51) detected on PaHub channel ${rtcCh}`));
+        infoLines.push(el('div', { class: 'detail-line' },
+          el('span', { class: 'tag' }, 'RTC (0x51)'),
+          el('span', { class: 'val' }, `PaHub channel ${rtcCh}`)));
       }
       if (relayCh >= 0) {
-        infoLines.push(el('div', { class: 'muted small ok', style: 'margin-top: 2px' }, `Relay unit (0x26) detected on PaHub channel ${relayCh}`));
+        infoLines.push(el('div', { class: 'detail-line' },
+          el('span', { class: 'tag' }, 'Relay unit (0x26)'),
+          el('span', { class: 'val' }, `PaHub channel ${relayCh}`)));
       }
     }
     if (a.key === 'relays' && det.relay_unit) {
       const relayCh = Number.isInteger(det.pahub_relay_channel) ? det.pahub_relay_channel : -1;
-      infoLines.push(el('div', { class: 'muted small ok', style: 'margin-top: 2px' },
-        relayCh >= 0 ? `Relay unit (0x26) detected on PaHub channel ${relayCh}` : 'Relay unit (0x26) detected directly on the I2C bus'));
+      infoLines.push(el('div', { class: 'detail-line' },
+        el('span', { class: 'tag' }, 'Relay unit'),
+        el('span', { class: 'val' },
+          relayCh >= 0 ? `PaHub channel ${relayCh}` : 'Direct on I2C bus')));
     }
-    const detail = el('details', { class: 'card fold', open: false },
+
+    const details = showDetail ? el('details', { class: 'addon-details', open: false },
       el('summary', {},
         el('span', { class: 'chevron', 'aria-hidden': 'true' }, '▸'),
-        el('span', { class: 'fold-date' }, 'Configuration'),
-        el('span', { class: 'fold-count muted' }, 'details')),
-      el('div', { class: 'fold-body' },
-        ...infoLines));
-    const redetectBtn = el('button', { class: 'btn sm', title: 'Re-detect hardware', onclick: async () => {
-      const result = await api('/api/addons/detection', { method: 'POST' });
-      if (result.ok) {
-        addonDetection = result.data;
-        renderAddonMarketplace();
-        showMessage('Hardware detection re-run', 'ok');
-      } else {
-        showMessage('Re-detect failed: ' + (result.data && result.data.error), 'bad');
-      }
-    } }, 'Re-detect');
-    const card = el('div', { class: 'addon-card' },
-      el('h3', {}, a.label),
-      el('p', { class: 'addon-desc' }, a.desc),
-      el('div', { class: 'row-actions', style: 'margin-top: 8px; gap: 8px' },
-        el('span', { class: `pill ${pillCls}` }, pillText),
-        a.auto ? redetectBtn : null,
-        el('button', { class: btnCls, disabled: btnDisabled, onclick: () => toggleAddon(a.key, !intent) }, btnText)),
-      showDetail ? detail : null);
+        'Details'),
+      el('div', { class: 'addon-details-body' },
+        ...infoLines)) : null;
+
+    // Re-detect only for auto-addons that have not yet been detected; hidden once
+    // hardware is found (nothing to re-detect) and never for manual add-ons.
+    const showRedetect = a.auto && !detected;
+
+    const card = el('div', { class: cardCls },
+      el('div', { class: 'addon-head' },
+        el('div', { class: 'addon-info' },
+          el('div', { class: 'addon-title' }, a.label),
+          el('div', { class: 'addon-sub' }, a.desc)),
+        el('div', { class: 'addon-controls' },
+          el('button', {
+            class: 'addon-toggle ' + (intent ? 'on' : 'off'),
+            onclick: () => toggleAddon(a.key, !intent)
+          }, intent ? 'On' : 'Off'),
+          el('span', { class: 'detect-chip ' + chipCls },
+            el('span', { class: 'dot' }), chipText),
+          showRedetect ? el('button', {
+            class: 'addon-redetect', title: 'Re-detect hardware',
+            'aria-label': 'Re-detect ' + a.label,
+            onclick: async (ev) => {
+              const btn = ev.currentTarget;
+              const chip = card.querySelector('.detect-chip');
+              btn.disabled = true;
+              btn.textContent = '⟳';
+              chip.className = 'detect-chip checking';
+              chip.querySelector('.dot');
+              chip.textContent = 'Checking…';
+              chip.insertAdjacentHTML('afterbegin', '<span class="dot"></span>');
+              const result = await api('/api/addons/detection', { method: 'POST' });
+              btn.disabled = false;
+              if (result.ok) {
+                addonDetection = result.data;
+                await renderAddonMarketplace();
+                showMessage('Hardware re-detected', 'ok');
+              } else {
+                await renderAddonMarketplace();
+                showMessage('Re-detect failed: ' + (result.data && result.data.error), 'bad');
+              }
+            }
+          }, '⟳') : null)),
+      details ? details : null);
     grid.append(card);
   }
 }
@@ -3136,6 +3466,7 @@ async function toggleAddon(key, next) {
   if (!result.ok) { showMessage(`Not saved: ${result.data.error}`); return; }
   showMessage('Saved; reloading configuration', 'ok');
   loadConfig();
+  await renderAddonMarketplace();
   if (state.tab === 'config') await renderConfig();
 }
 
