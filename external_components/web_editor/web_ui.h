@@ -589,11 +589,6 @@ pre.view { overflow: auto; max-height: 55vh; border-radius: 14px; padding: 12px;
   border-color: rgba(251, 191, 36, 0.4);
 }
 .detect-chip.warn .dot { box-shadow: 0 0 10px rgba(251, 191, 36, 0.6); }
-.detect-chip.none {
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--muted);
-  border-color: transparent;
-}
 .detect-chip.checking {
   background: rgba(59, 130, 246, 0.14);
   color: #bfdbfe;
@@ -722,7 +717,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.264</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.265</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -752,7 +747,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.264</span>
+    <span class="header-version">v2026.11.265</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -3358,12 +3353,13 @@ async function renderAddonMarketplace() {
     const enabled = intent && (!a.auto || detected);
     const showDetail = enabled || detected || intent;
 
-    // Detection chip state.
-    let chipCls, chipText;
-    if (!a.auto) { chipCls = 'none'; chipText = '—'; }
-    else if (detected) { chipCls = 'detected'; chipText = 'Detected'; }
-    else if (intent) { chipCls = 'warn'; chipText = 'Not detected'; }  // forced on but unseen
-    else { chipCls = 'notdetected'; chipText = 'Not detected'; }
+    // Detection chip state — only auto-addons (rtc, pahub, wifi) are detected
+    // by the engine; manual add-ons (relays, pushbutton, uart) show no chip.
+    let chipCls, chipText, showChip;
+    if (!a.auto) { showChip = false; }
+    else if (detected) { showChip = true; chipCls = 'detected'; chipText = 'Detected'; }
+    else if (intent) { showChip = true; chipCls = 'warn'; chipText = 'Not detected'; }  // forced on but unseen
+    else { showChip = true; chipCls = 'notdetected'; chipText = 'Not detected'; }
 
     const cardCls = 'addon-card' + (intent ? ' active' : ' disabled');
 
@@ -3441,8 +3437,8 @@ async function renderAddonMarketplace() {
             class: 'addon-toggle ' + (intent ? 'on' : 'off'),
             onclick: () => toggleAddon(a.key, !intent)
           }, intent ? 'On' : 'Off'),
-          el('span', { class: 'detect-chip ' + chipCls },
-            el('span', { class: 'dot' }), chipText),
+          showChip ? el('span', { class: 'detect-chip ' + chipCls },
+            el('span', { class: 'dot' }), chipText) : null,
           showRedetect ? el('button', {
             class: 'addon-redetect', title: 'Re-detect hardware',
             'aria-label': 'Re-detect ' + a.label,
