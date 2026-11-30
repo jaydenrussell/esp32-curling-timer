@@ -470,6 +470,21 @@ pre.view { overflow: auto; max-height: 55vh; border-radius: 14px; padding: 12px;
   background: rgba(0, 0, 0, 0.35);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
+.addon-card.active::before {
+  content: "On";
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.9);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(34, 197, 94, 0.25);
+  border: 1px solid rgba(34, 197, 94, 0.5);
+}
 
 /* Card header: title/desc on left, controls on right */
 .addon-head {
@@ -505,6 +520,14 @@ pre.view { overflow: auto; max-height: 55vh; border-radius: 14px; padding: 12px;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+}
+
+/* Detection chip — sits under the Enable/Disable toggle section. */
+.addon-detect {
+  margin-top: 8px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
 }
 
 /* State toggle — single On/Off button replacing pill + enable/disable button */
@@ -1474,7 +1497,7 @@ function buildQuickForm() {
   const stonesPerEnd = el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric', value: '8', 'aria-label': 'Stones per end' });
   const endCount = el('input', { type: 'number', min: 1, max: 12, step: 1, inputmode: 'numeric', value: '8', 'aria-label': 'Total number of ends' });
   const untimedEnds = el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric', value: '0', 'aria-label': 'Ends after expiration' });
-  const countdownSecondsBefore = el('input', { type: 'number', min: 0, max: 3600, step: 60, inputmode: 'numeric', value: '0', 'aria-label': 'Countdown Clock Expiration seconds before buzzer' });
+  const countdownSecondsBefore = el('input', { type: 'number', min: 0, max: 60, step: 1, inputmode: 'numeric', value: '0', 'aria-label': 'Countdown Clock Expiration minutes before buzzer' });
   let pregameOn = true;
   let paceOn = true;
   let showProgressOn = true;
@@ -1493,7 +1516,7 @@ function buildQuickForm() {
   untimedTotalBtn.onclick = (event) => { untimedTotalOn = !untimedTotalOn; event.target.className = 'check-toggle ' + (untimedTotalOn ? 'on' : 'off'); refreshPreview(); };
   replaceBtn.onclick = (event) => { replaceOn = !replaceOn; event.target.className = 'check-toggle ' + (replaceOn ? 'on' : 'off'); refreshPreview(); };
 
-  const options = () => ({ pregame: pregameOn, pace_of_play: paceOn, replace_conflicts: replaceOn, show_progress_through_end: showProgressOn, total_time_includes_untimed_ends: untimedTotalOn, countdown_seconds_before: secondsValue(countdownSecondsBefore.value) || 0 });
+  const options = () => ({ pregame: pregameOn, pace_of_play: paceOn, replace_conflicts: replaceOn, show_progress_through_end: showProgressOn, total_time_includes_untimed_ends: untimedTotalOn, countdown_seconds_before: minutesToSeconds(countdownSecondsBefore.value) || 0 });
 
   // Outputs driven from global settings: only enabled relays are offered,
   // each with its own duration field for Countdown Clock Start, Countdown Clock Expiration,
@@ -1656,7 +1679,7 @@ function buildQuickForm() {
     stonesPerEnd.value = String(preset.stones_per_end);
     endCount.value = String(preset.end_count);
     untimedEnds.value = String(preset.untimed_ends);
-    countdownSecondsBefore.value = String(preset.countdown_seconds_before || 0);
+    countdownSecondsBefore.value = String(Math.round((preset.countdown_seconds_before || 0) / 60));
 
     pregameOn = !!preset.options.pregame;
     paceOn = !!preset.options.pace_of_play;
@@ -1826,7 +1849,7 @@ function buildQuickForm() {
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Full Game Time (minutes)', minutes)),
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      labelFor('Countdown Clock Expiration (seconds)', countdownSecondsBefore),
+      labelFor('Countdown Clock Expiration (minutes)', countdownSecondsBefore),
       el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Seconds before the buzzer at which the countdown reaches zero when full game countdown is off.')),
     el('div', { class: 'grid2', style: 'gap: 12px' },
       el('div', { class: 'field' },
@@ -2371,7 +2394,7 @@ function openScheduleGameModal(dayKey, entries, rerender) {
   const endsIn = el('input', { type: 'number', min: 1, max: 12, value: '8', placeholder: 'ends' });
   const stonesIn = el('input', { type: 'number', min: 1, max: 10, value: '8', placeholder: 'stones' });
   const untimedIn = el('input', { type: 'number', min: 0, max: 6, value: '0', placeholder: 'extra ends' });
-  const countdownSecondsBeforeInput = el('input', { type: 'number', min: 0, max: 3600, step: 60, inputmode: 'numeric', value: '0', placeholder: 'expiration seconds' });
+  const countdownSecondsBeforeInput = el('input', { type: 'number', min: 0, max: 60, step: 1, inputmode: 'numeric', value: '0', placeholder: 'expiration minutes' });
   const durationMinutesInput = minuteInput({ max: 999, value: '0', 'aria-label': 'Game duration in minutes' });
 
   // --- option toggles ---
@@ -2506,7 +2529,7 @@ function openScheduleGameModal(dayKey, entries, rerender) {
           end_count: Number(endsIn.value) || (league ? league.end_count: 8),
           stones_per_end: Number(stonesIn.value) || (league ? league.stones_per_end: 8),
           untimed_ends: Number(untimedIn.value) || (league ? league.untimed_ends: 0),
-          countdown_seconds_before: secondsValue(countdownSecondsBeforeInput.value) || (league ? league.countdown_seconds_before : null),
+          countdown_seconds_before: minutesToSeconds(countdownSecondsBeforeInput.value) || (league ? league.countdown_seconds_before : null),
           show_progress_through_end: progressOn,
           total_time_includes_untimed_ends: untimedTotalOn,
           replace_conflicts: replaceOn,
@@ -3335,7 +3358,28 @@ async function renderAddonMarketplace() {
   if (!market) {
     market = el('section', { id: 'addon-marketplace', class: 'card' },
       el('h3', {}, 'Add-ons'),
-      el('p', { class: 'muted small', style: 'margin: 0' }, 'Hardware add-on drivers are compiled into the firmware. Tap On/Off to enable or disable each add-on. Detected hardware is shown on the chip; disabled cards are dimmed and their config is hidden throughout the UI.'),
+      el('p', { class: 'muted small', style: 'margin: 0' }, 'Hardware add-on drivers are compiled into the firmware. Tap Enable/Disable on each card. Disabled cards are dimmed and their config is hidden throughout the UI. Hardware detection runs automatically on boot and can be re-run globally below.'),
+      el('div', { class: 'addon-actions', style: 'margin: 8px 0 12px; display:flex; gap:8px; align-items:center' },
+        el('button', {
+          class: 'btn primary sm',
+          onclick: async () => {
+            btn.disabled = true;
+            btn.textContent = '⟳ Detecting…';
+            const result = await api('/api/addons/detection', { method: 'POST' });
+            btn.disabled = false;
+            btn.textContent = 'Re-detect hardware';
+            if (result.ok) {
+              addonDetection = result.data;
+              await renderAddonMarketplace();
+              showMessage('Hardware re-detected', 'ok');
+            } else {
+              await renderAddonMarketplace();
+              showMessage('Re-detect failed: ' + (result.data && result.data.error), 'bad');
+            }
+          }
+        }, 'Re-detect hardware'),
+        el('span', { class: 'muted small', style: 'margin-left:auto' }, 'Re-detect probes the I2C bus for all add-ons.')),
+
       el('div', { class: 'addon-grid' }));
     $('tab-config').prepend(market);
   }
@@ -3420,10 +3464,6 @@ async function renderAddonMarketplace() {
       el('div', { class: 'addon-details-body' },
         ...infoLines)) : null;
 
-    // Re-detect only for auto-addons that have not yet been detected; hidden once
-    // hardware is found (nothing to re-detect) and never for manual add-ons.
-    const showRedetect = a.auto && !detected;
-
     const card = el('div', { class: cardCls },
       el('div', { class: 'addon-head' },
         el('div', { class: 'addon-info' },
@@ -3433,33 +3473,10 @@ async function renderAddonMarketplace() {
           el('button', {
             class: 'addon-toggle ' + (intent ? 'on' : 'off'),
             onclick: () => toggleAddon(a.key, !intent)
-          }, intent ? 'On' : 'Off'),
-          showChip ? el('span', { class: 'detect-chip ' + chipCls },
-            el('span', { class: 'dot' }), chipText) : null,
-          showRedetect ? el('button', {
-            class: 'addon-redetect', title: 'Re-detect hardware',
-            'aria-label': 'Re-detect ' + a.label,
-            onclick: async (ev) => {
-              const btn = ev.currentTarget;
-              const chip = card.querySelector('.detect-chip');
-              btn.disabled = true;
-              btn.textContent = '⟳';
-              chip.className = 'detect-chip checking';
-              chip.querySelector('.dot');
-              chip.textContent = 'Checking…';
-              chip.insertAdjacentHTML('afterbegin', '<span class="dot"></span>');
-              const result = await api('/api/addons/detection', { method: 'POST' });
-              btn.disabled = false;
-              if (result.ok) {
-                addonDetection = result.data;
-                await renderAddonMarketplace();
-                showMessage('Hardware re-detected', 'ok');
-              } else {
-                await renderAddonMarketplace();
-                showMessage('Re-detect failed: ' + (result.data && result.data.error), 'bad');
-              }
-            }
-          }, '⟳') : null)),
+          }, intent ? 'Disable' : 'Enable'))),
+      showChip ? el('div', { class: 'addon-detect' },
+        el('span', { class: 'detect-chip ' + chipCls },
+          el('span', { class: 'dot' }), chipText)) : null,
       details ? details : null);
     grid.append(card);
   }
@@ -3841,9 +3858,12 @@ function openLeagueModal(league, leagues, onSaved) {
   const warningHoldIn = el('input', { 
     type: 'number', 
     min: 0, 
-    value: editLeague.countdown_seconds_before || 0, 
-    placeholder: 'Countdown expiration before end (seconds)',
-    oninput: (event) => { editLeague.countdown_seconds_before = parseInt(event.target.value) || 0; }
+    max: 60,
+    step: 1,
+    inputmode: 'numeric',
+    value: Math.round((editLeague.countdown_seconds_before || 0) / 60), 
+    placeholder: 'Countdown expiration before end (minutes)',
+    oninput: (event) => { editLeague.countdown_seconds_before = Math.round(parseInt(event.target.value, 10) * 60) || 0; }
   });
   const manualBtn = toggleBtn(editLeague.manual_trigger, 'Manual trigger');
   manualBtn.onclick = (e) => { editLeague.manual_trigger = !editLeague.manual_trigger; e.target.className = 'check-toggle ' + (editLeague.manual_trigger ? 'on' : 'off'); };
@@ -3868,10 +3888,12 @@ function openLeagueModal(league, leagues, onSaved) {
   const countdownSecondsBeforeIn = el('input', { 
     type: 'number', 
     min: 0, 
-    max: 3600, 
-    step: 60,
-    value: editLeague.countdown_seconds_before || 0, 
-    oninput: (event) => { editLeague.countdown_seconds_before = parseInt(event.target.value) || 0; }
+    max: 60,
+    step: 1,
+    inputmode: 'numeric',
+    value: Math.round((editLeague.countdown_seconds_before || 0) / 60), 
+    placeholder: 'expiration minutes',
+    oninput: (event) => { editLeague.countdown_seconds_before = Math.round(parseInt(event.target.value, 10) * 60) || 0; }
   });
   
   const editCard = el('div', { class: 'card league-edit' },
@@ -3893,7 +3915,7 @@ function openLeagueModal(league, leagues, onSaved) {
       el('div', { class: 'field' }, progressBtn)),
 
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      labelFor('Countdown expiration before end (seconds)', warningHoldIn)),
+      labelFor('Countdown expiration before end (minutes)', warningHoldIn)),
 
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Manual trigger (pushbutton)', manualBtn)),
@@ -3908,7 +3930,7 @@ function openLeagueModal(league, leagues, onSaved) {
       labelFor('Ends after expiration', untimedIn)),
 
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      labelFor('Countdown expiration (seconds)', countdownSecondsBeforeIn)),
+      labelFor('Countdown expiration (minutes)', countdownSecondsBeforeIn)),
 
     el('div', { class: 'field', style: 'margin-bottom: 10px' }, untimedTotalBtn),
     
