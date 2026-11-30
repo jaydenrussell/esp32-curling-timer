@@ -1550,6 +1550,8 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
        return ntp_status();
      if (p == "/api/ntp")
        return ntp();
+     if (p == "/api/rtc/time")
+       return rtc_get();
     if (p.rfind("/api/backups/", 0) == 0)
       return get_backup(unquote_path(p.substr(13)));
     return error_json(404, "not found");
@@ -1598,8 +1600,6 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
        return get_addon_detection(req);
     if (p == "/api/rtc/set")
        return rtc_set(data);
-    if (p == "/api/rtc/time")
-       return rtc_get();
     if (p == "/api/config")
       return post_config(data);
     if (p == "/api/leagues")
