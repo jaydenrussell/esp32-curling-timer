@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.272</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.273</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.272</span>
+    <span class="header-version">v2026.11.273</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2071,7 +2071,7 @@ function renderStatus() {
     centerWrap.append(st);
   }
   if (showPace) {
-    centerWrap.append(el('div', { style: `color:${unswap(sm.pace_color) || '#fff'}; font-size:${fp}px; text-align:center; margin-top:${px(18)}px;` }, sm.pace_text));
+    centerWrap.append(el('div', { style: `color:${unswap(sm.pace_color) || '#fff'}; font-size:${fp}px; text-align:center; margin-top:${px(28)}px;` }, sm.pace_text));
   }
   stage.append(centerWrap);
 
@@ -2081,7 +2081,7 @@ function renderStatus() {
     // edges. No dark overlay and no per-end bar stack.
     const pct = (v) => v / PROGRESS_TRACK_PX * 100;
     const progWrap = el('div', { id: 'mirror-progress', style: `position:absolute; left:${px(20)}px; right:${px(20)}px; bottom:${px(124)}px;` });
-    const bar = el('div', { id: 'mirror-progress-bar', class: 'progress-end-bar', style: `width:100%; height:${px(95)}px; border-width:${px(8)}px; border-radius:${px(24)}px;` });
+    const bar = el('div', { id: 'mirror-progress-bar', class: 'progress-end-bar', style: `width:100%; height:${px(105)}px; border-width:${px(8)}px; border-radius:${px(24)}px;` });
     const bandNames = ['lead', 'second', 'vice', 'skip'];
     for (let i = 0; i < 4; i++) {
       bar.append(el('div', { class: `progress-band ${bandNames[i]}`, 'data-band': String(i), style: `left:${pct(PROGRESS_BAND_GEOM[i][0])}%; width:0%;` }));
@@ -2189,14 +2189,17 @@ function tick() {
           // Normal mode: plain text, colon always visible
           mc.textContent = browserCountdown(s.countdown);
         }
+        fitMirrorText();
       }
       return;
     }
     if (s.current && s.current.seconds_until_buzzer != null) {
       const left = s.current.seconds_until_buzzer - Math.floor((performance.now() - state.statusAt) / 1000);
       mc.textContent = countdownText(left);
+      fitMirrorText();
     } else if (s.countdown) {
       mc.textContent = browserCountdown(s.countdown);
+      fitMirrorText();
     }
   }
 }

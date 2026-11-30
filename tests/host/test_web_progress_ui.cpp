@@ -122,7 +122,7 @@ TEST_CASE("web mirror: one white progress pill replaces the per-end bar stack") 
   CHECK(bar_rule.find("border: 8px solid #000") != std::string::npos);
   CHECK(bar_rule.find("border-radius: 24px") != std::string::npos);
   CHECK(bar_rule.find("rgba(") == std::string::npos);
-  CHECK(html.find("height:${px(95)}px") != std::string::npos);
+  CHECK(html.find("height:${px(105)}px") != std::string::npos);
 
   // The centre block reserves the web UI progress pill (bottom 124px) plus a gap.
   CHECK(html.find("px(94 + 105 + 8)") != std::string::npos);

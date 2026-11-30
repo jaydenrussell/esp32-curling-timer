@@ -2068,7 +2068,7 @@ function renderStatus() {
     centerWrap.append(st);
   }
   if (showPace) {
-    centerWrap.append(el('div', { style: `color:${unswap(sm.pace_color) || '#fff'}; font-size:${fp}px; text-align:center; margin-top:${px(18)}px;` }, sm.pace_text));
+    centerWrap.append(el('div', { style: `color:${unswap(sm.pace_color) || '#fff'}; font-size:${fp}px; text-align:center; margin-top:${px(28)}px;` }, sm.pace_text));
   }
   stage.append(centerWrap);
 
@@ -2078,7 +2078,7 @@ function renderStatus() {
     // edges. No dark overlay and no per-end bar stack.
     const pct = (v) => v / PROGRESS_TRACK_PX * 100;
     const progWrap = el('div', { id: 'mirror-progress', style: `position:absolute; left:${px(20)}px; right:${px(20)}px; bottom:${px(124)}px;` });
-    const bar = el('div', { id: 'mirror-progress-bar', class: 'progress-end-bar', style: `width:100%; height:${px(95)}px; border-width:${px(8)}px; border-radius:${px(24)}px;` });
+    const bar = el('div', { id: 'mirror-progress-bar', class: 'progress-end-bar', style: `width:100%; height:${px(105)}px; border-width:${px(8)}px; border-radius:${px(24)}px;` });
     const bandNames = ['lead', 'second', 'vice', 'skip'];
     for (let i = 0; i < 4; i++) {
       bar.append(el('div', { class: `progress-band ${bandNames[i]}`, 'data-band': String(i), style: `left:${pct(PROGRESS_BAND_GEOM[i][0])}%; width:0%;` }));
@@ -2186,14 +2186,17 @@ function tick() {
           // Normal mode: plain text, colon always visible
           mc.textContent = browserCountdown(s.countdown);
         }
+        fitMirrorText();
       }
       return;
     }
     if (s.current && s.current.seconds_until_buzzer != null) {
       const left = s.current.seconds_until_buzzer - Math.floor((performance.now() - state.statusAt) / 1000);
       mc.textContent = countdownText(left);
+      fitMirrorText();
     } else if (s.countdown) {
       mc.textContent = browserCountdown(s.countdown);
+      fitMirrorText();
     }
   }
 }
