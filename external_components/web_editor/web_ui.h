@@ -304,6 +304,18 @@ label.check input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-
 .state { font-weight: 700; letter-spacing: 0.04em; font-size: 13px; }
 
 .grid2 { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.clock-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 9px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  font-size: 14px;
+}
+.clock-row:last-of-type { border-bottom: 0; }
+.clock-row .clock-label { color: var(--muted); font-weight: 600; flex-shrink: 0; min-width: 130px; }
+.clock-row .clock-value { text-align: right; flex: 1; min-width: 0; word-break: break-word; }
+.clock-row .clock-value input { width: 100%; max-width: 220px; }
+.clock-section { display: flex; flex-direction: column; }
+.clock-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .grid3 { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
 .page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 2px; }
 .page-head h1, .page-head h2 { margin: 0; }
@@ -426,7 +438,7 @@ pre.view { overflow: auto; max-height: 55vh; border-radius: 14px; padding: 12px;
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.260</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.261</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -456,7 +468,7 @@ pre.view { overflow: auto; max-height: 55vh; border-radius: 14px; padding: 12px;
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.260</span>
+    <span class="header-version">v2026.11.261</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -3239,62 +3251,89 @@ async function renderDiagnostics() {
     el('h3', {}, 'Display test mode'),
     el('p', { class: 'muted small', style: 'margin: 0' }, 'Pick a test pattern to take over the display. Choose "normal" to resume normal operation.'),
     el('label', {}, 'Mode', mode));
-  const hwTime = el('span', {}, '--');
-  const ntpTime = el('span', {}, '--');
-  const ntpServer = el('span', {}, '--');
-  const ntpDrift = el('span', {}, '--');
-  const syncBtn = el('button', { class: 'btn primary', onclick: async () => {
-    const r = await api('/api/ntp_sync', {});
-    if (r.ok) {
-      showMessage('NTP sync requested', 'ok');
-      // Give the device a moment to apply the sync, then mirror the synced time
-      // into the Set Date / Set Time fields so it can be written to the RTC.
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      await loadNtp();
-      const st = await api('/api/ntp_status');
-      if (st.ok && st.data && st.data.ntp_server_time) fillRtcInputsFromEpoch(st.data.ntp_server_time);
-    } else {
-      showMessage('NTP sync failed: ' + ((r.data && r.data.error) || r.status), 'bad');
-    }
-  } }, 'Sync now');
-  async function loadNtp() {
-    const r = await api('/api/ntp_status');
-    if (r.ok) {
-      hwTime.textContent = new Date(r.data.hardware_time * 1000).toLocaleString();
-      ntpTime.textContent = new Date(r.data.ntp_server_time * 1000).toLocaleString();
-      if (r.data.ntp_server) ntpServer.textContent = r.data.ntp_server;
-      if (r.data.drift_ms != null) ntpDrift.textContent = r.data.drift_ms + ' ms';
-    }
-  }
-  loadNtp();
-  const rtcTime = el('span', {}, '--');
-  const rtcDetected = el('span', {}, '--');
+  const hwTime = el('span', { class: 'clock-value' }, '--');
+  const ntpTime = el('span', { class: 'clock-value' }, '--');
+  const ntpDrift = el('span', { class: 'clock-value' }, '--');
+  const rtcTime = el('span', { class: 'clock-value' }, '--');
+  const rtcDetected = el('span', { class: 'clock-value' }, '--');
   const dateInput = el('input', { type: 'date' });
   const timeInput = el('input', { type: 'time', step: 1 });
+  const timeSource = el('span', { class: 'clock-value muted small' }, '--');
 
-  function fillRtcInputsFromEpoch(epochSeconds) {
+  const pad = (n, w) => String(n).padStart(w, '0');
+  function fillInputsFromEpoch(epochSeconds) {
     const d = new Date(epochSeconds * 1000);
-    const pad = (n, w) => String(n).padStart(w, '0');
     dateInput.value = pad(d.getFullYear(), 4) + '-' + pad(d.getMonth() + 1, 2) + '-' + pad(d.getDate(), 2);
     timeInput.value = pad(d.getHours(), 2) + ':' + pad(d.getMinutes(), 2) + ':' + pad(d.getSeconds(), 2);
   }
 
-  async function loadRtc() {
-    const r = await api('/api/rtc/time');
-    if (r.ok && r.data.ok) {
-      const d = r.data;
-      rtcTime.textContent = `${String(d.year).padStart(4, '0')}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')} ${String(d.hour).padStart(2, '0')}:${String(d.minute).padStart(2, '0')}:${String(d.second).padStart(2, '0')}`;
-      dateInput.value = `${String(d.year).padStart(4, '0')}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`;
-      timeInput.value = `${String(d.hour).padStart(2, '0')}:${String(d.minute).padStart(2, '0')}`;
+  // Single source of truth: pull NTP + RTC, then populate Set Date/Time in
+  // priority order NTP -> RTC. Only leave them blank when neither is present
+  // (a true standalone setup with no clock source yet).
+  async function loadClock() {
+    const ntpRes = await api('/api/ntp_status');
+    let ntpEpoch = 0;
+    if (ntpRes.ok && ntpRes.data) {
+      const d = ntpRes.data;
+      if (d.hardware_time != null) hwTime.textContent = new Date(d.hardware_time * 1000).toLocaleString();
+      if (d.ntp_server_time != null && d.ntp_server_time > 0) {
+        ntpEpoch = d.ntp_server_time;
+        ntpTime.textContent = new Date(ntpEpoch * 1000).toLocaleString();
+      } else {
+        ntpTime.textContent = 'Not synced';
+      }
+      ntpDrift.textContent = (d.drift_ms != null) ? d.drift_ms + ' ms' : '--';
+    }
+
+    let rtcEpoch = 0;
+    const rtcRes = await api('/api/rtc/time');
+    if (rtcRes.ok && rtcRes.data && rtcRes.data.ok) {
+      const t = rtcRes.data;
+      rtcTime.textContent = `${pad(t.year, 4)}-${pad(t.month, 2)}-${pad(t.day, 2)} ${pad(t.hour, 2)}:${pad(t.minute, 2)}:${pad(t.second, 2)}`;
+      rtcEpoch = new Date(t.year, t.month - 1, t.day, t.hour, t.minute, t.second).getTime() / 1000;
     } else {
       rtcTime.textContent = 'N/A';
     }
+
     const det = await api('/api/addons/detection');
     if (det.ok && det.data) {
       rtcDetected.textContent = det.data.rtc ? 'Yes' : 'No';
     }
+
+    // Populate the editable Set Date/Time. NTP wins, RTC is fallback.
+    if (ntpEpoch > 0) {
+      fillInputsFromEpoch(ntpEpoch);
+      timeSource.textContent = 'Suggested from NTP';
+    } else if (rtcEpoch > 0) {
+      fillInputsFromEpoch(rtcEpoch);
+      timeSource.textContent = 'Suggested from RTC';
+    } else {
+      dateInput.value = '';
+      timeInput.value = '';
+      timeSource.textContent = 'No clock source (enter manually)';
+    }
   }
-  loadRtc();
+
+  const syncBtn = el('button', { class: 'btn primary', onclick: async () => {
+    const r = await api('/api/ntp_sync', {});
+    if (r.ok) {
+      showMessage('NTP sync requested', 'ok');
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await loadClock();
+    } else {
+      showMessage('NTP sync failed: ' + ((r.data && r.data.error) || r.status), 'bad');
+    }
+  } }, 'Sync NTP');
+
+  const probeBtn = el('button', { class: 'btn', onclick: async () => {
+    const r = await api('/api/addons/detection', {});
+    if (r.ok) {
+      await loadClock();
+      showMessage('I2C re-probed', 'ok');
+    } else {
+      showMessage('Probe failed: ' + ((r.data && r.data.error) || r.status), 'bad');
+    }
+  } }, 'Probe I2C');
 
   const setBtn = el('button', { class: 'btn primary', onclick: async () => {
     const d = dateInput.value;
@@ -3304,41 +3343,33 @@ async function renderDiagnostics() {
     const r = await api('/api/rtc/set', { date: d, time: t });
     if (r.ok) {
       showMessage('RTC time set', 'ok');
-      loadRtc();
+      await loadClock();
     } else {
       showMessage('Failed: ' + ((r.data && r.data.error) || r.status), 'bad');
     }
   } }, 'Set RTC Time');
 
-  const probeBtn = el('button', { class: 'btn', onclick: async () => {
-    const r = await api('/api/addons/detection', {});
-    if (r.ok) {
-      await loadRtc();
-      showMessage('I2C re-probed', 'ok');
-    } else {
-      showMessage('Probe failed: ' + ((r.data && r.data.error) || r.status), 'bad');
-    }
-  } }, 'Probe I2C');
+  loadClock();
+
+  const clockRow = (label, value) => el('div', { class: 'clock-row' },
+    el('span', { class: 'clock-label' }, label), value);
 
   const section2 = el('div', { class: 'card' },
     el('h2', {}, 'Clock'),
-    el('p', { class: 'muted small', style: 'margin: 0' }, 'RTC (PCF8563/HYM8563) keeps time independently of NTP. When NTP is unavailable, the display falls back to RTC time.'),
-    el('div', { class: 'grid2' },
-      el('div', { class: 'field' }, 'Hardware (ESP32) time', hwTime),
-      el('div', { class: 'field' }, 'NTP server time', ntpTime),
-      el('div', { class: 'field' }, 'NTP server', ntpServer),
-      el('div', { class: 'field' }, 'Drift', ntpDrift),
-      el('div', { class: 'field' }, 'RTC Detected', rtcDetected),
-      el('div', { class: 'field' }, 'Current RTC Time', rtcTime),
-      el('div', { class: 'field' }, 'Set Date', dateInput),
-      el('div', { class: 'field' }, 'Set Time', timeInput)),
-    el('div', { class: 'row-actions' },
-      syncBtn,
-      probeBtn,
-      setBtn,
-      el('button', { class: 'btn', onclick: loadRtc }, 'Refresh')),
-    el('div', { class: 'muted small', style: 'margin-top: 10px' },
-      'Set the date/time here for standalone operation when NTP is unavailable.'));
+    el('p', { class: 'muted small', style: 'margin: 0 0 4px' }, 'NTP sets the clock when online; the RTC (PCF8563/HYM8563) keeps time when NTP is unavailable.'),
+    el('div', { class: 'clock-section' },
+      clockRow('Hardware time', hwTime),
+      clockRow('NTP time', ntpTime),
+      clockRow('Drift', ntpDrift),
+      clockRow('RTC detected', rtcDetected),
+      clockRow('RTC time', rtcTime),
+      clockRow('Set date', dateInput),
+      clockRow('Set time', timeInput),
+      clockRow('Source', timeSource)),
+    el('div', { class: 'clock-actions' }, syncBtn, probeBtn, setBtn,
+      el('button', { class: 'btn', onclick: loadClock }, 'Refresh')),
+    el('p', { class: 'muted small', style: 'margin: 10px 0 0' },
+      'Set date/time writes to the RTC — needed only for a standalone setup without NTP.'));
   const cfgRes = await api('/api/config');
   const savedLevel = (cfgRes.ok && cfgRes.data && cfgRes.data.config && cfgRes.data.config['config.log_level'] != null) ? cfgRes.data.config['config.log_level'] : 3;
   const levelSelect = el('select', { onchange: async () => {
