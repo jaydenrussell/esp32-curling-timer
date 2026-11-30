@@ -722,7 +722,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.263</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.264</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -752,7 +752,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.263</span>
+    <span class="header-version">v2026.11.264</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -932,6 +932,20 @@ function makeStepper(input, props) {
   return wrap;
 }
 const $ = (id) => document.getElementById(id);
+// Stable unique ids for form fields so labels can be explicitly associated
+// (for/id) and every input carries an id/name for autofill & accessibility.
+let _fieldUid = 0;
+function fieldId(prefix) {
+  return 'fid-' + prefix + '-' + (++_fieldUid);
+}
+// Explicitly associate a label with a form field via for/id, giving the
+// input a stable id (and name, when provided) for autofill & accessibility.
+function labelFor(labelText, inputEl, name) {
+  const id = inputEl.id || fieldId('inp');
+  inputEl.id = id;
+  if (name) inputEl.name = name;
+  return el('label', { for: id }, labelText, inputEl);
+}
 function toggleBtn(on, label) {
   const btn = el('button', { class: 'check-toggle ' + (on ? 'on' : 'off'), type: 'button', 'aria-pressed': String(on), 'aria-label': label }, label);
   btn._on = !!on;
@@ -1816,36 +1830,27 @@ function buildQuickForm() {
     // Total Number of Ends, Stones Per End, Ends after Expiration,
     // Name/Completed Message + Countdown wording hold (last grid2 group)
     el('div', { id: 'pregameField', class: 'field', style: 'margin-bottom: 10px; display:' + (pregameOn ? '' : 'none') },
-      el('label', { class: 'muted', style: 'margin-bottom: 4px' }, 'Pre-Game Countdown (minutes)'),
-      pregameMin),
+      labelFor('Pre-Game Countdown (minutes)', pregameMin)),
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      el('label', { class: 'muted', style: 'margin-bottom: 4px' }, 'Full Game Time (minutes)'),
-      minutes),
+      labelFor('Full Game Time (minutes)', minutes)),
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      el('label', { class: 'muted', style: 'margin-bottom: 4px' }, 'Countdown Clock Expiration (seconds)'),
-      countdownSecondsBefore,
+      labelFor('Countdown Clock Expiration (seconds)', countdownSecondsBefore),
       el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Seconds before the buzzer at which the countdown reaches zero when full game countdown is off.')),
     el('div', { class: 'grid2', style: 'gap: 12px' },
       el('div', { class: 'field' },
-        el('label', { class: 'muted', style: 'margin-bottom: 4px' }, 'Total Number of Ends'),
-        endCount),
+        labelFor('Total Number of Ends', endCount)),
       el('div', { class: 'field' },
-        el('label', { class: 'muted', style: 'margin-bottom: 4px' }, 'Stones Per End'),
-        stonesPerEnd)),
+        labelFor('Stones Per End', stonesPerEnd))),
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      el('label', { class: 'muted', style: 'margin-bottom: 4px' }, 'Ends after Expiration'),
-      untimedEnds,
+      labelFor('Ends after Expiration', untimedEnds),
       el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Number of ends to complete after countdown expiration. Finish the current end and play the number of ends set here — usually 1 end is common.')),
     el('div', { class: 'grid2', style: 'gap: 12px' },
       el('div', { class: 'field' },
-        el('label', { class: 'muted', style: 'margin-bottom: 4px' }, 'Name shown on display'),
-        name),
+        labelFor('Name shown on display', name, 'name')),
       el('div', { class: 'field' },
-        el('label', { class: 'muted', style: 'margin-bottom: 4px' }, 'Completed Message (optional)'),
-        completed),
+        labelFor('Completed Message (optional)', completed, 'completed')),
       el('div', { class: 'field' },
-        el('label', { class: 'muted', style: 'margin-bottom: 4px' }, 'Countdown wording hold after buzzer (minutes)'),
-        expiresMin)),
+        labelFor('Countdown wording hold after buzzer (minutes)', expiresMin, 'expires_min'))),
     // Outputs card
     el('div', { class: 'card', style: 'margin: 0; padding: 14px' },
       el('div', { class: 'section-title', style: 'margin-bottom: 4px' }, 'Outputs'),
@@ -2450,7 +2455,7 @@ function openScheduleGameModal(dayKey, entries, rerender) {
   const body = el('div', { class: 'modal-card', style: 'max-width:640px;width:100%;padding:20px' }, el('h3', {}, 'Add new game'),
     // --- league (first) ---
     el('div', { class: 'row-actions', style: 'margin: 12px 0; gap: 12px' },
-      el('div', {}, el('label', {}, 'League'), leagueSelect),
+      labelFor('League', leagueSelect),
       el('div', {}, customLeagueNameInput)),
     // --- presets (hidden when a league is chosen) ---
     presetRow,
@@ -2459,30 +2464,23 @@ function openScheduleGameModal(dayKey, entries, rerender) {
       pregameBtn, paceBtn, showProgressBtn, untimedTotalBtn, replaceBtn, manualBtn),
     // --- pregame countdown duration (shown when pregame is on) ---
     el('div', { class: 'row-actions', style: 'margin: 6px 0; gap: 6px', id: 'schedulePregameDuration' },
-      el('span', { class: 'muted small' }, 'Pre-game countdown (minutes)'),
-      pregameMinutesInput),
+      labelFor('Pre-game countdown (minutes)', pregameMinutesInput)),
 
     // --- timing ---
     el('div', { class: 'row-actions', style: 'margin: 12px 0; gap: 12px' },
       el('div', { class: 'row-actions', style: 'margin: 4px 0; gap: 6px' },
-        el('span', { class: 'muted small' }, 'Start time'),
-        startIn
-      ),
+        labelFor('Start time', startIn)),
       el('div', { class: 'row-actions', style: 'margin: 4px 0; gap: 6px' },
-        el('span', { class: 'muted small' }, 'Game duration (minutes)'),
-        durationMinutesInput
-      ),
+        labelFor('Game duration (minutes)', durationMinutesInput)),
       el('div', { class: 'row-actions', style: 'margin: 4px 0; gap: 6px' },
-        el('span', { class: 'muted small' }, 'Countdown wording hold after buzzer (minutes)'),
-        warningIn
-      ),
+        labelFor('Countdown wording hold after buzzer (minutes)', warningIn)),
     ),
     // --- stones and untimed ends ---
     el('div', { class: 'row-actions', style: 'margin: 12px 0; gap: 6px' },
-      el('div', {}, el('label', {}, 'Stones per end'), stonesIn),
-      el('div', {}, el('label', {}, 'Ends'), endsIn),
-      el('div', {}, el('label', {}, 'Ends after expiration'), untimedIn),
-      el('div', {}, el('label', {}, 'Countdown expiration (seconds)'), countdownSecondsBeforeInput)),
+      el('div', {}, labelFor('Stones per end', stonesIn)),
+      el('div', {}, labelFor('Ends', endsIn)),
+      el('div', {}, labelFor('Ends after expiration', untimedIn)),
+      el('div', {}, labelFor('Countdown expiration (seconds)', countdownSecondsBeforeInput))),
     // --- output rows ---
     el('div', {}, startOut.row),
     el('div', {}, middleOut.row),
@@ -2551,7 +2549,7 @@ function entryEditor(entries, index, leagues, rerender) {
   const hold = minuteInput({ max: 60, placeholder: 'default', 'aria-label': 'Countdown wording hold in minutes',
     value: entry.header_hold != null ? formatMinutes(entry.header_hold) : '',
     onchange: (event) => { entry.header_hold = minutesToSeconds(event.target.value); changed(); } });
-  const leagueSelect = el('select', { onchange: (event) => {
+  const leagueSelect = el('select', { id: 'league-select', name: 'league', onchange: (event) => {
     const league = (leagues || []).find((l) => l.name === event.target.value);
     if (!league) { entry.league = null; entry.name = null; changed(); rerender(); return; }
     entry.league = league.name;
@@ -2663,20 +2661,20 @@ function entryEditor(entries, index, leagues, rerender) {
     : el('div', { class: 'card', style: 'margin: 10px 0 0' }, el('h3', {}, 'Notifications 🔔'), el('div', { class: 'muted small' }, 'No relay outputs enabled in Settings.'));
 
   return el('div', { class: 'entry' },
-    el('div', { class: 'league' }, el('label', {}, 'League'), leagueSelect),
-    el('div', { class: 'start' }, el('label', {}, 'Start'), timeInput('start')),
-    el('div', { class: 'buzzer' }, el('label', {}, 'Countdown Clock End'), timeInput('buzzer')),
+    el('div', { class: 'league' }, labelFor('League', leagueSelect)),
+    el('div', { class: 'start' }, labelFor('Start', timeInput('start'))),
+    el('div', { class: 'buzzer' }, labelFor('Countdown Clock End', timeInput('buzzer'))),
     el('div', { class: 'actions' },
       el('button', { class: 'btn icon danger', type: 'button', title: 'Delete game', onclick: () => { entries.splice(index, 1); changed(); rerender(); } }, '✕')),
-    el('div', { class: 'name' }, text('name', 'League name'),
+    el('div', { class: 'name' }, labelFor('League name', text('name', 'League name'), 'name'),
       entry.quick ? el('span', { class: 'pill quick', style: 'align-self: center' }, 'quick') : null),
     el('div', { class: 'more' },
       pgBtn, pgFields,
-      el('label', {}, 'Header when game completed'), text('game_completed', 'default'),
-      el('label', {}, 'Countdown wording hold after buzzer (minutes)'), hold,
-      el('label', {}, 'Total ends'), endCountInput,
-      el('label', {}, 'Stones per end'), el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.stones_per_end != null ? entry.stones_per_end : '', onchange: (event) => { entry.stones_per_end = event.target.value === '' ? null : Math.max(1, parseInt(event.target.value, 10) || 1); changed(); } }),
-      el('label', {}, 'Ends after expiration'), el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.untimed_ends != null ? entry.untimed_ends : '', onchange: (event) => { entry.untimed_ends = event.target.value === '' ? null : Math.max(0, parseInt(event.target.value, 10) || 0); changed(); } }),
+      labelFor('Header when game completed', text('game_completed', 'default'), 'game_completed'),
+      labelFor('Countdown wording hold after buzzer (minutes)', hold, 'header_hold'),
+      labelFor('Total ends', endCountInput, 'end_count'),
+      labelFor('Stones per end', el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.stones_per_end != null ? entry.stones_per_end : '', onchange: (event) => { entry.stones_per_end = event.target.value === '' ? null : Math.max(1, parseInt(event.target.value, 10) || 1); changed(); } }), 'stones_per_end'),
+      labelFor('Ends after expiration', el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.untimed_ends != null ? entry.untimed_ends : '', onchange: (event) => { entry.untimed_ends = event.target.value === '' ? null : Math.max(0, parseInt(event.target.value, 10) || 0); changed(); } }), 'untimed_ends'),
       manualBtn,
       progressBtn, skipRow,
       untimedTotalBtn,
@@ -2721,8 +2719,8 @@ function renderSchedule() {
     el('div', { class: 'section-title' }, 'Import'),
     el('p', { class: 'muted small', style: 'margin: 0' }, 'Import games from an ICS calendar URL.'),
     el('div', { class: 'grid2' },
-      el('label', {}, 'ICS URL', el('input', { type: 'url', placeholder: 'https://example.com/calendar.ics', id: 'ics-url' })),
-      el('div', { class: 'field' }, el('label', {}, 'Action'),
+      el('label', { for: 'ics-url' }, 'ICS URL', el('input', { type: 'url', placeholder: 'https://example.com/calendar.ics', id: 'ics-url' })),
+      el('div', { class: 'field' }, el('span', { class: 'muted small' }, 'Action'),
         el('button', { class: 'btn primary', onclick: () => {
           const url = document.getElementById('ics-url').value.trim();
           if (!url) return showMessage('Enter an ICS URL');
@@ -2790,8 +2788,8 @@ function renderExceptions() {
   const m = state.model;
   if (!m) return;
   const today = todayIso();
-  const date = el('input', { type: 'date', value: today, required: true });
-  const note = el('input', { type: 'text', placeholder: 'Note, e.g. bonspiel name', maxlength: 80 });
+  const date = el('input', { id: 'exc-date', name: 'exc-date', type: 'date', value: today, required: true });
+  const note = el('input', { id: 'exc-note', name: 'exc-note', type: 'text', placeholder: 'Note, e.g. bonspiel name', maxlength: 80 });
   let prefillOn = true;
   const prefill = toggleBtn(prefillOn, 'Start from weekly schedule');
   prefill.onclick = (e) => { prefillOn = !prefillOn; e.target.className = 'check-toggle ' + (prefillOn ? 'on' : 'off'); };
@@ -2809,7 +2807,7 @@ function renderExceptions() {
     el('div', { class: 'section-title' }, 'Add exception'),
     el('h3', {}, 'Create a date override'),
     el('p', { class: 'muted small', style: 'margin: 0' }, 'Replace one day\'s weekly schedule. Leave it with no games for a day without buzzers.'),
-    el('div', { class: 'grid2' }, el('label', {}, 'Date', date), el('label', {}, 'Note', note)),
+    el('div', { class: 'grid2' }, el('label', { for: 'exc-date' }, 'Date', date), el('label', { for: 'exc-note' }, 'Note', note)),
     el('div', { class: 'row-actions' }, prefill,
       el('button', { class: 'btn primary', type: 'submit' }, 'Add date')));
 
@@ -3051,6 +3049,10 @@ function configField(field) {
   const value = state.configValues[path];
   const set = (next) => { state.configValues[path] = next; configTouched(); };
 
+  // Stable id derived from the config path so labels associate explicitly via
+  // for/id and every input carries an id/name for autofill & accessibility.
+  const baseId = 'cfg-' + String(path).replace(/[^a-z0-9]+/gi, '-');
+
   // Gate fields by add-on enablement: if the field belongs to a disabled
   // add-on, render it as disabled with a hint so the user knows why.
   const addonKey = PATH_TO_ADDON[path];
@@ -3069,7 +3071,8 @@ function configField(field) {
     let width = '';
     if (path === 'config.relay_count') width = '40px';
     else if (path.endsWith('.duration') || path === 'config.buzzer.header_hold' || path.endsWith('header_hold')) width = '7ch';
-    return el('label', {}, label, el('input', { type: 'number', min, max, step: 1, inputmode: 'numeric',
+    return el('label', { for: baseId }, label, el('input', {
+      id: baseId, name: path, type: 'number', min, max, step: 1, inputmode: 'numeric',
       style: width ? `width: ${width}` : '',
       value: value == null ? '' : String(value),
       oninput: (event) => set(event.target.value === '' ? null : Number(event.target.value)) }));
@@ -3083,10 +3086,11 @@ function configField(field) {
       const i = Number(name.replace('RELAY', ''));
       const display = relayDisplayName(i) || name;
       const path = `config.buzzer.${event}_duration_${i}`;
+      const id = 'cfg-' + String(path).replace(/[^a-z0-9]+/gi, '-');
       const val = state.configValues[path];
       return el('div', { class: 'field' },
-        el('label', {}, `${display} duration (seconds)`,
-          secondInput({ max: 100000, placeholder: '0', 'aria-label': `${display} duration in seconds`,
+        el('label', { for: id }, `${display} duration (seconds)`,
+          secondInput({ id, name: path, max: 100000, placeholder: '0', 'aria-label': `${display} duration in seconds`,
             value: val == null ? '' : formatSeconds(val),
             oninput: (event) => { state.configValues[path] = secondsValue(event.target.value); configTouched(); } })));
     });
@@ -3095,25 +3099,29 @@ function configField(field) {
   }
   if (type === 'text') {
     const isUrl = path === 'config.club_website_url' || path === 'config.league_page_url';
-    return el('label', {}, label, el('input', { type: 'text', maxlength: isUrl ? 200 : 80, value: value == null ? '' : value,
+    return el('label', { for: baseId }, label, el('input', {
+      id: baseId, name: path, type: 'text', maxlength: isUrl ? 200 : 80, value: value == null ? '' : value,
       placeholder: isUrl ? 'https://example.com/club' : 'not set', style: isUrl ? 'width:100%; box-sizing:border-box;' : '',
       oninput: (event) => set(event.target.value) }));
   }
   if (type === 'select') {
     const options = field.slice(3).filter((x) => typeof x === 'string');
-    return el('label', {}, label, el('select', { value: value == null ? '' : value,
+    return el('label', { for: baseId }, label, el('select', {
+      id: baseId, name: path, value: value == null ? '' : value,
       onchange: (event) => set(event.target.value) },
       options.map((opt) => el('option', { value: opt, selected: value === opt }, opt))));
   }
   if (type === 'color') {
     const colorOpts = PYGAME_COLORS;
-    return el('label', {}, label, el('select', { value: value == null ? '' : value,
+    return el('label', { for: baseId }, label, el('select', {
+      id: baseId, name: path, value: value == null ? '' : value,
       onchange: (event) => set(event.target.value) },
       [el('option', { value: '', selected: value == null || value === '' }, 'not set')]
         .concat(colorOpts.map((opt) => el('option', { value: opt, selected: value === opt }, opt)))));
   }
   if (type === 'number') {
-    return el('label', {}, label, el('input', { type: 'number', min, max, step: 0.05, inputmode: 'decimal',
+    return el('label', { for: baseId }, label, el('input', {
+      id: baseId, name: path, type: 'number', min, max, step: 0.05, inputmode: 'decimal',
       value: value == null ? '' : String(value),
       oninput: (event) => set(event.target.value === '' ? null : Number(event.target.value)) }));
   }
@@ -3121,15 +3129,17 @@ function configField(field) {
     const [,, , min, max, step = 0.05] = field;
     const val = value == null ? (min + max) / 2 : Number(value);
     const out = el('output', { class: 'muted small', style: 'margin-left:8px' }, String(val) + '%');
-    return el('label', {}, label,
+    return el('label', { for: baseId }, label,
       el('div', { class: 'row-actions', style: 'gap:8px' },
-        el('input', { type: 'range', min, max, step, style: 'flex:1',
+        el('input', {
+          id: baseId, name: path, type: 'range', min, max, step, style: 'flex:1',
           value: val,
           oninput: (event) => { const v = Number(event.target.value); out.textContent = String(v) + '%'; set(v); } }),
         out));
   }
   if (type === 'minutes') {
-    return el('label', {}, label, minuteInput({ min, max, 'aria-label': label,
+    return el('label', { for: baseId }, label, minuteInput({
+      id: baseId, name: path, min, max, 'aria-label': label,
       value: value == null ? '' : formatMinutes(value),
       oninput: (event) => set(minutesToSeconds(event.target.value)) }));
   }
@@ -3572,7 +3582,7 @@ function formatBackupText(text) {
 // ---- diagnostics tab -------------------------------------------------------
 async function renderDiagnostics() {
   const root = $('tab-diagnostics');
-  const mode = el('select', { onchange: async () => {
+  const mode = el('select', { id: 'disp-mode', name: 'disp-mode', onchange: async () => {
     const r = await api('/api/display_test_mode', { mode: mode.value });
     if (r.ok) {
       showMessage('Display test mode: ' + mode.value, 'ok');
@@ -3592,14 +3602,14 @@ async function renderDiagnostics() {
     el('div', { class: 'section-title' }, 'Display'),
     el('h3', {}, 'Display test mode'),
     el('p', { class: 'muted small', style: 'margin: 0' }, 'Pick a test pattern to take over the display. Choose "normal" to resume normal operation.'),
-    el('label', {}, 'Mode', mode));
+    el('label', { for: 'disp-mode' }, 'Mode', mode));
   const hwTime = el('span', { class: 'clock-value' }, '--');
   const ntpTime = el('span', { class: 'clock-value' }, '--');
   const ntpDrift = el('span', { class: 'clock-value' }, '--');
   const rtcTime = el('span', { class: 'clock-value' }, '--');
   const rtcDetected = el('span', { class: 'clock-value' }, '--');
-  const dateInput = el('input', { type: 'date' });
-  const timeInput = el('input', { type: 'time', step: 1 });
+  const dateInput = el('input', { id: 'rtc-date', name: 'rtc-date', type: 'date' });
+  const timeInput = el('input', { id: 'rtc-time', name: 'rtc-time', type: 'time', step: 1 });
   const timeSource = el('span', { class: 'clock-value muted small' }, '--');
 
   const pad = (n, w) => String(n).padStart(w, '0');
@@ -3693,8 +3703,12 @@ async function renderDiagnostics() {
 
   loadClock();
 
-  const clockRow = (label, value) => el('div', { class: 'clock-row' },
-    el('span', { class: 'clock-label' }, label), value);
+  const clockRow = (label, value) => {
+    const labelEl = value && value.id
+      ? el('label', { for: value.id, class: 'clock-label' }, label)
+      : el('span', { class: 'clock-label' }, label);
+    return el('div', { class: 'clock-row' }, labelEl, value);
+  };
 
   const section2 = el('div', { class: 'card' },
     el('h2', {}, 'Clock'),
@@ -3873,44 +3887,35 @@ function openLeagueModal(league, leagues, onSaved) {
       editing ? 'Edit existing league settings' : 'Create a new league profile'),
     
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      el('label', {}, 'League name'),
-      nameIn),
-    
+      labelFor('League name', nameIn)),
+
     el('div', { class: 'grid2' },
       el('div', { class: 'field' },
-        el('label', {}, 'Game duration (minutes)'),
-        durationIn),
+        labelFor('Game duration (minutes)', durationIn)),
       el('div', { class: 'field' },
-        el('label', {}, 'Pregame countdown (seconds)'),
-        pregameIn)),
-    
+        labelFor('Pregame countdown (seconds)', pregameIn))),
+
     el('div', { class: 'grid2' },
       el('div', { class: 'field' }, paceBtn),
       el('div', { class: 'field' }, progressBtn)),
-    
-    el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      el('label', {}, 'Countdown expiration before end (seconds)'),
-      warningHoldIn),
-    
-    el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      el('label', {}, 'Manual trigger (pushbutton)'),
-      manualBtn),
-    
-    el('div', { class: 'grid2' },
-      el('div', { class: 'field' },
-        el('label', {}, 'Stones per end'),
-        stonesIn),
-      el('div', { class: 'field' },
-        el('label', {}, 'Ends per game'),
-        endsIn)),
-    
-    el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      el('label', {}, 'Ends after expiration'),
-      untimedIn),
 
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      el('label', {}, 'Countdown expiration (seconds)'),
-      countdownSecondsBeforeIn),
+      labelFor('Countdown expiration before end (seconds)', warningHoldIn)),
+
+    el('div', { class: 'field', style: 'margin-bottom: 10px' },
+      labelFor('Manual trigger (pushbutton)', manualBtn)),
+
+    el('div', { class: 'grid2' },
+      el('div', { class: 'field' },
+        labelFor('Stones per end', stonesIn)),
+      el('div', { class: 'field' },
+        labelFor('Ends per game', endsIn))),
+
+    el('div', { class: 'field', style: 'margin-bottom: 10px' },
+      labelFor('Ends after expiration', untimedIn)),
+
+    el('div', { class: 'field', style: 'margin-bottom: 10px' },
+      labelFor('Countdown expiration (seconds)', countdownSecondsBeforeIn)),
 
     el('div', { class: 'field', style: 'margin-bottom: 10px' }, untimedTotalBtn),
     
