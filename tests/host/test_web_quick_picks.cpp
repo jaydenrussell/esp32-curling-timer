@@ -83,7 +83,7 @@ TEST_CASE("web quick picks: built-in presets carry the complete preset shape") {
 
   const std::vector<std::string> fields = {
     "id:", "label:", "name:", "game_completed:", "minutes:", "pregame_minutes:",
-    "header_hold_minutes:", "stones_per_end:", "end_count:", "untimed_ends:",
+    "stones_per_end:", "end_count:", "untimed_ends:",
     "options:", "pregame:", "pace_of_play:", "show_progress_through_end:",
     "total_time_includes_untimed_ends:", "replace_conflicts:",
     "start_relays:", "start_duration:", "end_relays:", "end_duration:",

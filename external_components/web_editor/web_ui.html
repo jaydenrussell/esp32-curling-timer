@@ -1217,7 +1217,6 @@ const QUICK_PRESETS = [
     game_completed: '--- PRACTICE DONE ---',
     minutes: 7,
     pregame_minutes: 5,
-    header_hold_minutes: 1,
     stones_per_end: 8,
     end_count: 8,
     untimed_ends: 0,
@@ -1243,7 +1242,6 @@ const QUICK_PRESETS = [
     game_completed: null,
     minutes: 75,
     pregame_minutes: 5,
-    header_hold_minutes: 10,
     stones_per_end: 8,
     end_count: 6,
     untimed_ends: 0,
@@ -1268,7 +1266,6 @@ const QUICK_PRESETS = [
     game_completed: null,
     minutes: 105,
     pregame_minutes: 5,
-    header_hold_minutes: 10,
     stones_per_end: 8,
     end_count: 8,
     untimed_ends: 0,
@@ -1294,7 +1291,6 @@ const QUICK_PRESETS = [
     game_completed: null,
     minutes: 105,
     pregame_minutes: 5,
-    header_hold_minutes: 10,
     stones_per_end: 5,
     end_count: 8,
     untimed_ends: 0,
@@ -1369,7 +1365,6 @@ function normalizeQuickPreset(raw, fallback = null) {
     game_completed: null,
     minutes: 0,
     pregame_minutes: 0,
-    header_hold_minutes: 0,
     stones_per_end: 8,
     end_count: 8,
     untimed_ends: 0,
@@ -1402,7 +1397,6 @@ function normalizeQuickPreset(raw, fallback = null) {
     game_completed: gameCompleted,
     minutes: quickPresetNumber(raw.minutes, base.minutes, 0, 179),
     pregame_minutes: quickPresetNumber(raw.pregame_minutes, base.pregame_minutes, 0, 60),
-    header_hold_minutes: quickPresetNumber(raw.header_hold_minutes, base.header_hold_minutes, 0, 60),
     stones_per_end: quickPresetInteger(raw.stones_per_end, base.stones_per_end, 1, 10),
     end_count: quickPresetInteger(raw.end_count, base.end_count, 1, 12),
     untimed_ends: quickPresetInteger(raw.untimed_ends, base.untimed_ends, 0, 6),
@@ -1493,7 +1487,6 @@ function buildQuickForm() {
   const name = el('input', { type: 'text', maxlength: 60, placeholder: 'QUICK START', 'aria-label': 'Name shown on display' });
   const completed = el('input', { type: 'text', maxlength: 120, placeholder: 'Default completion message', 'aria-label': 'Completed message' });
   const pregameMin = minuteInput({ max: 60, value: '5', 'aria-label': 'Pre-game countdown in minutes' });
-  const expiresMin = minuteInput({ max: 60, value: '10', 'aria-label': 'Countdown wording hold in minutes' });
   const stonesPerEnd = el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric', value: '8', 'aria-label': 'Stones per end' });
   const endCount = el('input', { type: 'number', min: 1, max: 12, step: 1, inputmode: 'numeric', value: '8', 'aria-label': 'Total number of ends' });
   const untimedEnds = el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric', value: '0', 'aria-label': 'Ends after expiration' });
@@ -1568,7 +1561,7 @@ function buildQuickForm() {
   wireRelayToggle(endToggles);
   const refreshPreview = () => {
     const gameSecs = minutesToSeconds(minutes.value) || 0;
-    const expires = minutesToSeconds(expiresMin.value) ?? 600;
+    const expires = 0;
     const total = gameSecs + expires;
     const when = new Date(Date.now() + total * 1000);
     const endN = Number(endCount.value) || 8;
@@ -1618,7 +1611,7 @@ function buildQuickForm() {
 
 
   const wire = (input) => { input.addEventListener('input', refreshPreview); input.addEventListener('change', refreshPreview); };
-  wire(minutes); wire(expiresMin); wire(pregameMin); wire(completed); wire(countdownSecondsBefore);
+  wire(minutes); wire(pregameMin); wire(completed); wire(countdownSecondsBefore);
   [pregameBtn, paceBtn, showProgressBtn, replaceBtn].forEach(b => { b.addEventListener('click', refreshPreview); });
   [stonesPerEnd, endCount, untimedEnds].forEach(i => { i.addEventListener('input', refreshPreview); i.addEventListener('change', refreshPreview); });
   [...startToggles, ...startDurs, ...endToggles, ...endDurs].forEach(i => { i.addEventListener('input', refreshPreview); i.addEventListener('change', refreshPreview); });
@@ -1641,7 +1634,6 @@ function buildQuickForm() {
     game_completed: completed.value.trim() || null,
     minutes: quickPresetNumber(minutes.value, 0, 0, 179),
     pregame_minutes: quickPresetNumber(pregameMin.value, 0, 0, 60),
-    header_hold_minutes: quickPresetNumber(expiresMin.value, 0, 0, 60),
     stones_per_end: quickPresetInteger(stonesPerEnd.value, 8, 1, 10),
     end_count: quickPresetInteger(endCount.value, 8, 1, 12),
     untimed_ends: quickPresetInteger(untimedEnds.value, 0, 0, 6),
@@ -1675,7 +1667,6 @@ function buildQuickForm() {
     name.value = preset.name || '';
     completed.value = preset.game_completed || '';
     pregameMin.value = String(preset.pregame_minutes);
-    expiresMin.value = String(preset.header_hold_minutes);
     stonesPerEnd.value = String(preset.stones_per_end);
     endCount.value = String(preset.end_count);
     untimedEnds.value = String(preset.untimed_ends);
@@ -1807,7 +1798,6 @@ function buildQuickForm() {
       launchQuick({
         seconds: timer.seconds,
         name: timer.name,
-        header_hold: minutesToSeconds(expiresMin.value) ?? 600,
         ...options(),
         pregame_countdown: (pregameOn ? (minutesToSeconds(pregameMin.value) || 0) : 0),
         start_relays: relayValues(startToggles),
@@ -1850,7 +1840,7 @@ function buildQuickForm() {
       labelFor('Full Game Time (minutes)', minutes)),
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Countdown Clock Expiration (minutes)', countdownSecondsBefore),
-      el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Seconds before the buzzer at which the countdown reaches zero when full game countdown is off.')),
+      el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Minutes elapsed before Countdown Clock Expiration fires; 0 disables the countdown expiration.')),
     el('div', { class: 'grid2', style: 'gap: 12px' },
       el('div', { class: 'field' },
         labelFor('Total Number of Ends', endCount)),
@@ -1863,14 +1853,13 @@ function buildQuickForm() {
       el('div', { class: 'field' },
         labelFor('Name shown on display', name, 'name')),
       el('div', { class: 'field' },
-        labelFor('Completed Message (optional)', completed, 'completed')),
-      el('div', { class: 'field' },
-        labelFor('Countdown wording hold after buzzer (minutes)', expiresMin, 'expires_min'))),
+        labelFor('Completed Message (optional)', completed, 'completed'))),
     // Outputs card
     el('div', { class: 'card', style: 'margin: 0; padding: 14px' },
       el('div', { class: 'section-title', style: 'margin-bottom: 4px' }, 'Outputs'),
       el('p', { class: 'muted small', style: 'margin: 0 0 10px' }, 'Choose which enabled relay outputs ring at Countdown Clock Start, at Countdown Clock Expiration, and at Countdown Clock End. Leave a duration blank to use the global buzzer duration.'),
       startRow,
+      middleRow,
       endRow),
 
     // Preview card (styled like schedule display preview) — populated by refreshPreview()
@@ -2408,9 +2397,6 @@ function openScheduleGameModal(dayKey, entries, rerender) {
   const manualBtn = toggleBtn(manualOn, 'Manual push-button trigger');
   const pregameMinutesInput = minuteInput({ max: 60, value: '0', placeholder: 'minutes', 'aria-label': 'Pre-game countdown in minutes' });
   pregameMinutesInput._stepWrap.style.display = 'none';
-  // Blank means "use the configured/global hold"; only an explicit value is
-  // written into the new entry.
-  const warningIn = minuteInput({ max: 999, value: '', placeholder: 'default', 'aria-label': 'Countdown wording hold after buzzer in minutes' });
   pregameBtn.onclick = (e) => { pregameOn = !pregameOn; e.target.className = 'check-toggle ' + (pregameOn ? 'on' : 'off'); pregameMinutesInput._stepWrap.style.display = pregameOn ? '' : 'none'; };
   paceBtn.onclick = (e) => { paceOn = !paceOn; e.target.className = 'check-toggle ' + (paceOn ? 'on' : 'off'); };
   progressBtn.onclick = (e) => { progressOn = !progressOn; e.target.className = 'check-toggle ' + (progressOn ? 'on' : 'off'); };
@@ -2487,15 +2473,13 @@ function openScheduleGameModal(dayKey, entries, rerender) {
         labelFor('Start time', startIn)),
       el('div', { class: 'row-actions', style: 'margin: 4px 0; gap: 6px' },
         labelFor('Game duration (minutes)', durationMinutesInput)),
-      el('div', { class: 'row-actions', style: 'margin: 4px 0; gap: 6px' },
-        labelFor('Countdown wording hold after buzzer (minutes)', warningIn)),
     ),
     // --- stones and untimed ends ---
     el('div', { class: 'row-actions', style: 'margin: 12px 0; gap: 6px' },
       el('div', {}, labelFor('Stones per end', stonesIn)),
       el('div', {}, labelFor('Ends', endsIn)),
       el('div', {}, labelFor('Ends after expiration', untimedIn)),
-      el('div', {}, labelFor('Countdown expiration (seconds)', countdownSecondsBeforeInput))),
+      el('div', {}, labelFor('Countdown Clock Expiration (minutes elapsed)', countdownSecondsBeforeInput))),
     // --- output rows ---
     el('div', {}, startOut.row),
     el('div', {}, middleOut.row),
@@ -2520,7 +2504,6 @@ function openScheduleGameModal(dayKey, entries, rerender) {
           buzzer: buzzerSec,
           name: leagueName,
           game_completed: league ? league.header_text || null : null,
-          header_hold: minutesToSeconds(warningIn.value),
           pace_of_play: paceOn ? true : null,
           pace_unit_duration: null,
           quick: false,
@@ -2561,9 +2544,6 @@ function entryEditor(entries, index, leagues, rerender) {
     onchange: (event) => { const v = parseTime(event.target.value); if (v !== null) { entry[key] = v; changed(); syncPace(); } } });
   const text = (key, placeholder) => el('input', { type: 'text', value: entry[key] || '', placeholder, maxlength: 80,
     oninput: (event) => { entry[key] = event.target.value.trim() || null; changed(); } });
-  const hold = minuteInput({ max: 60, placeholder: 'default', 'aria-label': 'Countdown wording hold in minutes',
-    value: entry.header_hold != null ? formatMinutes(entry.header_hold) : '',
-    onchange: (event) => { entry.header_hold = minutesToSeconds(event.target.value); changed(); } });
   const leagueSelect = el('select', { id: 'league-select', name: 'league', onchange: (event) => {
     const league = (leagues || []).find((l) => l.name === event.target.value);
     if (!league) { entry.league = null; entry.name = null; changed(); rerender(); return; }
@@ -2686,7 +2666,6 @@ function entryEditor(entries, index, leagues, rerender) {
     el('div', { class: 'more' },
       pgBtn, pgFields,
       labelFor('Header when game completed', text('game_completed', 'default'), 'game_completed'),
-      labelFor('Countdown wording hold after buzzer (minutes)', hold, 'header_hold'),
       labelFor('Total ends', endCountInput, 'end_count'),
       labelFor('Stones per end', el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.stones_per_end != null ? entry.stones_per_end : '', onchange: (event) => { entry.stones_per_end = event.target.value === '' ? null : Math.max(1, parseInt(event.target.value, 10) || 1); changed(); } }), 'stones_per_end'),
       labelFor('Ends after expiration', el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.untimed_ends != null ? entry.untimed_ends : '', onchange: (event) => { entry.untimed_ends = event.target.value === '' ? null : Math.max(0, parseInt(event.target.value, 10) || 0); changed(); } }), 'untimed_ends'),
@@ -2949,16 +2928,16 @@ const CONFIG_SECTIONS = [
       ['config.buzzer.ring_at_start', 'relays', 'Output'],
       ['config.buzzer.start_duration', 'output_duration', 'Duration', 'start']] },
   { group: 'Output Configuration', title: 'Countdown Clock Expiration',
-    hint: 'Duration before countdown expiration fires this many minutes before game end. Time before buzzer counts backwards from game end. 0 disables the countdown expiration. Relay output durations are in seconds.',
+    hint: 'Minutes elapsed before Countdown Clock Expiration fires. The countdown counts down to the expiration; 0 disables the countdown expiration. Relay output durations are in seconds.',
     fields: [
       ['config.buzzer.countdown.mode', 'select', 'Countdown mode', COUNTDOWN_MODE_DURATION, COUNTDOWN_MODE_BUZZER],
-      ['config.buzzer.countdown.seconds_before', 'minutes', 'Countdown expiration time (minutes)', 0, 1666],
+      ['config.buzzer.countdown.seconds_before', 'minutes', 'Minutes elapsed to Countdown Clock Expiration', 0, 1666],
       ['config.buzzer.countdown.relays', 'relays', 'Output'],
       ['config.buzzer.countdown_duration', 'output_duration', 'Duration', 'countdown']] },
   { group: 'Output Configuration', title: 'Countdown Clock End',
-    hint: 'Countdown wording hold controls how long the countdown expiration stays after the buzzer rings. The wording itself is set under Display → Header text → Text when Countdown Expiration/Output. Relay output durations are in seconds.',
+    hint: 'Header wording hold controls how long the countdown expiration wording stays on screen after expiration. The wording itself is set under Display → Header text → Text when Countdown Expiration/Output. Relay output durations are in seconds.',
     fields: [
-      ['config.buzzer.header_hold', 'minutes', 'Countdown wording hold after buzzer (minutes)', 0, 1666],
+      ['config.buzzer.header_hold', 'minutes', 'Countdown wording hold (minutes)', 0, 1666],
       ['config.buzzer.relays', 'relays', 'Output'],
       ['config.buzzer.end_duration', 'output_duration', 'Duration', 'end']] },
 ];
@@ -3819,6 +3798,8 @@ function openLeagueModal(league, leagues, onSaved) {
     manual_trigger: false,
     start_relays: [],
     start_duration: 0,
+    middle_relays: [],
+    middle_duration: 0,
     end_relays: [],
     end_duration: 0
   };
@@ -3843,11 +3824,11 @@ function openLeagueModal(league, leagues, onSaved) {
     value: editLeague.game_duration_minutes || 0, 
     oninput: (event) => { editLeague.game_duration_minutes = parseInt(event.target.value) || 0; }
   });
-  const pregameIn = el('input', { 
-    type: 'number', 
-    min: 0, 
-    value: editLeague.pregame_countdown_seconds || 0, 
-    oninput: (event) => { editLeague.pregame_countdown_seconds = parseInt(event.target.value) || 0; }
+  const pregameIn = minuteInput({ 
+    max: 60,
+    value: formatMinutes(editLeague.pregame_countdown_seconds || 0),
+    placeholder: 'minutes',
+    oninput: (event) => { editLeague.pregame_countdown_seconds = minutesToSeconds(event.target.value) || 0; }
   });
   const paceBtn = toggleBtn(editLeague.pace_enabled, 'Pace of play');
   paceBtn.onclick = (e) => { editLeague.pace_enabled = !editLeague.pace_enabled; e.target.className = 'check-toggle ' + (editLeague.pace_enabled ? 'on' : 'off'); };
@@ -3855,16 +3836,6 @@ function openLeagueModal(league, leagues, onSaved) {
   progressBtn.onclick = (e) => { editLeague.show_progress_through_end = !editLeague.show_progress_through_end; e.target.className = 'check-toggle ' + (editLeague.show_progress_through_end ? 'on' : 'off'); };
   const untimedTotalBtn = toggleBtn(editLeague.total_time_includes_untimed_ends, 'Full game countdown (incl. extra ends)');
   untimedTotalBtn.onclick = (e) => { editLeague.total_time_includes_untimed_ends = !editLeague.total_time_includes_untimed_ends; e.target.className = 'check-toggle ' + (editLeague.total_time_includes_untimed_ends ? 'on' : 'off'); };
-  const warningHoldIn = el('input', { 
-    type: 'number', 
-    min: 0, 
-    max: 60,
-    step: 1,
-    inputmode: 'numeric',
-    value: Math.round((editLeague.countdown_seconds_before || 0) / 60), 
-    placeholder: 'Countdown expiration before end (minutes)',
-    oninput: (event) => { editLeague.countdown_seconds_before = Math.round(parseInt(event.target.value, 10) * 60) || 0; }
-  });
   const manualBtn = toggleBtn(editLeague.manual_trigger, 'Manual trigger');
   manualBtn.onclick = (e) => { editLeague.manual_trigger = !editLeague.manual_trigger; e.target.className = 'check-toggle ' + (editLeague.manual_trigger ? 'on' : 'off'); };
   const stonesIn = el('input', { 
@@ -3896,6 +3867,36 @@ function openLeagueModal(league, leagues, onSaved) {
     oninput: (event) => { editLeague.countdown_seconds_before = Math.round(parseInt(event.target.value, 10) * 60) || 0; }
   });
   
+  // Output rows for the league — same model as Quick Game: per-relay toggles
+  // plus an optional per-output duration (seconds). Reused by scheduled games.
+  const makeLeagueOutputRow = (label, relayKey, durKey) => {
+    const toggles = [];
+    const wrapper = el('div', { class: 'row-actions', style: 'margin-bottom: 10px; gap: 10px; align-items: center' },
+      el('span', { class: 'muted small', style: 'margin-right: 8px' }, label));
+    const relayNames = RELAY_NAMES();
+    if (relayNames.length) {
+      relayNames.forEach((rn) => {
+        const i = Number(rn.replace('RELAY', ''));
+        const display = relayDisplayName(i) || rn;
+        const on = Array.isArray(editLeague[relayKey]) && editLeague[relayKey].includes(i);
+        const btn = toggleBtn(on, display);
+        btn.onclick = (e) => {
+          const next = !btn.className.includes('on');
+          btn.className = 'check-toggle ' + (next ? 'on' : 'off');
+          const arr = next ? [...(editLeague[relayKey] || []), i] : (editLeague[relayKey] || []).filter((x) => x !== i);
+          editLeague[relayKey] = arr;
+        };
+        wrapper.append(btn);
+        toggles.push(btn);
+      });
+    } else wrapper.append(el('span', { class: 'muted small' }, '(no relay outputs enabled)'));
+    const dur = el('input', { type: 'number', min: 0, step: 1, inputmode: 'numeric', value: editLeague[durKey] || '',
+      placeholder: '0', 'aria-label': label + ' duration in seconds',
+      oninput: (event) => { editLeague[durKey] = parseInt(event.target.value, 10) || 0; } });
+    wrapper.append(el('span', { class: 'muted small' }, 'duration (s)'), dur);
+    return wrapper;
+  };
+
   const editCard = el('div', { class: 'card league-edit' },
     el('div', { class: 'section-title' }, editing ? 'Edit league profile' : 'Add league profile'),
     el('p', { class: 'muted small', style: 'margin: 0 0 10px' }, 
@@ -3908,14 +3909,11 @@ function openLeagueModal(league, leagues, onSaved) {
       el('div', { class: 'field' },
         labelFor('Game duration (minutes)', durationIn)),
       el('div', { class: 'field' },
-        labelFor('Pregame countdown (seconds)', pregameIn))),
+        labelFor('Pre-game countdown (minutes)', pregameIn))),
 
     el('div', { class: 'grid2' },
       el('div', { class: 'field' }, paceBtn),
       el('div', { class: 'field' }, progressBtn)),
-
-    el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      labelFor('Countdown expiration before end (minutes)', warningHoldIn)),
 
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Manual trigger (pushbutton)', manualBtn)),
@@ -3930,7 +3928,14 @@ function openLeagueModal(league, leagues, onSaved) {
       labelFor('Ends after expiration', untimedIn)),
 
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      labelFor('Countdown expiration (minutes)', countdownSecondsBeforeIn)),
+      labelFor('Countdown Clock Expiration (minutes elapsed)', countdownSecondsBeforeIn)),
+
+    // Outputs reused by scheduled games that use this league (same model as Quick Game).
+    el('div', { class: 'section-title', style: 'margin: 14px 0 6px' }, 'Outputs'),
+    el('p', { class: 'muted small', style: 'margin: 0 0 8px' }, 'Relay outputs for this league — Countdown Clock Start, Countdown Clock Expiration, and Countdown Clock End. Durations are in seconds; leave blank to use the global buzzer duration.'),
+    makeLeagueOutputRow('Countdown Clock Start', 'start_relays', 'start_duration'),
+    makeLeagueOutputRow('Countdown Clock Expiration', 'middle_relays', 'middle_duration'),
+    makeLeagueOutputRow('Countdown Clock End', 'end_relays', 'end_duration'),
 
     el('div', { class: 'field', style: 'margin-bottom: 10px' }, untimedTotalBtn),
     
