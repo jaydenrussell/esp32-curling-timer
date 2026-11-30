@@ -2,6 +2,7 @@
 #include "config_edit.h"
 
 #include <utility>
+#include <cstdio>
 
 #include "default_settings.h"
 #include "esp_err.h"
@@ -22,6 +23,16 @@ namespace curling_engine {
 
 static const char *const TAG = "curling_engine";
 
+// Howard Hinnant's days-from-civil: days since 1970-01-01 for a proleptic
+// Gregorian date. Used to turn a YMDHMS RTC read into epoch seconds.
+static int64_t days_from_civil(int y, int m, int d) {
+  int era = (y >= 0 ? y : y - 399) / 400;
+  int yoe = y - era * 400;
+  int mp = (m + 9) % 12;
+  int doe = (153 * mp + 2) / 5 + d - 1;
+  return static_cast<int64_t>(era) * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doe;
+}
+
 void CurlingEngineComponent::ntp_sync() {
   if (time_ != nullptr) {
     const char *srv = esp_sntp_getservername(0);
@@ -41,12 +52,7 @@ void CurlingEngineComponent::ntp_sync() {
   int y, mo, d, h, mi, s;
   if (this->get_rtc_datetime(&y, &mo, &d, &h, &mi, &s)) {
     // Compute epoch from YMDHMS.
-    int era = (y <= 0 ? y - 399 : y) / 400;
-    int yoe = y - era * 400;
-    int mp = (mo + 9) % 12;
-    int doe = (153 * mp + 2) / 5 + d - 1;
-    int days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doe;
-    int64_t epoch = static_cast<int64_t>(days) * 86400 +
+    int64_t epoch = days_from_civil(y, mo, d) * 86400 +
                     static_cast<int64_t>(h) * 3600 +
                     static_cast<int64_t>(mi) * 60 +
                     static_cast<int64_t>(s);
@@ -68,109 +74,87 @@ static const char *const PARTITION_LABEL = "storage";
 // FAT counts every open file and directory against this limit.
 static constexpr size_t FAT_MAX_FILES = 16;
 
-static constexpr uint8_t PAHUB_ADDR = 0x70;
-static constexpr uint8_t RTC_ADDR = 0x51;  // PCF8563 / HYM8563
+static constexpr uint8_t PAHUB_ADDR = 0x70;   // TCA9548A / PaHub v2.1
+static constexpr uint8_t RTC_ADDR = 0x51;     // PCF8563 / HYM8563
+static constexpr uint8_t RELAY_ADDR = 0x26;   // M5Stack Unit 4Relay
+static constexpr int PAHUB_CHANNELS = 8;      // TCA9548A channels 0-7
+
+#if defined(ESP_PLATFORM)
+// Grove Port B (HY2.0-4P G53/G54): the PaHub, RTC and relay unit all live here.
+static constexpr int I2C_SDA_GPIO = 53;
+static constexpr int I2C_SCL_GPIO = 54;
+#endif
 
 void CurlingEngineComponent::detect_addons() {
-  // now().is_valid() is true when the hardware has answered at least one
-  // I2C read (pcf8563 performs an initial read in its own setup()).
-  if (this->rtc_time_ != nullptr) {
-    ESPTime now = this->rtc_time_->now();
-    this->addon_detected.rtc = now.is_valid();
-    ESP_LOGI(TAG, "addon rtc detected=%d", this->addon_detected.rtc ? 1 : 0);
-  }
+  // Reset every result first so a re-scan (POST /api/addons/detection) never
+  // reports hardware that has since been unplugged.
+  auto &det = this->addon_detected;
+  det.rtc = false;
+  det.pahub = false;
+  det.pahub_channel_mask = 0;
+  det.pahub_rtc_channel = -1;
+  det.relay_unit = false;
+  det.pahub_relay_channel = -1;
+  for (int i = 0; i < PAHUB_CHANNELS; i++)
+    det.pahub_channel_addr[i] = 0;
+  this->relay_initialized_ = false;
+
 #if defined(ESP_PLATFORM)
-  // PaHub v2.1 I2C hub detection: probe default address 0x70.
-  // The PaHub (M5Stack PaHub Unit v2.1) is an I2C multiplexer (PCA9548A)
-  // at address 0x70. We initialize a temporary I2C master bus, probe for
-  // the hub itself, then scan channels 0-5 for connected devices.
-  // Channel selection: write control byte (1 << channel) to 0x70.
-  //
-  // GPIO pin map: M5Stack Unit PoE-P4 (U213) Grove Port A =
-  //   SDA = GPIO 21, SCL = GPIO 22.
-  // See docs/wiring-U213.md for the full pin map.
-  static constexpr uint8_t PAHUB_ADDR = 0x70;
-  static constexpr uint8_t RTC_ADDR = 0x51;  // PCF8563 / HYM8563
-  static constexpr int PAHUB_CHANNELS = 6;   // channels 0-5
-  // Common I2C addresses to probe on each PaHub channel.
-  static constexpr uint8_t kCommonAddrs[] = {RTC_ADDR, 0x25, 0x26, 0x38, 0x39};
+  std::lock_guard<std::mutex> lock(this->i2c_mutex_);
+  if (!this->i2c_begin_()) {
+    ESP_LOGW(TAG, "addon detect: I2C bus unavailable");
+    return;
+  }
 
-  bool pahub_found = false;
-  i2c_master_bus_config_t bus_config = {};
-  bus_config.i2c_port = 0;
-  bus_config.sda_io_num = GPIO_NUM_21;
-  bus_config.scl_io_num = GPIO_NUM_22;
-  bus_config.clk_source = I2C_CLK_SRC_DEFAULT;
-  bus_config.glitch_ignore_cnt = 7;
-  bus_config.flags.enable_internal_pullup = true;
-
-  i2c_master_bus_handle_t bus_handle = nullptr;
-  esp_err_t err = i2c_new_master_bus(&bus_config, &bus_handle);
-  if (err == ESP_OK) {
-    // Probe PaHub hub address at 0x70 on the bus
-    err = i2c_master_probe(bus_handle, PAHUB_ADDR, -1);
-    if (err == ESP_OK) {
-      pahub_found = true;
-
-      // Create device handle for PaHub to select channels
-      i2c_master_dev_handle_t pahub_dev = nullptr;
-      i2c_device_config_t pahub_cfg = {
-          .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-          .device_address = PAHUB_ADDR,
-          .scl_speed_hz = 100000,
-      };
-      err = i2c_master_bus_add_device(bus_handle, &pahub_cfg, &pahub_dev);
-
-      if (err == ESP_OK && pahub_dev != nullptr) {
-        for (int ch = 0; ch < PAHUB_CHANNELS; ch++) {
-          // Select channel: write control byte with bit channel set.
-          uint8_t cmd = static_cast<uint8_t>(1 << ch);
-          esp_err_t sel_err =
-              i2c_master_transmit(pahub_dev, &cmd, 1, -1);
-          if (sel_err != ESP_OK) {
-            continue;  // channel select failed, skip this channel
-          }
-          // Small delay for the mux to settle.
-          esp_rom_delay_us(100);
-          // Probe common addresses on this channel using bus handle
-          for (uint8_t addr : kCommonAddrs) {
-            if (i2c_master_probe(bus_handle, addr, -1) == ESP_OK) {
-              this->addon_detected.pahub_channel_mask |= (1u << ch);
-              this->addon_detected.pahub_channel_addr[ch] = addr;
-              if (addr == RTC_ADDR) {
-                this->addon_detected.pahub_rtc_channel = ch;
-                this->addon_detected.rtc = true;
-              }
-              break;  // one device per channel is enough for reporting
-            }
+  if (this->i2c_probe_(PAHUB_ADDR)) {
+    det.pahub = true;
+    for (int ch = 0; ch < PAHUB_CHANNELS; ch++) {
+      if (!this->i2c_select_(ch))
+        continue;
+      if (this->i2c_probe_(RTC_ADDR)) {
+        det.pahub_channel_mask |= (1u << ch);
+        det.pahub_channel_addr[ch] = RTC_ADDR;
+        det.pahub_rtc_channel = ch;
+        det.rtc = true;
+      }
+      if (this->i2c_probe_(RELAY_ADDR)) {
+        det.pahub_channel_mask |= (1u << ch);
+        if (det.pahub_channel_addr[ch] == 0)
+          det.pahub_channel_addr[ch] = RELAY_ADDR;
+        det.pahub_relay_channel = ch;
+        det.relay_unit = true;
+      }
+      if (det.pahub_channel_addr[ch] == 0) {
+        // Report other common add-ons so the UI channel map stays informative.
+        static constexpr uint8_t kOtherAddrs[] = {0x25, 0x38, 0x39};
+        for (uint8_t addr : kOtherAddrs) {
+          if (this->i2c_probe_(addr)) {
+            det.pahub_channel_mask |= (1u << ch);
+            det.pahub_channel_addr[ch] = addr;
+            break;
           }
         }
       }
-      i2c_master_bus_rm_device(pahub_dev);
     }
-    i2c_del_master_bus(bus_handle);
+    this->i2c_select_(-1);  // idle: no channel selected
+  } else {
+    // No hub: the RTC and relay unit may be wired directly to the bus.
+    det.rtc = this->i2c_probe_(RTC_ADDR);
+    det.relay_unit = this->i2c_probe_(RELAY_ADDR);
   }
-  this->addon_detected.pahub = pahub_found;
-  ESP_LOGI(TAG, "addon pahub detected=%d channel_mask=0x%04" PRIX32 " rtc_channel=%d",
-           this->addon_detected.pahub ? 1 : 0,
-           this->addon_detected.pahub_channel_mask,
-           this->addon_detected.pahub_rtc_channel);
+  ESP_LOGI(TAG, "addon pahub detected=%d channel_mask=0x%02" PRIX32
+                " rtc_channel=%d relay_unit=%d relay_channel=%d",
+           det.pahub ? 1 : 0, det.pahub_channel_mask, det.pahub_rtc_channel,
+           det.relay_unit ? 1 : 0, det.pahub_relay_channel);
 #else
-  // Host test build: no I2C hardware available, PaHub cannot be auto-detected.
-  this->addon_detected.pahub = false;
-  this->addon_detected.pahub_channel_mask = 0;
-  this->addon_detected.pahub_rtc_channel = -1;
-  for (int i = 0; i < 6; i++) {
-    this->addon_detected.pahub_channel_addr[i] = 0;
-  }
-  ESP_LOGI(TAG, "addon pahub detected=%d", this->addon_detected.pahub ? 1 : 0);
+  // Host test build: no I2C hardware available.
+  ESP_LOGI(TAG, "addon detect skipped (host build)");
 #endif
   // Wi-Fi failover (ESP32-C6 SDIO) detection is handled separately;
-  // Pahub presence does not imply Wi-Fi is present.
+  // PaHub presence does not imply Wi-Fi is present.
 }
 
-// PCF8563 register map
-static constexpr uint8_t PCF8563_ADDR = 0x51;
+// PCF8563 register map (device address is RTC_ADDR above)
 static constexpr uint8_t PCF8563_REG_CTRL1 = 0x00;
 static constexpr uint8_t PCF8563_REG_CTRL2 = 0x01;  // bit7 = STOP oscillator
 static constexpr uint8_t PCF8563_REG_SECONDS = 0x02;
@@ -188,198 +172,165 @@ static uint8_t bcd_to_dec(uint8_t val) {
   return static_cast<uint8_t>((val / 16) * 10 + (val % 16));
 }
 
-// Select a PaHub channel (write control byte 1<<ch to 0x70).
-static esp_err_t select_pahub_channel(i2c_master_dev_handle_t pahub_dev, int ch) {
-  uint8_t cmd = static_cast<uint8_t>(1 << ch);
-  return i2c_master_transmit(pahub_dev, &cmd, 1, -1);
+// --- Shared I2C bus helpers (caller holds i2c_mutex_) -------------------
+
+bool CurlingEngineComponent::i2c_begin_() {
+#if !defined(ESP_PLATFORM)
+  return false;
+#else
+  if (this->i2c_ready_)
+    return true;
+  i2c_master_bus_config_t cfg = {};
+  // Auto-select the controller: lt8912b already owns port 0 on GPIO0/1.
+  cfg.i2c_port = -1;
+  cfg.sda_io_num = static_cast<gpio_num_t>(I2C_SDA_GPIO);
+  cfg.scl_io_num = static_cast<gpio_num_t>(I2C_SCL_GPIO);
+  cfg.clk_source = I2C_CLK_SRC_DEFAULT;
+  cfg.glitch_ignore_cnt = 7;
+  cfg.flags.enable_internal_pullup = true;
+
+  i2c_master_bus_handle_t bus = nullptr;
+  esp_err_t err = i2c_new_master_bus(&cfg, &bus);
+  if (err != ESP_OK) {
+    ESP_LOGE(TAG, "i2c: bus init failed: %s", esp_err_to_name(err));
+    return false;
+  }
+  auto add_device = [&](uint8_t address) -> i2c_master_dev_handle_t {
+    i2c_device_config_t dc = {};
+    dc.dev_addr_length = I2C_ADDR_BIT_LEN_7;
+    dc.device_address = address;
+    dc.scl_speed_hz = 100000;
+    i2c_master_dev_handle_t dev = nullptr;
+    if (i2c_master_bus_add_device(bus, &dc, &dev) != ESP_OK)
+      return nullptr;
+    return dev;
+  };
+  this->i2c_bus_ = bus;
+  this->i2c_pahub_ = add_device(PAHUB_ADDR);
+  this->i2c_rtc_ = add_device(RTC_ADDR);
+  this->i2c_relay_ = add_device(RELAY_ADDR);
+  this->i2c_ready_ = true;
+  ESP_LOGI(TAG, "i2c: shared bus ready (SDA %d, SCL %d)", I2C_SDA_GPIO, I2C_SCL_GPIO);
+  return true;
+#endif
 }
 
-// Read a single register from PCF8563.
-static esp_err_t pcf8563_read_reg(i2c_master_dev_handle_t rtc_dev, uint8_t reg, uint8_t *val) {
-  return i2c_master_transmit_receive(rtc_dev, &reg, 1, val, 1, -1);
+bool CurlingEngineComponent::i2c_probe_(uint8_t addr) {
+#if !defined(ESP_PLATFORM)
+  return false;
+#else
+  auto bus = static_cast<i2c_master_bus_handle_t>(this->i2c_bus_);
+  if (bus == nullptr)
+    return false;
+  return i2c_master_probe(bus, addr, 50) == ESP_OK;
+#endif
 }
 
-// Write a single register to PCF8563.
-static esp_err_t pcf8563_write_reg(i2c_master_dev_handle_t rtc_dev, uint8_t reg, uint8_t val) {
+bool CurlingEngineComponent::i2c_select_(int channel) {
+#if !defined(ESP_PLATFORM)
+  return false;
+#else
+  auto dev = static_cast<i2c_master_dev_handle_t>(this->i2c_pahub_);
+  if (dev == nullptr)
+    return false;
+  uint8_t mask = (channel >= 0 && channel < PAHUB_CHANNELS)
+                     ? static_cast<uint8_t>(1u << channel)
+                     : 0;
+  if (i2c_master_transmit(dev, &mask, 1, 50) != ESP_OK)
+    return false;
+  esp_rom_delay_us(100);  // let the mux settle
+  return true;
+#endif
+}
+
+bool CurlingEngineComponent::rtc_read_reg_(uint8_t reg, uint8_t *val) {
+#if !defined(ESP_PLATFORM)
+  return false;
+#else
+  auto dev = static_cast<i2c_master_dev_handle_t>(this->i2c_rtc_);
+  if (dev == nullptr)
+    return false;
+  return i2c_master_transmit_receive(dev, &reg, 1, val, 1, 50) == ESP_OK;
+#endif
+}
+
+bool CurlingEngineComponent::rtc_write_reg_(uint8_t reg, uint8_t val) {
+#if !defined(ESP_PLATFORM)
+  return false;
+#else
+  auto dev = static_cast<i2c_master_dev_handle_t>(this->i2c_rtc_);
+  if (dev == nullptr)
+    return false;
   uint8_t buf[2] = {reg, val};
-  return i2c_master_transmit(rtc_dev, buf, 2, -1);
+  return i2c_master_transmit(dev, buf, 2, 50) == ESP_OK;
+#endif
 }
 
 bool CurlingEngineComponent::set_rtc_datetime(int year, int month, int day,
                                                int hour, int minute, int second) {
 #if !defined(ESP_PLATFORM)
   return false;
-#endif
-  // Create I2C bus (same pins as detect_addons: Grove Port A GPIO21/22).
-  i2c_master_bus_config_t bus_config = {};
-  bus_config.i2c_port = 0;
-  bus_config.sda_io_num = GPIO_NUM_21;
-  bus_config.scl_io_num = GPIO_NUM_22;
-  bus_config.clk_source = I2C_CLK_SRC_DEFAULT;
-  bus_config.glitch_ignore_cnt = 7;
-  bus_config.flags.enable_internal_pullup = true;
-
-  i2c_master_bus_handle_t bus_handle = nullptr;
-  esp_err_t err = i2c_new_master_bus(&bus_config, &bus_handle);
-  if (err != ESP_OK) {
-    ESP_LOGE(TAG, "rtc set: i2c bus init failed: %s", esp_err_to_name(err));
+#else
+  std::lock_guard<std::mutex> lock(this->i2c_mutex_);
+  if (!this->i2c_begin_() || !this->addon_detected.rtc)
     return false;
-  }
 
-  // Select PaHub channel if RTC is behind a PaHub.
-  i2c_master_dev_handle_t pahub_dev = nullptr;
   int rtc_ch = this->addon_detected.pahub_rtc_channel;
-  if (rtc_ch >= 0) {
-    i2c_device_config_t pahub_cfg = {
-        .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-        .device_address = PAHUB_ADDR,
-        .scl_speed_hz = 100000,
-    };
-    err = i2c_master_bus_add_device(bus_handle, &pahub_cfg, &pahub_dev);
-    if (err != ESP_OK || pahub_dev == nullptr) {
-      ESP_LOGE(TAG, "rtc set: pahub device handle failed: %s", esp_err_to_name(err));
-      i2c_del_master_bus(bus_handle);
-      return false;
-    }
-    esp_err_t sel_err = select_pahub_channel(pahub_dev, rtc_ch);
-    if (sel_err != ESP_OK) {
-      ESP_LOGE(TAG, "rtc set: pahub channel select failed: %s", esp_err_to_name(sel_err));
-      i2c_master_bus_rm_device(pahub_dev);
-      i2c_del_master_bus(bus_handle);
-      return false;
-    }
-    esp_rom_delay_us(100);
-  }
-
-  // Create device handle for PCF8563 at 0x51.
-  i2c_master_dev_handle_t rtc_dev = nullptr;
-  i2c_device_config_t rtc_cfg = {
-      .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-      .device_address = PCF8563_ADDR,
-      .scl_speed_hz = 100000,
-  };
-  err = i2c_master_bus_add_device(bus_handle, &rtc_cfg, &rtc_dev);
-  if (err != ESP_OK || rtc_dev == nullptr) {
-    ESP_LOGE(TAG, "rtc set: rtc device handle failed: %s", esp_err_to_name(err));
-    if (pahub_dev) i2c_master_bus_rm_device(pahub_dev);
-    i2c_del_master_bus(bus_handle);
+  if (rtc_ch >= 0 && !this->i2c_select_(rtc_ch))
     return false;
-  }
 
-  // Stop oscillator before writing.
+  // Stop the oscillator before writing, then restart it afterwards.
   uint8_t ctrl2 = 0;
-  if (pcf8563_read_reg(rtc_dev, PCF8563_REG_CTRL2, &ctrl2) != ESP_OK) {
+  if (!this->rtc_read_reg_(PCF8563_REG_CTRL2, &ctrl2)) {
     ESP_LOGE(TAG, "rtc set: read ctrl2 failed");
-    i2c_master_bus_rm_device(rtc_dev);
-    if (pahub_dev) i2c_master_bus_rm_device(pahub_dev);
-    i2c_del_master_bus(bus_handle);
     return false;
   }
-  ctrl2 |= 0x80;  // STOP = 1
-  if (pcf8563_write_reg(rtc_dev, PCF8563_REG_CTRL2, ctrl2) != ESP_OK) {
+  if (!this->rtc_write_reg_(PCF8563_REG_CTRL2, static_cast<uint8_t>(ctrl2 | 0x80))) {
     ESP_LOGE(TAG, "rtc set: write ctrl2 (stop) failed");
-    i2c_master_bus_rm_device(rtc_dev);
-    if (pahub_dev) i2c_master_bus_rm_device(pahub_dev);
-    i2c_del_master_bus(bus_handle);
     return false;
   }
 
-  // Write time registers.
-  if (pcf8563_write_reg(rtc_dev, PCF8563_REG_SECONDS, dec_to_bcd(static_cast<uint8_t>(second))) != ESP_OK ||
-      pcf8563_write_reg(rtc_dev, PCF8563_REG_MINUTES, dec_to_bcd(static_cast<uint8_t>(minute))) != ESP_OK ||
-      pcf8563_write_reg(rtc_dev, PCF8563_REG_HOURS, dec_to_bcd(static_cast<uint8_t>(hour))) != ESP_OK ||
-      pcf8563_write_reg(rtc_dev, PCF8563_REG_DAY, dec_to_bcd(static_cast<uint8_t>(day))) != ESP_OK ||
-      pcf8563_write_reg(rtc_dev, PCF8563_REG_MONTH, dec_to_bcd(static_cast<uint8_t>(month))) != ESP_OK ||
-      pcf8563_write_reg(rtc_dev, PCF8563_REG_YEAR, dec_to_bcd(static_cast<uint8_t>(year % 100))) != ESP_OK) {
+  if (!this->rtc_write_reg_(PCF8563_REG_SECONDS, dec_to_bcd(static_cast<uint8_t>(second))) ||
+      !this->rtc_write_reg_(PCF8563_REG_MINUTES, dec_to_bcd(static_cast<uint8_t>(minute))) ||
+      !this->rtc_write_reg_(PCF8563_REG_HOURS, dec_to_bcd(static_cast<uint8_t>(hour))) ||
+      !this->rtc_write_reg_(PCF8563_REG_DAY, dec_to_bcd(static_cast<uint8_t>(day))) ||
+      !this->rtc_write_reg_(PCF8563_REG_MONTH, dec_to_bcd(static_cast<uint8_t>(month))) ||
+      !this->rtc_write_reg_(PCF8563_REG_YEAR, dec_to_bcd(static_cast<uint8_t>(year % 100)))) {
     ESP_LOGE(TAG, "rtc set: write time registers failed");
-    i2c_master_bus_rm_device(rtc_dev);
-    if (pahub_dev) i2c_master_bus_rm_device(pahub_dev);
-    i2c_del_master_bus(bus_handle);
+    this->rtc_write_reg_(PCF8563_REG_CTRL2, static_cast<uint8_t>(ctrl2 & 0x7F));
     return false;
   }
 
-  // Start oscillator.
-  ctrl2 &= 0x7F;  // STOP = 0
-  if (pcf8563_write_reg(rtc_dev, PCF8563_REG_CTRL2, ctrl2) != ESP_OK) {
+  if (!this->rtc_write_reg_(PCF8563_REG_CTRL2, static_cast<uint8_t>(ctrl2 & 0x7F))) {
     ESP_LOGE(TAG, "rtc set: write ctrl2 (start) failed");
-    i2c_master_bus_rm_device(rtc_dev);
-    if (pahub_dev) i2c_master_bus_rm_device(pahub_dev);
-    i2c_del_master_bus(bus_handle);
     return false;
   }
-
-  i2c_master_bus_rm_device(rtc_dev);
-  if (pahub_dev) i2c_master_bus_rm_device(pahub_dev);
-  i2c_del_master_bus(bus_handle);
   ESP_LOGI(TAG, "rtc set: datetime set to %04d-%02d-%02d %02d:%02d:%02d",
            year, month, day, hour, minute, second);
   return true;
+#endif
 }
 
 bool CurlingEngineComponent::get_rtc_datetime(int *year, int *month, int *day,
                                                int *hour, int *minute, int *second) {
 #if !defined(ESP_PLATFORM)
   return false;
-#endif
-  i2c_master_bus_config_t bus_config = {};
-  bus_config.i2c_port = 0;
-  bus_config.sda_io_num = GPIO_NUM_21;
-  bus_config.scl_io_num = GPIO_NUM_22;
-  bus_config.clk_source = I2C_CLK_SRC_DEFAULT;
-  bus_config.glitch_ignore_cnt = 7;
-  bus_config.flags.enable_internal_pullup = true;
-
-  i2c_master_bus_handle_t bus_handle = nullptr;
-  esp_err_t err = i2c_new_master_bus(&bus_config, &bus_handle);
-  if (err != ESP_OK) {
+#else
+  std::lock_guard<std::mutex> lock(this->i2c_mutex_);
+  if (!this->i2c_begin_() || !this->addon_detected.rtc)
     return false;
-  }
 
-  // Select PaHub channel if RTC is behind a PaHub.
-  i2c_master_dev_handle_t pahub_dev = nullptr;
   int rtc_ch = this->addon_detected.pahub_rtc_channel;
-  if (rtc_ch >= 0) {
-    i2c_device_config_t pahub_cfg = {
-        .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-        .device_address = PAHUB_ADDR,
-        .scl_speed_hz = 100000,
-    };
-    err = i2c_master_bus_add_device(bus_handle, &pahub_cfg, &pahub_dev);
-    if (err != ESP_OK || pahub_dev == nullptr) {
-      i2c_del_master_bus(bus_handle);
-      return false;
-    }
-    esp_err_t sel_err = select_pahub_channel(pahub_dev, rtc_ch);
-    if (sel_err != ESP_OK) {
-      i2c_master_bus_rm_device(pahub_dev);
-      i2c_del_master_bus(bus_handle);
-      return false;
-    }
-    esp_rom_delay_us(100);
-  }
-
-  // Create device handle for PCF8563 at 0x51.
-  i2c_master_dev_handle_t rtc_dev = nullptr;
-  i2c_device_config_t rtc_cfg = {
-      .dev_addr_length = I2C_ADDR_BIT_LEN_7,
-      .device_address = PCF8563_ADDR,
-      .scl_speed_hz = 100000,
-  };
-  err = i2c_master_bus_add_device(bus_handle, &rtc_cfg, &rtc_dev);
-  if (err != ESP_OK || rtc_dev == nullptr) {
-    if (pahub_dev) i2c_master_bus_rm_device(pahub_dev);
-    i2c_del_master_bus(bus_handle);
+  if (rtc_ch >= 0 && !this->i2c_select_(rtc_ch))
     return false;
-  }
 
   uint8_t reg = PCF8563_REG_SECONDS;
   uint8_t vals[7];
-  if (i2c_master_transmit_receive(rtc_dev, &reg, 1, vals, 7, -1) != ESP_OK) {
-    i2c_master_bus_rm_device(rtc_dev);
-    if (pahub_dev) i2c_master_bus_rm_device(pahub_dev);
-    i2c_del_master_bus(bus_handle);
+  auto dev = static_cast<i2c_master_dev_handle_t>(this->i2c_rtc_);
+  if (dev == nullptr)
     return false;
-  }
+  if (i2c_master_transmit_receive(dev, &reg, 1, vals, 7, 50) != ESP_OK)
+    return false;
 
   *second = bcd_to_dec(vals[0] & 0x7F);
   *minute = bcd_to_dec(vals[1] & 0x7F);
@@ -387,11 +338,59 @@ bool CurlingEngineComponent::get_rtc_datetime(int *year, int *month, int *day,
   *day = bcd_to_dec(vals[3] & 0x3F);
   *month = bcd_to_dec(vals[5] & 0x1F);
   *year = 2000 + bcd_to_dec(vals[6]);
-
-  i2c_master_bus_rm_device(rtc_dev);
-  if (pahub_dev) i2c_master_bus_rm_device(pahub_dev);
-  i2c_del_master_bus(bus_handle);
   return true;
+#endif
+}
+
+bool CurlingEngineComponent::set_relay_output(int index, bool on) {
+#if !defined(ESP_PLATFORM)
+  return false;
+#else
+  if (index < 0 || index > 3)
+    return false;
+  std::lock_guard<std::mutex> lock(this->i2c_mutex_);
+  if (!this->i2c_begin_() || !this->addon_detected.relay_unit)
+    return false;
+
+  int relay_ch = this->addon_detected.pahub_relay_channel;
+  if (relay_ch >= 0 && !this->i2c_select_(relay_ch))
+    return false;
+
+  auto dev = static_cast<i2c_master_dev_handle_t>(this->i2c_relay_);
+  if (dev == nullptr)
+    return false;
+  auto write_reg = [&](uint8_t reg, uint8_t val) {
+    uint8_t buf[2] = {reg, val};
+    return i2c_master_transmit(dev, buf, 2, 50) == ESP_OK;
+  };
+  auto read_reg = [&](uint8_t reg, uint8_t *val) {
+    return i2c_master_transmit_receive(dev, &reg, 1, val, 1, 50) == ESP_OK;
+  };
+
+  // M5Stack Unit 4Relay (0x26, STM32F030): 0x10 bit0 selects "sync" mode and
+  // the relay register only acts in that mode. 0x11 bits 0-3 = relay 1-4
+  // (active high). Never reset 0x11 at boot — only real events write it.
+  if (!this->relay_initialized_) {
+    if (!write_reg(0x10, 0x01)) {
+      ESP_LOGE(TAG, "relay: failed to set sync mode");
+      return false;
+    }
+    this->relay_initialized_ = true;
+  }
+  uint8_t state = 0;
+  if (!read_reg(0x11, &state))
+    return false;
+  if (on)
+    state |= static_cast<uint8_t>(1u << index);
+  else
+    state &= static_cast<uint8_t>(~(1u << index));
+  if (!write_reg(0x11, state)) {
+    ESP_LOGE(TAG, "relay: failed to write state 0x%02X", state);
+    return false;
+  }
+  ESP_LOGD(TAG, "relay %d -> %s (state 0x%02X)", index + 1, on ? "on" : "off", state);
+  return true;
+#endif
 }
 
 int64_t CurlingEngineComponent::get_current_epoch() {
@@ -409,13 +408,7 @@ int64_t CurlingEngineComponent::get_current_epoch() {
   int y, mo, d, h, mi, s;
   if (this->get_rtc_datetime(&y, &mo, &d, &h, &mi, &s)) {
     // Compute epoch from YMDHMS.
-    // Simple days-from-civil algorithm (Howard Hinnant).
-    int era = (y <= 0 ? y - 399 : y) / 400;
-    int yoe = y - era * 400;
-    int mp = (mo + 9) % 12;
-    int doe = (153 * mp + 2) / 5 + d - 1;
-    int days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doe;
-    int64_t epoch = static_cast<int64_t>(days) * 86400 +
+    int64_t epoch = days_from_civil(y, mo, d) * 86400 +
                     static_cast<int64_t>(h) * 3600 +
                     static_cast<int64_t>(mi) * 60 +
                     static_cast<int64_t>(s);
@@ -455,6 +448,10 @@ void CurlingEngineComponent::setup() {
   this->ready_ = true;
   this->register_log_callback();
 
+  // Probe the add-on hardware on every boot (first boot included) so the RTC
+  // behind the PaHub is usable immediately and the UI shows real presence.
+  this->detect_addons();
+
    if (!this->fs_->exists(this->settings_path())) {
      ESP_LOGI(TAG, "No settings file yet, writing first-boot defaults to %s",
               this->settings_path().c_str());
@@ -472,8 +469,6 @@ void CurlingEngineComponent::setup() {
          ESP_LOGW(TAG, "Existing settings file does not validate: %s", err_msg.c_str());
       }
     }
-    this->detect_addons();
-
     // Plug-and-play: auto-enable detected add-ons that the user hasn't
     // explicitly disabled. Auto-detect add-ons (rtc, pahub, wifi) gate on
     // detection at runtime; manual add-ons (relays, pushbutton, uart) are
@@ -516,26 +511,45 @@ void CurlingEngineComponent::dump_config() {
 
 bool CurlingEngineComponent::local_now(int *weekday_mon0, int *seconds_of_day,
                                        std::string *date_iso) const {
-  if (this->time_ == nullptr)
-    return false;
-  ESPTime now = this->time_->now();
-  if (!now.is_valid()) {
-    // SNTP has no valid time yet; fall back to the addon RTC if enabled.
-    if (this->rtc_enabled_ && this->rtc_time_ != nullptr) {
-      now = this->rtc_time_->now();
-      if (!now.is_valid())
-        return false;
-    } else {
-      return false;
+  ESPTime now;
+  bool have = false;
+  if (this->time_ != nullptr) {
+    now = this->time_->now();
+    have = now.is_valid();
+  }
+  if (!have && this->rtc_time_ != nullptr) {
+    now = this->rtc_time_->now();
+    have = now.is_valid();
+  }
+  if (have) {
+    if (weekday_mon0 != nullptr)
+      *weekday_mon0 = (now.day_of_week + 5) % 7;  // tm Sun=1..Sat=7 -> Mon=0..Sun=6
+    if (seconds_of_day != nullptr)
+      *seconds_of_day = now.hour * 3600 + now.minute * 60 + now.second;
+    if (date_iso != nullptr)
+      *date_iso = now.strftime("%Y-%m-%d");
+    return true;
+  }
+  // SNTP has no valid time yet and there is no ESPHome pcf8563 clock: fall
+  // back to the engine-managed RTC (auto-detected, possibly behind the PaHub).
+  if (this->addon_detected.rtc) {
+    int y = 0, mo = 0, d = 0, h = 0, mi = 0, s = 0;
+    auto *self = const_cast<CurlingEngineComponent *>(this);
+    if (self->get_rtc_datetime(&y, &mo, &d, &h, &mi, &s)) {
+      int64_t days = days_from_civil(y, mo, d);
+      if (weekday_mon0 != nullptr)
+        *weekday_mon0 = static_cast<int>(((days % 7) + 10) % 7);  // 1970-01-01 = Thu (3)
+      if (seconds_of_day != nullptr)
+        *seconds_of_day = h * 3600 + mi * 60 + s;
+      if (date_iso != nullptr) {
+        char buf[16];
+        snprintf(buf, sizeof(buf), "%04d-%02d-%02d", y, mo, d);
+        *date_iso = buf;
+      }
+      return true;
     }
   }
-  if (weekday_mon0 != nullptr)
-    *weekday_mon0 = (now.day_of_week + 5) % 7;  // tm Sun=1..Sat=7 -> Mon=0..Sun=6
-  if (seconds_of_day != nullptr)
-    *seconds_of_day = now.hour * 3600 + now.minute * 60 + now.second;
-  if (date_iso != nullptr)
-    *date_iso = now.strftime("%Y-%m-%d");
-  return true;
+  return false;
 }
 
 bool CurlingEngineComponent::read_parsed(PiTimerSettings *settings, std::string *text,

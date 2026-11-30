@@ -971,9 +971,11 @@ ApiResponse PiTimerApi::get_addon_detection(const ApiRequest &req) {
     doc["pahub_channel_mask"] = static_cast<uint32_t>(det.pahub_channel_mask);
     doc["pahub_rtc_channel"] = det.pahub_rtc_channel;
     JsonArray ch_addrs = doc["pahub_channel_addrs"].to<JsonArray>();
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 8; i++) {
       ch_addrs.add(det.pahub_channel_addr[i]);
     }
+    doc["relay_unit"] = det.relay_unit;
+    doc["pahub_relay_channel"] = det.pahub_relay_channel;
     doc["wifi"] = det.wifi;
     doc["uart"] = det.uart;
   } else {
@@ -984,9 +986,11 @@ ApiResponse PiTimerApi::get_addon_detection(const ApiRequest &req) {
     doc["pahub_channel_mask"] = 0;
     doc["pahub_rtc_channel"] = -1;
     JsonArray ch_addrs = doc["pahub_channel_addrs"].to<JsonArray>();
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 8; i++) {
       ch_addrs.add(0);
     }
+    doc["relay_unit"] = false;
+    doc["pahub_relay_channel"] = -1;
     doc["wifi"] = false;
     doc["uart"] = false;
   }
@@ -1018,7 +1022,10 @@ ApiResponse PiTimerApi::rtc_set(JsonObjectConst data) {
     return error_json(400, "'time' must be a valid HH:MM:SS");
   }
   if (!engine_->set_rtc_datetime(year, month, day, hour, minute, second)) {
-    return error_json(500, "failed to set RTC datetime");
+    JsonDocument doc;
+    doc["ok"] = false;
+    doc["error"] = "RTC not detected";
+    return from_document(doc);
   }
   JsonDocument doc;
   doc["ok"] = true;
@@ -1037,7 +1044,10 @@ ApiResponse PiTimerApi::rtc_get() {
   }
   int y, mo, d, h, mi, s;
   if (!engine_->get_rtc_datetime(&y, &mo, &d, &h, &mi, &s)) {
-    return error_json(500, "failed to read RTC datetime");
+    JsonDocument doc;
+    doc["ok"] = false;
+    doc["error"] = "RTC not detected";
+    return from_document(doc);
   }
   JsonDocument doc;
   doc["ok"] = true;

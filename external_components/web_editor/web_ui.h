@@ -438,7 +438,7 @@ pre.view { overflow: auto; max-height: 55vh; border-radius: 14px; padding: 12px;
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.261</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.262</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -468,7 +468,7 @@ pre.view { overflow: auto; max-height: 55vh; border-radius: 14px; padding: 12px;
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.261</span>
+    <span class="header-version">v2026.11.262</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -536,16 +536,16 @@ const PROGRESS_DIV_X = [278, 560, 842];
 const ADDONS = [
   { key: 'rtc', label: 'RTC time source', desc: 'Battery-backed clock (HYM8563 / PCF8563) — keeps time across power loss; timer knows the time on boot before SNTP syncs.', auto: true,
     configPaths: ['config.addons.rtc'],
-    info: [ 'I2C: address 0x51 (HYM8563 / PCF8563)', 'Default build bus: SDA GPIO5, SCL GPIO6 (separate from GPIO relay pins)', 'Addon/example wiring may use Grove Port B (GPIO53/GPIO54); do not share those pins with GPIO relay outputs', 'No address conflict with common I2C relay modules (typically 0x25/0x26), but I2C relay modules are not supported by this firmware' ] },
-  { key: 'relays', label: 'Relay outputs', desc: 'GPIO relay outputs driving the bell circuit + aux (Unit 2Relay / direct GPIO).', auto: false,
+    info: [ 'I2C address 0x51 (HYM8563 / PCF8563)', 'Shared bus: Grove Port B (SDA GPIO53, SCL GPIO54) through the PaHub', 'Auto-detected on any PaHub channel — no address or channel config needed' ] },
+  { key: 'relays', label: 'Relay outputs', desc: 'M5Stack Unit 4Relay (I2C 0x26) driving the bell circuit + aux, auto-located on the PaHub.', auto: false,
     configPaths: ['config.addons.relays', 'config.relay_count', 'config.relay1_enabled', 'config.relay1_function', 'config.relay2_enabled', 'config.relay2_function', 'config.relay3_enabled', 'config.relay3_function', 'config.relay4_enabled', 'config.relay4_function', 'config.buzzer.ring_at_start', 'config.buzzer.countdown.relays', 'config.buzzer.relays'],
-    info: [ 'Current GPIO pins (main config): RELAY1 GPIO53, RELAY2 GPIO54', 'Grove Port B HY2.0-4P wiring: G53/G54 — do not use same pins for I2C RTC/add-ons at the same time', 'Each selected output now pulses for its own configured/test duration', 'I2C addressable 2-relay modules (e.g. 0x25/0x26) are not supported by this firmware' ] },
+    info: [ 'Relay unit: M5Stack Unit 4Relay at I2C address 0x26', 'Bus: Grove Port B (SDA GPIO53, SCL GPIO54) through the PaHub — channel auto-detected', 'Relay 1 (bell) and Relay 2 (aux) are driven by the schedule engine', 'Each selected output pulses for its own configured/test duration' ] },
   { key: 'pushbutton', label: 'Manual trigger button', desc: 'GPIO press rings the start relays for the next manually-triggered game.', auto: false,
     configPaths: ['config.addons.pushbutton', 'config.manual_trigger_gpio'],
     info: [ 'Pin: GPIO45 (manual trigger input)', 'Setting: Manual trigger GPIO under Global Settings → Timer' ] },
-  { key: 'pahub', label: 'PaHub I2C hub', desc: 'PCA9548A 6-channel multiplexer — multiple I2C devices on one Grove port.', auto: true,
+  { key: 'pahub', label: 'PaHub I2C hub', desc: 'PCA9548A-class 8-channel multiplexer — RTC and relay unit share one Grove port.', auto: true,
     configPaths: ['config.addons.pahub'],
-    info: [ 'I2C: address 0x70 (PCA9548A)', 'Port: Grove Port A — SDA GPIO21, SCL GPIO22', 'Channels: 0–5 (one per I2C device)', 'RTC address: 0x51 (PCF8563 / HYM8563)' ] },
+    info: [ 'I2C address 0x70 (PCA9548A-compatible)', 'Port: Grove Port B — SDA GPIO53, SCL GPIO54', 'Channels: 0–7 (scanned automatically)', 'Auto-locates the RTC (0x51) and relay unit (0x26)' ] },
   { key: 'wifi', label: 'Wi-Fi failover', desc: 'ESP32-C6 SDIO Wi-Fi failover.', auto: true,
     configPaths: ['config.addons.wifi'],
     info: [ 'Module: ESP32-C6 SuperMini on SDIO header', 'Reference: docs/flash-c6.md' ] },
@@ -3074,14 +3074,17 @@ async function renderAddonMarketplace() {
     // PaHub per-channel detection results.
     if (a.key === 'pahub' && det.pahub) {
       const mask = det.pahub_channel_mask || 0;
-      const rtcCh = det.pahub_rtc_channel || -1;
+      const rtcCh = Number.isInteger(det.pahub_rtc_channel) ? det.pahub_rtc_channel : -1;
+      const relayCh = Number.isInteger(det.pahub_relay_channel) ? det.pahub_relay_channel : -1;
       const chAddrs = det.pahub_channel_addrs || [];
       const chInfo = [];
-      for (let ch = 0; ch < 6; ch++) {
+      for (let ch = 0; ch < 8; ch++) {
         const bit = 1 << ch;
         if (mask & bit) {
           const addr = chAddrs[ch] || 0;
-          const label = addr === 81 ? 'RTC (PCF8563/HYM8563)' : `0x${addr.toString(16)}`;
+          let label = `0x${addr.toString(16)}`;
+          if (addr === 81) label = 'RTC (PCF8563/HYM8563)';
+          else if (addr === 38) label = '4Relay (0x26)';
           chInfo.push(`Ch${ch}: ${label}`);
         } else {
           chInfo.push(`Ch${ch}: —`);
@@ -3091,6 +3094,14 @@ async function renderAddonMarketplace() {
       if (rtcCh >= 0) {
         infoLines.push(el('div', { class: 'muted small ok', style: 'margin-top: 2px' }, `RTC (0x51) detected on PaHub channel ${rtcCh}`));
       }
+      if (relayCh >= 0) {
+        infoLines.push(el('div', { class: 'muted small ok', style: 'margin-top: 2px' }, `Relay unit (0x26) detected on PaHub channel ${relayCh}`));
+      }
+    }
+    if (a.key === 'relays' && det.relay_unit) {
+      const relayCh = Number.isInteger(det.pahub_relay_channel) ? det.pahub_relay_channel : -1;
+      infoLines.push(el('div', { class: 'muted small ok', style: 'margin-top: 2px' },
+        relayCh >= 0 ? `Relay unit (0x26) detected on PaHub channel ${relayCh}` : 'Relay unit (0x26) detected directly on the I2C bus'));
     }
     const detail = el('details', { class: 'card fold', open: false },
       el('summary', {},
@@ -3341,7 +3352,7 @@ async function renderDiagnostics() {
     if (!d || !t) { showMessage('Enter both date and time', 'bad'); return; }
     if (t.length === 5) t += ':00';
     const r = await api('/api/rtc/set', { date: d, time: t });
-    if (r.ok) {
+    if (r.ok && r.data && r.data.ok) {
       showMessage('RTC time set', 'ok');
       await loadClock();
     } else {

@@ -12,7 +12,7 @@ microSD slot stays unused, freeing the 4-bit SDIO bus for Wi-Fi).
 | Ethernet | IP101GRI PHY, PoE 802.3at |
 | Wi-Fi | via ESP32-C6 SuperMini on SDIO header (below) |
 | Display | M5Stack Add-On Display Out for PoE-P4 (U221, LT8912B) |
-| Relays | M5Stack Unit 2Relay on Grove Port B |
+| Relays | M5Stack Unit 4Relay (I2C 0x26) via PaHub on Grove Port B |
 
 ## Ethernet PHY (primary network)
 
@@ -104,16 +104,23 @@ are 5V; easy to miswire against the 1.6× larger 9P SDIO header.
 | RGB LED red | GPIO17 | ESPHome `status_led` / bench blinky |
 | User button | GPIO45 | KEY_USER |
 
-## Relay (Unit 2Relay, Grove Port B — HY2.0-4P)
+## Grove Port B — shared I2C bus (HY2.0-4P)
 
 | Grove pin | P4 pin | Note |
 |---|---|---|
-| G53 | GPIO53 | Relay 1 control (manual LED on = closed) |
-| G54 | GPIO54 | Relay 2 control |
+| G53 | GPIO53 | I2C SDA (shared PaHub / RTC / relay unit) |
+| G54 | GPIO54 | I2C SCL |
 | 5V | — | unit power |
 | GND | — | unit ground |
 
+Grove Port B carries one I2C bus. The PaHub v2.1 (PCA9548A-compatible,
+0x70) fans it out to up to eight channels. The RTC (HYM8563 / PCF8563,
+0x51) and the M5Stack Unit 4Relay (0x26) are auto-located on whichever
+channel they answer — no pin, address or channel configuration needed.
+
 Relay 1 (`relay_bell_ring`) keys the 24VAC bell circuit; relay 2 aux.
+The relay outputs are now driven by the schedule engine over I2C; they
+no longer use GPIO53/54 as GPIO outputs.
 
 ## ESP32-C6 SuperMini (Wi-Fi co-processor) — wired on the **Hat2-Bus**
 

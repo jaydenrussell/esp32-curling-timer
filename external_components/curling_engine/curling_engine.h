@@ -24,8 +24,8 @@ namespace curling_engine {
 //   SettingsStore — versioned atomic file saves   (store.* + fs_posix.cpp)
 //   web.py       — REST + auth                    (web_editor component)
 // Display tick: display_snapshot (render.* = pitimer display.py draw_screen
-// prep). Bell tick: bell_due (bell.* = buzz_if_due), driving the Unit 2Relay
-// GPIO switches from the yaml side.
+// prep). Bell tick: bell_due (bell.* = buzz_if_due), driving the M5Stack
+// Unit 4Relay over I2C from the yaml side.
 //
 // Storage layout: partition label "storage" (added from __init__.py) mounted
 // at store_path_ (default /flash) holding pitimer_settings.yml + backups/.
@@ -55,6 +55,11 @@ class CurlingEngineComponent : public Component {
 
   // Read the current RTC date/time (from PCF8563 via I2C if available).
   bool get_rtc_datetime(int *year, int *month, int *day, int *hour, int *minute, int *second);
+
+  // Drive one M5Stack Unit 4Relay output (index 0-3, relay 1-4) on/off.
+  // The unit is addressed at 0x26 and may sit behind a PaHub channel.
+  // Returns false when no relay unit was detected.
+  bool set_relay_output(int index, bool on);
 
   // Get current epoch seconds with NTP → RTC fallback.
   // Returns 0 if no time source is available.
@@ -147,6 +152,25 @@ class CurlingEngineComponent : public Component {
   bool rtc_enabled_{false};                  // config.addons.rtc && addon_detected.rtc
   uart::UARTComponent *uart_{nullptr};          // Hat2-Bus UART0 add-on
   bool uart_enabled_{false};                 // config.addons.uart from settings
+
+  // One shared I2C master bus for the PaHub / RTC / relay add-ons. It is
+  // created once and held for the component lifetime, on an auto-selected
+  // controller so it never collides with lt8912b's own bus. Handles are kept
+  // as void* so this header stays free of ESP-IDF includes (host tests include
+  // it); all access is serialized by i2c_mutex_.
+  std::mutex i2c_mutex_;
+  void *i2c_bus_{nullptr};
+  void *i2c_pahub_{nullptr};
+  void *i2c_rtc_{nullptr};
+  void *i2c_relay_{nullptr};
+  bool i2c_ready_{false};
+  bool relay_initialized_{false};
+
+  bool i2c_begin_();                 // create the shared bus (caller holds i2c_mutex_)
+  bool i2c_probe_(uint8_t addr);     // caller holds i2c_mutex_
+  bool i2c_select_(int channel);     // channel < 0 writes 0 (deselect)
+  bool rtc_read_reg_(uint8_t reg, uint8_t *val);   // channel already selected
+  bool rtc_write_reg_(uint8_t reg, uint8_t val);   // channel already selected
 
   // Runtime add-on hardware detection (not persisted; recomputed every boot).
   PiTimerSettings::AddonDetection addon_detected{};
