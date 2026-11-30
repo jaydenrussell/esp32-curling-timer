@@ -2014,10 +2014,12 @@ function renderStatus() {
     const baseTimer = isFiveDigit ? baseTimer5 : baseTimer4;
     const pregame = !!sm.is_pregame;
     const pregameBlink = !!sm.pregame_blink;
-    const baseCountdown = pregame ? Math.round(baseTimer * 1.1) : baseTimer;
+    const pregameFont = pregame && sm.font_pregame ? Number(sm.font_pregame) : 0;
+    const baseCountdown = pregame ? Math.round(pregameFont ? pregameFont : baseTimer * 1.1) : baseTimer;
 
   const fh = px(baseHeader);
-  const fcd = px(baseCountdown);
+  let fcd = px(baseCountdown);
+  if (pregame) fcd = Math.max(fcd, px(16)); // pregame countdown never smaller than 16px on screen
   const fp = px(basePace);
   const ff = px(baseFooter);
   const padY = px(20); // HDMI header y: 20

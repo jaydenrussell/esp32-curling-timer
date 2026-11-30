@@ -349,6 +349,7 @@ ApiResponse PiTimerApi::status() {
     doc["footer_color"] = snap.footer_color;
     doc["font_header"] = live.settings.font_sizes.count("header") ? live.settings.font_sizes.at("header") : 96;
     doc["font_timer"] = live.settings.font_sizes.count("countdown") ? live.settings.font_sizes.at("countdown") : 450;
+    doc["font_pregame"] = live.settings.pregame_font_size;
     doc["font_pace"] = live.settings.font_sizes.count("pace_of_play") ? live.settings.font_sizes.at("pace_of_play") : 85;
     doc["font_footer"] = live.settings.font_sizes.count("footer") ? live.settings.font_sizes.at("footer") : 52;
     doc["mirror_scale"] = live.settings.mirror_scale;

@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.271</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.272</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.271</span>
+    <span class="header-version">v2026.11.272</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2017,10 +2017,12 @@ function renderStatus() {
     const baseTimer = isFiveDigit ? baseTimer5 : baseTimer4;
     const pregame = !!sm.is_pregame;
     const pregameBlink = !!sm.pregame_blink;
-    const baseCountdown = pregame ? Math.round(baseTimer * 1.1) : baseTimer;
+    const pregameFont = pregame && sm.font_pregame ? Number(sm.font_pregame) : 0;
+    const baseCountdown = pregame ? Math.round(pregameFont ? pregameFont : baseTimer * 1.1) : baseTimer;
 
   const fh = px(baseHeader);
-  const fcd = px(baseCountdown);
+  let fcd = px(baseCountdown);
+  if (pregame) fcd = Math.max(fcd, px(16)); // pregame countdown never smaller than 16px on screen
   const fp = px(basePace);
   const ff = px(baseFooter);
   const padY = px(20); // HDMI header y: 20

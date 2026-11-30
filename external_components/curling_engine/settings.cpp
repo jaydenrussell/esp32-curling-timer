@@ -1536,7 +1536,7 @@ void PiTimerSettings::reset() {
   pregame_countdown = 0;
   pregame_blink = false;
   allow_midnight_wrap = false;
-  pregame_font_size = 0;
+  pregame_font_size = 450;
   mirror_scale = 100;
   pregame_header_color = "";
   pregame_countdown_color = "";
