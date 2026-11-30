@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.270</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.271</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.270</span>
+    <span class="header-version">v2026.11.271</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1566,7 +1566,6 @@ function buildQuickForm() {
     const gameSecs = minutesToSeconds(minutes.value) || 0;
     const expires = 0;
     const total = gameSecs + expires;
-    const when = new Date(Date.now() + total * 1000);
     const endN = Number(endCount.value) || 8;
     const untimed = Number(untimedEnds.value) || 0;
     const startOutputs = relayPreview(startToggles, startDurs);
@@ -1575,8 +1574,6 @@ function buildQuickForm() {
 
     preview.replaceChildren(
       el('div', { class: 'section-title', style: 'margin:0 0 10px' }, 'Preview — settings that will be applied'),
-      previewLine('Game time', gameSecs === 0 ? '—' : durationText(gameSecs)),
-      previewLine('Expires at', gameSecs === 0 ? '—' : pad(when.getHours()) + ':' + pad(when.getMinutes())),
       previewLine('Pre-Game Countdown', pregameOn ? (formatMinutes(minutesToSeconds(pregameMin.value) || 0) + ' min') : 'Off'),
       previewLine('Completed message', completed.value.trim() || 'Default'),
       previewLine('Pace of play', paceOn ? 'On' : 'Off'),
