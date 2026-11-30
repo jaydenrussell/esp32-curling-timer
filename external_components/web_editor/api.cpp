@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cctype>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 
@@ -1339,8 +1340,104 @@ static esp_err_t http_event_handler(esp_http_client_event_t *evt) {
   return ESP_OK;
 }
 
+// Validate that a URL is safe to fetch server-side: only http/https schemes,
+// no localhost, and no literal private/reserved IPv4 addresses (RFC 1918,
+// loopback, link-local, multicast). DNS hostnames are allowed — esp_http_client
+// resolves them at connect time, which we cannot pre-check on this platform.
+static bool fetch_url_allowed(const std::string &url) {
+  // Scheme must be http:// or https://
+  size_t scheme_end = url.find("://");
+  if (scheme_end == std::string::npos)
+    return false;
+  std::string scheme = url.substr(0, scheme_end);
+  if (scheme != "http" && scheme != "https")
+    return false;
+
+  // Extract hostname (after scheme://, before /, ?, #, or :port).
+  size_t host_start = scheme_end + 3;
+  size_t host_end = url.find_first_of("/?:#", host_start);
+  if (host_end == std::string::npos)
+    host_end = url.size();
+  std::string host = url.substr(host_start, host_end - host_start);
+
+  // Strip :port if present (only when everything after colon is digits).
+  size_t colon = host.rfind(':');
+  if (colon != std::string::npos) {
+    bool all_digits = true;
+    for (size_t i = colon + 1; i < host.size(); i++)
+      if (host[i] < '0' || host[i] > '9') {
+        all_digits = false;
+        break;
+      }
+    if (all_digits)
+      host = host.substr(0, colon);
+  }
+
+  // Reject localhost.
+  if (host == "localhost" || host == "localhost.localdomain")
+    return false;
+
+  // Try to parse as a dotted-quad IPv4 address; if it parses, check ranges.
+  int parts[4] = {-1, -1, -1, -1};
+  int part_count = 0;
+  size_t p = 0;
+  while (p <= host.size()) {
+    size_t dot = host.find('.', p);
+    if (dot == std::string::npos)
+      dot = host.size();
+    std::string num_str = host.substr(p, dot - p);
+    if (num_str.empty() || num_str.size() > 3)
+      return true;  // not an IPv4 literal — allow DNS hostnames
+    bool all_digits = true;
+    for (char c : num_str)
+      if (c < '0' || c > '9') {
+        all_digits = false;
+        break;
+      }
+    if (!all_digits)
+      return true;  // not an IPv4 literal — allow DNS hostnames
+    int num = 0;
+    for (char c : num_str)
+      num = num * 10 + (c - '0');
+    if (num > 255)
+      return true;  // not a valid IPv4 — allow DNS hostnames
+    parts[part_count++] = num;
+    if (dot == host.size())
+      break;
+    p = dot + 1;
+    if (part_count > 4)
+      return true;  // not an IPv4 — allow DNS hostnames
+  }
+  if (part_count != 4)
+    return true;  // not an IPv4 literal — allow DNS hostnames
+
+  int a = parts[0], b = parts[1];
+  // 0.0.0.0/8 (this network), 127.0.0.0/8 (loopback)
+  if (a == 0 || a == 127)
+    return false;
+  // 10.0.0.0/8 (private)
+  if (a == 10)
+    return false;
+  // 172.16.0.0/12 (private)
+  if (a == 172 && b >= 16 && b <= 31)
+    return false;
+  // 192.168.0.0/16 (private)
+  if (a == 192 && b == 168)
+    return false;
+  // 169.254.0.0/16 (link-local)
+  if (a == 169 && b == 254)
+    return false;
+  // 224.0.0.0/4 (multicast), 240.0.0.0/4 (reserved)
+  if (a >= 224)
+    return false;
+
+  return true;  // public IPv4 or DNS hostname — allowed
+}
+
 // Fetch a URL server-side and return the response body (capped ~200 KB).
 static std::optional<std::string> server_fetch(const std::string &url) {
+  if (!fetch_url_allowed(url))
+    return std::nullopt;
   HttpFetch fetch;
   esp_http_client_config_t cfg = {};
   cfg.url = url.c_str();
