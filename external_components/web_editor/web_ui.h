@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.267</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.268</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.267</span>
+    <span class="header-version">v2026.11.268</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1502,7 +1502,7 @@ function buildQuickForm() {
   const pregameBtn = toggleBtn(pregameOn, 'Pre-Game Countdown');
   const paceBtn = toggleBtn(paceOn, 'Pace of play');
   const showProgressBtn = toggleBtn(showProgressOn, 'Show progress');
-  const untimedTotalBtn = toggleBtn(untimedTotalOn, 'Full game countdown (incl. extra ends)');
+  const untimedTotalBtn = toggleBtn(untimedTotalOn, 'Full Game Countdown');
   const replaceBtn = toggleBtn(replaceOn, 'Replace conflicts');
   const gameOptionsRow = el('div', { class: 'row-actions', style: 'margin: 0; gap: 8px; flex-wrap: wrap' },
     pregameBtn, paceBtn, showProgressBtn, untimedTotalBtn, replaceBtn);
@@ -1582,7 +1582,7 @@ function buildQuickForm() {
       previewLine('Pace of play', paceOn ? 'On' : 'Off'),
       previewLine('Progress through end', showProgressOn ? 'On' : 'Off'),
       previewLine('Replace same-time games', replaceOn ? 'On' : 'Off'),
-      previewLine('Countdown', untimedTotalOn ? 'Full game (extra ends included)' : 'Stops at the expiration'),
+      previewLine('Countdown', untimedTotalOn ? 'Full Game Countdown (over at zero)' : 'Countdown to Game Expiration (over at expiration)'),
       previewLine('Stones per end', stonesPerEnd.value || 8),
       previewLine('Total ends', endCount.value || 8),
       previewLine('Ends after expiration', untimed > 0 ? `${untimed} extra end(s) played after the buzzer so the game can finish naturally` : 'Game ends at the buzzer'),
@@ -2395,7 +2395,7 @@ function openScheduleGameModal(dayKey, entries, rerender) {
   const paceBtn = toggleBtn(paceOn, 'Pace of play');
   const progressBtn = toggleBtn(progressOn, 'Show progress through end');
   const showProgressBtn = progressBtn; // alias for body row
-  const untimedTotalBtn = toggleBtn(untimedTotalOn, 'Full game countdown (incl. extra ends)');
+  const untimedTotalBtn = toggleBtn(untimedTotalOn, 'Full Game Countdown');
   const replaceBtn = toggleBtn(replaceOn, 'Replace conflicts');
   const manualBtn = toggleBtn(manualOn, 'Manual push-button trigger');
   const pregameMinutesInput = minuteInput({ max: 60, value: '0', placeholder: 'minutes', 'aria-label': 'Pre-game countdown in minutes' });
@@ -2615,7 +2615,7 @@ function entryEditor(entries, index, leagues, rerender) {
   skipInput.onchange = () => changed();
 
   let untimedTotalOn = entry.total_time_includes_untimed_ends === true;
-  const untimedTotalBtn = toggleBtn(untimedTotalOn, 'Full game countdown (incl. extra ends)');
+  const untimedTotalBtn = toggleBtn(untimedTotalOn, 'Full Game Countdown');
   untimedTotalBtn.onclick = (event) => { const next = !untimedTotalOn; untimedTotalOn = next; event.target.className = 'check-toggle ' + (next ? 'on' : 'off'); entry.total_time_includes_untimed_ends = next; changed(); };
 
   // ---- Notifications (relays) as toggle buttons instead of checkboxes ----
@@ -3837,7 +3837,7 @@ function openLeagueModal(league, leagues, onSaved) {
   paceBtn.onclick = (e) => { editLeague.pace_enabled = !editLeague.pace_enabled; e.target.className = 'check-toggle ' + (editLeague.pace_enabled ? 'on' : 'off'); };
   const progressBtn = toggleBtn(editLeague.show_progress_through_end, 'Progress through end');
   progressBtn.onclick = (e) => { editLeague.show_progress_through_end = !editLeague.show_progress_through_end; e.target.className = 'check-toggle ' + (editLeague.show_progress_through_end ? 'on' : 'off'); };
-  const untimedTotalBtn = toggleBtn(editLeague.total_time_includes_untimed_ends, 'Full game countdown (incl. extra ends)');
+  const untimedTotalBtn = toggleBtn(editLeague.total_time_includes_untimed_ends, 'Full Game Countdown');
   untimedTotalBtn.onclick = (e) => { editLeague.total_time_includes_untimed_ends = !editLeague.total_time_includes_untimed_ends; e.target.className = 'check-toggle ' + (editLeague.total_time_includes_untimed_ends ? 'on' : 'off'); };
   const manualBtn = toggleBtn(editLeague.manual_trigger, 'Manual trigger');
   manualBtn.onclick = (e) => { editLeague.manual_trigger = !editLeague.manual_trigger; e.target.className = 'check-toggle ' + (editLeague.manual_trigger ? 'on' : 'off'); };
