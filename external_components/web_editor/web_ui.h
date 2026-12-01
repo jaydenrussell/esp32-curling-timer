@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.283</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.284</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.283</span>
+    <span class="header-version">v2026.11.284</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1538,7 +1538,7 @@ function buildGameForm(spec) {
     inputmode: 'numeric', 'aria-label': 'Full game time in minutes',
   });
   const expirationMinutes = minuteInput({
-    max: 60, value: String(fields.expirationMinutes.get() || 0), placeholder: 'minutes',
+    max: 179, value: String(fields.expirationMinutes.get() || 0), placeholder: 'minutes',
     inputmode: 'numeric', 'aria-label': 'Countdown Clock Expiration minutes before buzzer',
   });
   const stonesPerEnd = el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric',
@@ -1562,6 +1562,8 @@ function buildGameForm(spec) {
   wireField(pregameMin, fields.pregameMinutes.get, fields.pregameMinutes.set);
   wireField(gameMinutes, fields.gameMinutes.get, fields.gameMinutes.set);
   wireField(expirationMinutes, fields.expirationMinutes.get, fields.expirationMinutes.set);
+  gameMinutes.addEventListener('input', syncExpirationLimits);
+  expirationMinutes.addEventListener('input', syncExpirationLimits);
   wireField(stonesPerEnd, fields.stonesPerEnd.get, fields.stonesPerEnd.set);
   wireField(endCount, fields.endCount.get, fields.endCount.set);
   wireField(untimedEnds, fields.untimedEnds.get, fields.untimedEnds.set);
@@ -1613,13 +1615,17 @@ function buildGameForm(spec) {
       labelFor('Name shown on display', name, 'name'))
     : null;
 
+  const expirationLimitHint = el('div', { class: 'warn small', style: 'margin-top: 2px; display:none' },
+    'Expiration cannot exceed Full Game Time — it is clamped to the game duration.');
+
   const gameSettings = el('div', {},
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Full Game Time (minutes)', gameMinutes)),
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Countdown Clock Expiration (minutes)', expirationMinutes),
       el('div', { class: 'muted small', style: 'margin-top: 4px' },
-        'Minutes elapsed before Countdown Clock Expiration fires (uses global countdown mode from Settings). 0 disables the countdown expiration.')),
+        'Minutes elapsed before Countdown Clock Expiration fires (uses global countdown mode from Settings). 0 disables the countdown expiration.'),
+      expirationLimitHint)),
     el('div', { class: 'grid2', style: 'gap: 12px' },
       el('div', { class: 'field' },
         labelFor('Total Number of Ends', endCount)),
@@ -1633,6 +1639,18 @@ function buildGameForm(spec) {
       nameRow,
       el('div', { class: 'field' },
         labelFor('Completed Message (optional)', completed, 'completed'))));
+
+  const syncExpirationLimits = () => {
+    const dur = Number(gameMinutes.value) || 0;
+    const max = dur > 0 ? dur : 179;
+    expirationMinutes.max = max;
+    const expVal = Number(expirationMinutes.value) || 0;
+    if (expVal > max) {
+      expirationMinutes.value = String(max);
+      fields.expirationMinutes.set(String(max));
+    }
+    expirationLimitHint.style.display = (dur > 0 && expVal > dur) ? '' : 'none';
+  };
 
   // ---------- relay outputs ----------
   const makeRelayRow = (label, toggles_, durs_) => {
@@ -1764,6 +1782,7 @@ function buildGameForm(spec) {
         durs[i].value = String(r.duration() || '');
       });
     });
+    syncExpirationLimits();
     refreshPreview();
   };
   return {
@@ -1785,7 +1804,7 @@ function buildQuickForm() {
   const stonesPerEnd = el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric', value: '8', 'aria-label': 'Stones per end' });
   const endCount = el('input', { type: 'number', min: 1, max: 12, step: 1, inputmode: 'numeric', value: '8', 'aria-label': 'Total number of ends' });
   const untimedEnds = el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric', value: '0', 'aria-label': 'Ends after expiration' });
-  const countdownSecondsBefore = el('input', { type: 'number', min: 0, max: 60, step: 1, inputmode: 'numeric', value: '0', 'aria-label': 'Countdown Clock Expiration minutes before buzzer' });
+  const countdownSecondsBefore = el('input', { type: 'number', min: 0, max: 179, step: 1, inputmode: 'numeric', value: '0', 'aria-label': 'Countdown Clock Expiration minutes before buzzer' });
   let pregameOn = true;
   let paceOn = true;
   let showProgressOn = true;
@@ -1900,6 +1919,8 @@ function buildQuickForm() {
 
   const wire = (input) => { input.addEventListener('input', refreshPreview); input.addEventListener('change', refreshPreview); };
   wire(minutes); wire(pregameMin); wire(completed); wire(countdownSecondsBefore);
+  minutes.addEventListener('input', syncQuickExpirationLimits);
+  countdownSecondsBefore.addEventListener('input', syncQuickExpirationLimits);
   [pregameBtn, paceBtn, showProgressBtn, replaceBtn].forEach(b => { b.addEventListener('click', refreshPreview); });
   [stonesPerEnd, endCount, untimedEnds].forEach(i => { i.addEventListener('input', refreshPreview); i.addEventListener('change', refreshPreview); });
   [...startToggles, ...startDurs, ...endToggles, ...endDurs].forEach(i => { i.addEventListener('input', refreshPreview); i.addEventListener('change', refreshPreview); });
@@ -1959,6 +1980,7 @@ function buildQuickForm() {
     endCount.value = String(preset.end_count);
     untimedEnds.value = String(preset.untimed_ends);
     countdownSecondsBefore.value = String(Math.round((preset.countdown_seconds_before || 0) / 60));
+    syncQuickExpirationLimits();
 
     pregameOn = !!preset.options.pregame;
     paceOn = !!preset.options.pace_of_play;
@@ -2077,6 +2099,19 @@ function buildQuickForm() {
 
   const savePresetButton = el('button', { class: 'btn', type: 'button', onclick: saveAsQuickPick }, 'Save as quick pick');
   const resetPresetButton = el('button', { class: 'btn', type: 'button', onclick: resetQuickPicks }, 'Reset quick picks');
+  const quickExpirationLimitHint = el('div', { class: 'warn small', style: 'margin-top: 2px; display:none' },
+    'Expiration cannot exceed Full Game Time — it is clamped to the game duration.');
+
+  const syncQuickExpirationLimits = () => {
+    const dur = Number(minutes.value) || 0;
+    const max = dur > 0 ? dur : 179;
+    countdownSecondsBefore.max = max;
+    const expVal = Number(countdownSecondsBefore.value) || 0;
+    if (expVal > max) {
+      countdownSecondsBefore.value = String(max);
+    }
+    quickExpirationLimitHint.style.display = (dur > 0 && expVal > dur) ? '' : 'none';
+  };
 
   form = el('form', { class: 'card', onsubmit: (event) => {
       event.preventDefault();
@@ -2128,7 +2163,8 @@ function buildQuickForm() {
       labelFor('Full Game Time (minutes)', minutes)),
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Countdown Clock Expiration (minutes)', countdownSecondsBefore),
-      el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Minutes elapsed before Countdown Clock Expiration fires (uses global countdown mode from Settings). 0 disables the countdown expiration.')),
+      el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Minutes elapsed before Countdown Clock Expiration fires (uses global countdown mode from Settings). 0 disables the countdown expiration.'),
+      quickExpirationLimitHint)),
     el('div', { class: 'grid2', style: 'gap: 12px' },
       el('div', { class: 'field' },
         labelFor('Total Number of Ends', endCount)),
@@ -2188,6 +2224,7 @@ function buildQuickForm() {
     if (defaultExpirationSecs > 0) {
       countdownSecondsBefore.value = String(Math.round(defaultExpirationSecs / 60));
     }
+    syncQuickExpirationLimits();
     refreshPreview();
     form._defaultsApplied = true;
   };
