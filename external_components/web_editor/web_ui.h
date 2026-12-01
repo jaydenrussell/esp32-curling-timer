@@ -2805,7 +2805,7 @@ function openScheduleGameModal(dayKey, entries, rerender) {
     game.container,
 
     // --- timing (schedule-specific, outside shared form) ---
-    el('div', { class: 'row-actions', style='margin: 12px 0; gap: 12px' },
+    el('div', { class: 'row-actions', style: 'margin: 12px 0; gap: 12px' },
       el('div', { class: 'row-actions', style: 'margin: 4px 0; gap: 6px' },
         labelFor('Start time', startIn))),
 
