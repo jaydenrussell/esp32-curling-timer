@@ -1125,7 +1125,11 @@ $('login-form').addEventListener('submit', async (event) => {
   $('login').classList.remove('show');
   start();
 });
-$('logout').addEventListener('click', async () => { await api('/api/logout', {}); location.reload(); });
+$('logout').addEventListener('click', async () => {
+  await api('/api/logout', {});
+  _csrfTokenCache = null;
+  showLogin();
+});
 $('help').addEventListener('click', () => { const m=document.getElementById('help-modal'); m.classList.remove('hidden'); m.classList.add('show'); });
 
 // ---- tabs -----------------------------------------------------------------
