@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.287</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.288</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.287</span>
+    <span class="header-version">v2026.11.288</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1758,17 +1758,6 @@ function buildGameForm(spec) {
   const container = el('div', { class: 'game-form' }, ...parts.filter(Boolean));
   container.refreshPreview = refreshPreview;
 
-  const syncQuickExpirationLimits = () => {
-    const dur = Number(minutes.value) || 0;
-    const max = dur > 0 ? dur : 179;
-    countdownSecondsBefore.max = max;
-    const expVal = Number(countdownSecondsBefore.value) || 0;
-    if (expVal > max) {
-      countdownSecondsBefore.value = String(max);
-    }
-    quickExpirationLimitHint.style.display = (dur > 0 && expVal > dur) ? '' : 'none';
-  };
-
   const syncInputs = () => {
     pregameMin.value = String(fields.pregameMinutes.get() || 0);
     gameMinutes.value = String(fields.gameMinutes.get() || 0);
@@ -1928,6 +1917,17 @@ function buildQuickForm() {
   });
 
 
+
+  const syncQuickExpirationLimits = () => {
+    const dur = Number(minutes.value) || 0;
+    const max = dur > 0 ? dur : 179;
+    countdownSecondsBefore.max = max;
+    const expVal = Number(countdownSecondsBefore.value) || 0;
+    if (expVal > max) {
+      countdownSecondsBefore.value = String(max);
+    }
+    quickExpirationLimitHint.style.display = (dur > 0 && expVal > dur) ? '' : 'none';
+  };
 
   const wire = (input) => { input.addEventListener('input', refreshPreview); input.addEventListener('change', refreshPreview); };
   wire(minutes); wire(pregameMin); wire(completed); wire(countdownSecondsBefore);

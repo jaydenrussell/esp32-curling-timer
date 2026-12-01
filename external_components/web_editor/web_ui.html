@@ -1755,17 +1755,6 @@ function buildGameForm(spec) {
   const container = el('div', { class: 'game-form' }, ...parts.filter(Boolean));
   container.refreshPreview = refreshPreview;
 
-  const syncQuickExpirationLimits = () => {
-    const dur = Number(minutes.value) || 0;
-    const max = dur > 0 ? dur : 179;
-    countdownSecondsBefore.max = max;
-    const expVal = Number(countdownSecondsBefore.value) || 0;
-    if (expVal > max) {
-      countdownSecondsBefore.value = String(max);
-    }
-    quickExpirationLimitHint.style.display = (dur > 0 && expVal > dur) ? '' : 'none';
-  };
-
   const syncInputs = () => {
     pregameMin.value = String(fields.pregameMinutes.get() || 0);
     gameMinutes.value = String(fields.gameMinutes.get() || 0);
@@ -1925,6 +1914,17 @@ function buildQuickForm() {
   });
 
 
+
+  const syncQuickExpirationLimits = () => {
+    const dur = Number(minutes.value) || 0;
+    const max = dur > 0 ? dur : 179;
+    countdownSecondsBefore.max = max;
+    const expVal = Number(countdownSecondsBefore.value) || 0;
+    if (expVal > max) {
+      countdownSecondsBefore.value = String(max);
+    }
+    quickExpirationLimitHint.style.display = (dur > 0 && expVal > dur) ? '' : 'none';
+  };
 
   const wire = (input) => { input.addEventListener('input', refreshPreview); input.addEventListener('change', refreshPreview); };
   wire(minutes); wire(pregameMin); wire(completed); wire(countdownSecondsBefore);
