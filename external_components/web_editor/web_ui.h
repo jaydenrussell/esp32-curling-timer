@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.289</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.290</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.289</span>
+    <span class="header-version">v2026.11.290</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1874,12 +1874,30 @@ function buildQuickForm() {
   wireRelayToggle(startToggles);
   wireRelayToggle(middleToggles);
   wireRelayToggle(endToggles);
+  const formatTime = (seconds) => {
+    const total = Number(seconds) || 0;
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    if (h > 0 && m > 0) return `${h} hour${h > 1 ? 's' : ''} ${m} min`;
+    if (h > 0) return `${h} hour${h > 1 ? 's' : ''}`;
+    if (m > 0) return `${m} min`;
+    return '0 min';
+  };
+
+  const boolIcon = (checked) => el('span', {
+    style: checked ? 'color:var(--ok);font-weight:bold' : 'color:var(--bad);font-weight:bold'
+  }, checked ? '✓' : '✗');
+
   const refreshPreview = () => {
     const gameSecs = minutesToSeconds(minutes.value) || 0;
     const expires = 0;
     const total = gameSecs + expires;
     const endN = Number(endCount.value) || 8;
     const untimed = Number(untimedEnds.value) || 0;
+    const countdownExpirationSecs = minutesToSeconds(countdownSecondsBefore.value) || 0;
+    const countdownTimeSecs = untimedTotalOn
+      ? gameSecs
+      : Math.max(0, gameSecs - countdownExpirationSecs);
     const startOutputs = relayPreview(startToggles, startDurs);
     const middleOutputs = relayPreview(middleToggles, middleDurs);
     const endOutputs = relayPreview(endToggles, endDurs);
@@ -1888,10 +1906,10 @@ function buildQuickForm() {
       el('div', { class: 'section-title', style: 'margin:0 0 10px' }, 'Preview — settings that will be applied'),
       previewLine('Pre-Game Countdown', pregameOn ? (formatMinutes(minutesToSeconds(pregameMin.value) || 0) + ' min') : 'Off'),
       previewLine('Completed message', completed.value.trim() || 'Default'),
-      previewLine('Pace of play', paceOn ? 'On' : 'Off'),
-      previewLine('Progress through end', showProgressOn ? 'On' : 'Off'),
-      previewLine('Replace same-time games', replaceOn ? 'On' : 'Off'),
-      previewLine('Countdown', untimedTotalOn ? 'Full Game Clock' : 'Countdown Clock Expiration'),
+      previewLine('Pace of play', boolIcon(paceOn)),
+      previewLine('Progress through end', boolIcon(showProgressOn)),
+      previewLine('Replace same-time games', boolIcon(replaceOn)),
+      previewLine('Countdown', untimedTotalOn ? formatTime(gameSecs) : formatTime(countdownTimeSecs)),
       previewLine('Stones per end', stonesPerEnd.value || 8),
       previewLine('Total ends', endCount.value || 8),
       previewLine('Ends after expiration', untimed > 0 ? `${untimed} extra end(s) played after the Expiration so the game can finish naturally` : 'Game Ends'),
