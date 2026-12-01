@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.291</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.292</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.291</span>
+    <span class="header-version">v2026.11.292</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1898,9 +1898,33 @@ function buildQuickForm() {
     const endN = Number(endCount.value) || 8;
     const untimed = Number(untimedEnds.value) || 0;
     const countdownExpirationSecs = minutesToSeconds(countdownSecondsBefore.value) || 0;
-    const countdownTimeSecs = untimedTotalOn
-      ? gameSecs
-      : Math.max(0, gameSecs - countdownExpirationSecs);
+
+    // Read global countdown mode from Settings
+    const cv = state.configValues || ((state.configOriginal && state.configOriginal.config) || {});
+    const countdownMode = cv && cv['config.buzzer.countdown.mode'] != null
+      ? normalizeCountdownMode(cv['config.buzzer.countdown.mode'])
+      : COUNTDOWN_MODE_DURATION;
+
+    // Dynamic label/hint based on countdown mode
+    if (countdownMode === COUNTDOWN_MODE_BUZZER) {
+      countdownLabel.textContent = 'Countdown expiration (minutes before buzzer)';
+      countdownHint.textContent = 'Minutes before game end when countdown expiration fires. 0 disables.';
+    } else {
+      countdownLabel.textContent = 'Countdown expiration (minutes)';
+      countdownHint.textContent = 'Countdown runs for this many minutes. 0 disables.';
+    }
+
+    let countdownTimeSecs;
+    if (untimedTotalOn) {
+      // Full Game Countdown ON — countdown runs for the full game duration
+      countdownTimeSecs = gameSecs;
+    } else if (countdownMode === COUNTDOWN_MODE_BUZZER) {
+      // Time before buzzer — expiration is relative to game end
+      countdownTimeSecs = Math.max(0, gameSecs - countdownExpirationSecs);
+    } else {
+      // Duration before warning — expiration IS the countdown duration itself
+      countdownTimeSecs = countdownExpirationSecs;
+    }
     const startOutputs = relayPreview(startToggles, startDurs);
     const middleOutputs = relayPreview(middleToggles, middleDurs);
     const endOutputs = relayPreview(endToggles, endDurs);
@@ -1912,7 +1936,8 @@ function buildQuickForm() {
       previewLine('Pace of play', boolIcon(paceOn)),
       previewLine('Progress through end', boolIcon(showProgressOn)),
       previewLine('Replace same-time games', boolIcon(replaceOn)),
-      previewLine('Countdown', untimedTotalOn ? formatTime(gameSecs) : formatTime(countdownTimeSecs)),
+      previewLine('Countdown runs', untimedTotalOn ? formatTime(gameSecs) + ' (full game)' : formatTime(countdownTimeSecs)),
+      previewLine('Countdown expires', untimedTotalOn ? 'End of game' : (countdownMode === COUNTDOWN_MODE_BUZZER ? countdownExpirationSecs + ' min before buzzer' : formatTime(countdownExpirationSecs) + ' min into game')),
       previewLine('Stones per end', stonesPerEnd.value || 8),
       previewLine('Total ends', endCount.value || 8),
       previewLine('Ends after expiration', untimed > 0 ? `${untimed} extra end(s) played after the Expiration so the game can finish naturally` : 'Game Ends'),
@@ -2136,6 +2161,13 @@ function buildQuickForm() {
   const quickExpirationLimitHint = el('div', { class: 'warn small', style: 'margin-top: 2px; display:none' },
     'Expiration cannot exceed Full Game Time — it is clamped to the game duration.');
 
+  const countdownLabel = labelFor('Countdown expiration (minutes)', countdownSecondsBefore);
+  const countdownHint = el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Sets countdown expiration. 0 disables.');
+  const countdownExpirationField = el('div', { class: 'field', style: 'margin-bottom: 10px' },
+    countdownLabel,
+    countdownHint,
+    quickExpirationLimitHint);
+
   form = el('form', { class: 'card', onsubmit: (event) => {
       event.preventDefault();
       const timer = readQuickForm(minutes, name);
@@ -2184,10 +2216,7 @@ function buildQuickForm() {
       labelFor('Pre-Game Countdown (minutes)', pregameMin)),
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Full Game Time (minutes)', minutes)),
-    el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      labelFor('Countdown Clock Expiration (minutes)', countdownSecondsBefore),
-      el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Minutes elapsed before Countdown Clock Expiration fires (uses global countdown mode from Settings). 0 disables the countdown expiration.'),
-      quickExpirationLimitHint),
+    countdownExpirationField,
     el('div', { class: 'grid2', style: 'gap: 12px' },
       el('div', { class: 'field' },
         labelFor('Total Number of Ends', endCount)),
