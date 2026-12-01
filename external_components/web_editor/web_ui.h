@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.292</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.293</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.292</span>
+    <span class="header-version">v2026.11.293</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1907,23 +1907,42 @@ function buildQuickForm() {
 
     // Dynamic label/hint based on countdown mode
     if (countdownMode === COUNTDOWN_MODE_BUZZER) {
-      countdownLabel.textContent = 'Countdown expiration (minutes before buzzer)';
+      countdownLabel.textContent = 'Countdown expiration (minutes before game end)';
       countdownHint.textContent = 'Minutes before game end when countdown expiration fires. 0 disables.';
     } else {
       countdownLabel.textContent = 'Countdown expiration (minutes)';
-      countdownHint.textContent = 'Countdown runs for this many minutes. 0 disables.';
+      countdownHint.textContent = 'Total elapsed game time until countdown expiration fires. 0 disables.';
     }
 
     let countdownTimeSecs;
+    let expiresText;
     if (untimedTotalOn) {
-      // Full Game Countdown ON — countdown runs for the full game duration
+      // Full Game Countdown ON — countdown clock runs for full game duration,
+      // but expiration still fires at the configured time
       countdownTimeSecs = gameSecs;
+      if (countdownExpirationSecs <= 0) {
+        expiresText = 'Expiration disabled';
+      } else if (countdownMode === COUNTDOWN_MODE_BUZZER) {
+        expiresText = countdownExpirationSecs + ' min before game end';
+      } else {
+        expiresText = formatTime(countdownExpirationSecs) + ' min into game';
+      }
     } else if (countdownMode === COUNTDOWN_MODE_BUZZER) {
-      // Time before buzzer — expiration is relative to game end
+      // Time before game end — expiration is relative to game end
       countdownTimeSecs = Math.max(0, gameSecs - countdownExpirationSecs);
+      if (countdownExpirationSecs <= 0) {
+        expiresText = 'Expiration disabled';
+      } else {
+        expiresText = countdownExpirationSecs + ' min before game end';
+      }
     } else {
-      // Duration before warning — expiration IS the countdown duration itself
+      // Duration before warning — expiration IS total elapsed time until warning
       countdownTimeSecs = countdownExpirationSecs;
+      if (countdownExpirationSecs <= 0) {
+        expiresText = 'Expiration disabled';
+      } else {
+        expiresText = formatTime(countdownExpirationSecs) + ' min into game';
+      }
     }
     const startOutputs = relayPreview(startToggles, startDurs);
     const middleOutputs = relayPreview(middleToggles, middleDurs);
@@ -1936,8 +1955,8 @@ function buildQuickForm() {
       previewLine('Pace of play', boolIcon(paceOn)),
       previewLine('Progress through end', boolIcon(showProgressOn)),
       previewLine('Replace same-time games', boolIcon(replaceOn)),
-      previewLine('Countdown runs', untimedTotalOn ? formatTime(gameSecs) + ' (full game)' : formatTime(countdownTimeSecs)),
-      previewLine('Countdown expires', untimedTotalOn ? 'End of game' : (countdownMode === COUNTDOWN_MODE_BUZZER ? countdownExpirationSecs + ' min before buzzer' : formatTime(countdownExpirationSecs) + ' min into game')),
+      previewLine('Countdown runs', formatTime(countdownTimeSecs) + (untimedTotalOn ? ' (full game)' : '')),
+      previewLine('Countdown expires', expiresText),
       previewLine('Stones per end', stonesPerEnd.value || 8),
       previewLine('Total ends', endCount.value || 8),
       previewLine('Ends after expiration', untimed > 0 ? `${untimed} extra end(s) played after the Expiration so the game can finish naturally` : 'Game Ends'),
