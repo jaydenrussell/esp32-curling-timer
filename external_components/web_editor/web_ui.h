@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.281</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.282</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.281</span>
+    <span class="header-version">v2026.11.282</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2306,12 +2306,17 @@ function renderStatus() {
     const pregame = !!sm.is_pregame;
     const pregameBlink = !!sm.pregame_blink;
     const pregameFont = pregame && sm.font_pregame ? Number(sm.font_pregame) : 0;
-    const baseCountdown = pregame ? Math.round(pregameFont ? pregameFont : baseTimer * 1.1) : baseTimer;
-
   const fh = px(baseHeader);
-  // Clock is 32px larger on screen to mirror the real HDMI output.
-  // Added before px() so it scales with mirror_scale / renderScale.
-  let fcd = px(baseCountdown + 32);
+  // Countdown clock: 25% larger than base size on screen.
+  // Pre-game countdown: 50% larger than base size on screen.
+  // Scales with mirror_scale / renderScale via px().
+  let fcd;
+  if (pregame) {
+    const pgSize = pregameFont ? pregameFont : Math.round(baseTimer * 1.5);
+    fcd = px(pgSize);
+  } else {
+    fcd = px(Math.round(baseTimer * 1.25));
+  }
   if (pregame) fcd = Math.max(fcd, px(16)); // pregame countdown never smaller than 16px on screen
   const fp = px(basePace);
   const ff = px(baseFooter);
@@ -2335,7 +2340,7 @@ function renderStatus() {
   const centerTop = sm.header_text ? px(20 + baseHeader * 1.4) : px(20);
   // HDMI pill: y=-79, height 95. Reserve that block plus a small gap so the
   // centre content never overlaps the single progress bar.
-  const centerBottom = showProgress ? px(94 + 115 + 13) : px(20 + baseFooter * 1.4);
+  const centerBottom = showProgress ? px(99 + 125 + 13) : px(20 + baseFooter * 1.4);
   const centerWrap = el('div', { style: `position:absolute; left:${px(12)}px; right:${px(12)}px; top:${centerTop}px; bottom:${centerBottom}px; display:flex; flex-direction:column; align-items:center; justify-content:center;` });
 
   if (sm.show_countdown) {
@@ -2361,7 +2366,7 @@ function renderStatus() {
     centerWrap.append(st);
   }
   if (showPace) {
-    centerWrap.append(el('div', { style: `color:${unswap(sm.pace_color) || '#fff'}; font-size:${fp}px; text-align:center; margin-top:${px(48)}px;` }, sm.pace_text));
+    centerWrap.append(el('div', { style: `color:${unswap(sm.pace_color) || '#fff'}; font-size:${fp}px; text-align:center; margin-top:${px(58)}px;` }, sm.pace_text));
   }
   stage.append(centerWrap);
 
@@ -2370,8 +2375,8 @@ function renderStatus() {
     // inner track, a white background, and bands that grow from their left
     // edges. No dark overlay and no per-end bar stack.
     const pct = (v) => v / PROGRESS_TRACK_PX * 100;
-    const progWrap = el('div', { id: 'mirror-progress', style: `position:absolute; left:${px(20)}px; right:${px(20)}px; bottom:${px(94)}px;` });
-    const bar = el('div', { id: 'mirror-progress-bar', class: 'progress-end-bar', style: `width:100%; height:${px(115)}px; border-width:${px(8)}px; border-radius:${px(24)}px;` });
+    const progWrap = el('div', { id: 'mirror-progress', style: `position:absolute; left:${px(20)}px; right:${px(20)}px; bottom:${px(99)}px;` });
+    const bar = el('div', { id: 'mirror-progress-bar', class: 'progress-end-bar', style: `width:100%; height:${px(125)}px; border-width:${px(8)}px; border-radius:${px(24)}px;` });
     const bandNames = ['lead', 'second', 'vice', 'skip'];
     for (let i = 0; i < 4; i++) {
       bar.append(el('div', { class: `progress-band ${bandNames[i]}`, 'data-band': String(i), style: `left:${pct(PROGRESS_BAND_GEOM[i][0])}%; width:0%;` }));
