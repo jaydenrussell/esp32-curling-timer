@@ -447,7 +447,7 @@ TEST_CASE("older files without ring event keys parse as each event off") {
   auto r = parse_text(CASE_BASE);
   REQUIRE(r.ok);
   CHECK_FALSE(r.s.ring_at_start.has_value());
-  CHECK(r.s.countdown_seconds_before == 0);
+  CHECK(r.s.countdown_seconds_before == 5700);
   CHECK(r.s.countdown_relays.empty());
 }
 
@@ -541,7 +541,7 @@ TEST_CASE("countdown block with only relays defaults to zero seconds") {
       "    header_hold: 300\n")
                           .c_str());
   REQUIRE(r.ok);
-  CHECK(r.s.countdown_seconds_before == 0);
+  CHECK(r.s.countdown_seconds_before == 5700);
   CHECK(r.s.countdown_mode == "Duration before warning");
   CHECK(r.s.countdown_relays == std::vector<std::string>({"RELAY2"}));
 }

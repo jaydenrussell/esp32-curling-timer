@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.282</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.283</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.282</span>
+    <span class="header-version">v2026.11.283</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1619,7 +1619,7 @@ function buildGameForm(spec) {
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Countdown Clock Expiration (minutes)', expirationMinutes),
       el('div', { class: 'muted small', style: 'margin-top: 4px' },
-        'Minutes elapsed before Countdown Clock Expiration fires; 0 disables the countdown expiration.')),
+        'Minutes elapsed before Countdown Clock Expiration fires (uses global countdown mode from Settings). 0 disables the countdown expiration.')),
     el('div', { class: 'grid2', style: 'gap: 12px' },
       el('div', { class: 'field' },
         labelFor('Total Number of Ends', endCount)),
@@ -2128,7 +2128,7 @@ function buildQuickForm() {
       labelFor('Full Game Time (minutes)', minutes)),
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Countdown Clock Expiration (minutes)', countdownSecondsBefore),
-      el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Minutes elapsed before Countdown Clock Expiration fires; 0 disables the countdown expiration.')),
+      el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Minutes elapsed before Countdown Clock Expiration fires (uses global countdown mode from Settings). 0 disables the countdown expiration.')),
     el('div', { class: 'grid2', style: 'gap: 12px' },
       el('div', { class: 'field' },
         labelFor('Total Number of Ends', endCount)),
@@ -2181,6 +2181,13 @@ function buildQuickForm() {
     applyRelayPreset(startToggles, startDurs, startRelays, startDur);
     applyRelayPreset(middleToggles, middleDurs, middleRelays, middleDur);
     applyRelayPreset(endToggles, endDurs, endRelays, endDur);
+    // Pull default countdown expiration from global Settings (uses global countdown mode).
+    const defaultExpirationSecs = cv && cv['config.buzzer.countdown.seconds_before'] != null
+      ? Number(cv['config.buzzer.countdown.seconds_before']) || 0
+      : 0;
+    if (defaultExpirationSecs > 0) {
+      countdownSecondsBefore.value = String(Math.round(defaultExpirationSecs / 60));
+    }
     refreshPreview();
     form._defaultsApplied = true;
   };
@@ -2662,6 +2669,10 @@ function openScheduleGameModal(dayKey, entries, rerender) {
     sgState.middle_duration = cv && cv['config.buzzer.countdown_duration'] != null ? Number(cv['config.buzzer.countdown_duration']) || 0 : 0;
     sgState.end_relays = endRelays.length ? endRelays.map(String) : [];
     sgState.end_duration = cv && cv['config.buzzer.end_duration'] != null ? Number(cv['config.buzzer.end_duration']) || 0 : 0;
+    // Pull default countdown expiration from global Settings (uses global countdown mode).
+    sgState.countdown_seconds_before = cv && cv['config.buzzer.countdown.seconds_before'] != null
+      ? Number(cv['config.buzzer.countdown.seconds_before']) || 0
+      : 0;
     sgState.total_time_includes_untimed_ends = false;
     sgState.replace_conflicts = false;
     sgState.manual_trigger = false;
@@ -3302,7 +3313,7 @@ const CONFIG_SECTIONS = [
       ['config.buzzer.ring_at_start', 'relays', 'Output'],
       ['config.buzzer.start_duration', 'output_duration', 'Duration', 'start']] },
   { group: 'Output Configuration', title: 'Countdown Clock Expiration',
-    hint: 'Minutes elapsed before Countdown Clock Expiration fires. The countdown counts down to the expiration; 0 disables the countdown expiration. Relay output durations are in seconds.',
+    hint: 'Global countdown mode set below applies to all games (Quick Game, Schedule, Leagues) and the live display. "Duration before warning" = time elapsed from game start until the countdown expiration fires. "Time before buzzer" = expiration set relative to the game end (buzzer time minus this value). The countdown counts down to expiration; 0 disables the countdown expiration. Default: 95 minutes (1h 35m). Relay output durations are in seconds.',
     fields: [
       ['config.buzzer.countdown.mode', 'select', 'Countdown mode', COUNTDOWN_MODE_DURATION, COUNTDOWN_MODE_BUZZER],
       ['config.buzzer.countdown.seconds_before', 'minutes', 'Minutes elapsed to Countdown Clock Expiration', 0, 1666],
@@ -4159,13 +4170,17 @@ function openLeagueModal(league, leagues, onSaved) {
     pregame_countdown_seconds: 0,
     header_text: '',
     pace_enabled: true,
-    countdown_seconds_before: 0,
+    countdown_seconds_before: (() => {
+      const cv = state.configValues || ((state.configOriginal && state.configOriginal.config) || {});
+      return cv && cv['config.buzzer.countdown.seconds_before'] != null
+        ? Number(cv['config.buzzer.countdown.seconds_before']) || 0
+        : 0;
+    })(),
     format: '',
     team_size: 0,
     stones_per_end: 8,
     end_count: 8,
     untimed_ends: 0,
-    countdown_seconds_before: 0,
     show_progress_through_end: true,
     total_time_includes_untimed_ends: false,
     replace_conflicts: false,

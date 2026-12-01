@@ -147,7 +147,7 @@ class PiTimerSettings {
   // Optional ring events (config.buzzer): absent/empty lists and a zero
   // countdown seconds_before disable each event — see default_settings.h.
   std::optional<std::vector<std::string>> ring_at_start; // relays pulsed at game start
-  int countdown_seconds_before{0};       // seconds (0 = off)
+  int countdown_seconds_before{5700};      // seconds (default 95 min = 1h 35m elapsed; 0 = off)
   std::vector<std::string> countdown_relays;            // relays pulsed at that moment
   std::string countdown_mode{COUNTDOWN_MODE_DURATION};  // countdown warning mode
   int relay_duration{0};

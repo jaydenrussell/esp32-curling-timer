@@ -122,6 +122,7 @@ TEST_CASE("render_snapshot: unknown clock shows waiting status only") {
 
 TEST_CASE("render_snapshot: counting down with pace and footer") {
   auto s = parse_base();
+  s.countdown_seconds_before = 0;  // no expiration for this test
   auto snap = render_snapshot(s, true, 0, 36900, "2026-09-28");  // Mon 10:15
   CHECK(snap.valid);
   CHECK(snap.header_text == "COUNTING");
@@ -144,6 +145,7 @@ TEST_CASE("render_snapshot: counting down with pace and footer") {
 
 TEST_CASE("render_snapshot: five-digit countdown at one hour") {
   auto s = parse_base();
+  s.countdown_seconds_before = 0;  // no expiration for this test
   auto snap = render_snapshot(s, true, 0, 36000, "2026-09-28");  // game start
   REQUIRE(snap.show_countdown);
   CHECK(snap.countdown == std::string("1") + COLON + "00" + COLON + "00");
@@ -151,6 +153,7 @@ TEST_CASE("render_snapshot: five-digit countdown at one hour") {
 
 TEST_CASE("render_snapshot: during buzzer red + header override window") {
   auto s = parse_base();
+  s.countdown_seconds_before = 0;  // no expiration for this test
   auto snap = render_snapshot(s, true, 0, 39600, "2026-09-28");  // buzzer second
   REQUIRE(snap.show_countdown);
   CHECK(snap.game_completed);
@@ -185,6 +188,7 @@ TEST_CASE("render_snapshot: game window edges (idle after hold)") {
 
 TEST_CASE("render_snapshot: exception day overrides schedule") {
   auto s = parse_base();
+  s.countdown_seconds_before = 0;  // no expiration for this test
   // 2026-10-05 is a Monday; exceptions entry start 43200 buzzer 45000 "SPECIAL".
   auto snap = render_snapshot(s, true, 0, 44000, "2026-10-05");
   REQUIRE(snap.show_countdown);
@@ -288,6 +292,7 @@ TEST_CASE("render_snapshot: progress fields when enabled") {
 
 TEST_CASE("render_snapshot: countdown expiration modes") {
   PiTimerSettings s;
+  s.countdown_seconds_before = 0;  // no expiration for OFF mode test
   s.valid = true;
   s.enabled = true;
   s.headers["text"]["when_idle"] = "IDLE";

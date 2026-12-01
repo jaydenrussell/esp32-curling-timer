@@ -120,10 +120,11 @@ config:
         # countdown - Optional warning bell. The web UI shows minutes while YAML
         #             stores seconds (seconds_before: 0 turns the warning off).
         #             mode: 'Duration before warning' fires seconds_before seconds
-        #             after game start; 'Time before buzzer' fires that many
-        #             seconds before the buzzer.
+        #             after game start (time elapsed before expiration); 'Time before
+        #             buzzer' fires that many seconds before the buzzer (expiration
+        #             set relative to game end).
         countdown:
-            seconds_before: 0
+            seconds_before: 5700
             mode: 'Duration before warning'
             relays: []
         # duration - How long to keep relays on (i.e. operating) in integer seconds

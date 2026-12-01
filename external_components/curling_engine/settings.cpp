@@ -1512,7 +1512,7 @@ void PiTimerSettings::reset() {
   game_name = false;
   relays = std::nullopt;
   ring_at_start = std::nullopt;
-  countdown_seconds_before = 0;
+  countdown_seconds_before = 5700;
   countdown_relays.clear();
   countdown_mode = COUNTDOWN_MODE_DURATION;
   relay_duration = 0;
@@ -1770,7 +1770,7 @@ bool PiTimerSettings::parse_settings_text(const std::string &text, const std::st
     if (!parse_relay_seq(*v, "ring_at_start", where, &*ring_at_start, err))
       return false;
   }
-  countdown_seconds_before = 0;
+  countdown_seconds_before = 5700;
   countdown_relays.clear();
   countdown_mode = COUNTDOWN_MODE_DURATION;
   if ((v = buzzer->find("countdown")) != nullptr) {
