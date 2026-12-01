@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.290</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.291</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.290</span>
+    <span class="header-version">v2026.11.291</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1407,6 +1407,7 @@ function normalizeQuickPreset(raw, fallback = null) {
     stones_per_end: quickPresetInteger(raw.stones_per_end, base.stones_per_end, 1, 10),
     end_count: quickPresetInteger(raw.end_count, base.end_count, 1, 12),
     untimed_ends: quickPresetInteger(raw.untimed_ends, base.untimed_ends, 0, 6),
+    countdown_seconds_before: quickPresetInteger(raw.countdown_seconds_before, base.countdown_seconds_before, 0, 100000),
     options: {
       pregame: quickPresetBoolean(rawOptions.pregame, !!baseOptions.pregame),
       pace_of_play: quickPresetBoolean(rawOptions.pace_of_play, !!baseOptions.pace_of_play),
@@ -1416,6 +1417,8 @@ function normalizeQuickPreset(raw, fallback = null) {
     },
     start_relays: quickPresetRelays(raw.start_relays, base.start_relays || []),
     start_duration: quickPresetInteger(raw.start_duration, base.start_duration, 0, 100000),
+    middle_relays: quickPresetRelays(raw.middle_relays, base.middle_relays || []),
+    middle_duration: quickPresetInteger(raw.middle_duration, base.middle_duration, 0, 100000),
     end_relays: quickPresetRelays(raw.end_relays, base.end_relays || []),
     end_duration: quickPresetInteger(raw.end_duration, base.end_duration, 0, 100000),
   };
@@ -1973,6 +1976,7 @@ function buildQuickForm() {
     game_completed: completed.value.trim() || null,
     minutes: quickPresetNumber(minutes.value, 0, 0, 179),
     pregame_minutes: quickPresetNumber(pregameMin.value, 0, 0, 60),
+    countdown_seconds_before: minutesToSeconds(countdownSecondsBefore.value) || 0,
     stones_per_end: quickPresetInteger(stonesPerEnd.value, 8, 1, 10),
     end_count: quickPresetInteger(endCount.value, 8, 1, 12),
     untimed_ends: quickPresetInteger(untimedEnds.value, 0, 0, 6),
