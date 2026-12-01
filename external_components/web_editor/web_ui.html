@@ -1754,6 +1754,18 @@ function buildGameForm(spec) {
   const parts = [gameOptionsRow, pregameField, gameSettings, outputsCard, preview];
   const container = el('div', { class: 'game-form' }, ...parts.filter(Boolean));
   container.refreshPreview = refreshPreview;
+
+  const syncQuickExpirationLimits = () => {
+    const dur = Number(minutes.value) || 0;
+    const max = dur > 0 ? dur : 179;
+    countdownSecondsBefore.max = max;
+    const expVal = Number(countdownSecondsBefore.value) || 0;
+    if (expVal > max) {
+      countdownSecondsBefore.value = String(max);
+    }
+    quickExpirationLimitHint.style.display = (dur > 0 && expVal > dur) ? '' : 'none';
+  };
+
   const syncInputs = () => {
     pregameMin.value = String(fields.pregameMinutes.get() || 0);
     gameMinutes.value = String(fields.gameMinutes.get() || 0);
@@ -2098,17 +2110,6 @@ function buildQuickForm() {
   const resetPresetButton = el('button', { class: 'btn', type: 'button', onclick: resetQuickPicks }, 'Reset quick picks');
   const quickExpirationLimitHint = el('div', { class: 'warn small', style: 'margin-top: 2px; display:none' },
     'Expiration cannot exceed Full Game Time — it is clamped to the game duration.');
-
-  const syncQuickExpirationLimits = () => {
-    const dur = Number(minutes.value) || 0;
-    const max = dur > 0 ? dur : 179;
-    countdownSecondsBefore.max = max;
-    const expVal = Number(countdownSecondsBefore.value) || 0;
-    if (expVal > max) {
-      countdownSecondsBefore.value = String(max);
-    }
-    quickExpirationLimitHint.style.display = (dur > 0 && expVal > dur) ? '' : 'none';
-  };
 
   form = el('form', { class: 'card', onsubmit: (event) => {
       event.preventDefault();
