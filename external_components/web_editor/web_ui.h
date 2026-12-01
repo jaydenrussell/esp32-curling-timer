@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.11.285</span></h2>
+  <h2>Curling Timer <span class="version">v2026.11.286</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.11.285</span>
+    <span class="header-version">v2026.11.286</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2164,7 +2164,7 @@ function buildQuickForm() {
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Countdown Clock Expiration (minutes)', countdownSecondsBefore),
       el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Minutes elapsed before Countdown Clock Expiration fires (uses global countdown mode from Settings). 0 disables the countdown expiration.'),
-      quickExpirationLimitHint)),
+      quickExpirationLimitHint),
     el('div', { class: 'grid2', style: 'gap: 12px' },
       el('div', { class: 'field' },
         labelFor('Total Number of Ends', endCount)),

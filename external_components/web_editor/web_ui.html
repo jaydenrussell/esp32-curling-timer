@@ -2161,7 +2161,7 @@ function buildQuickForm() {
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Countdown Clock Expiration (minutes)', countdownSecondsBefore),
       el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Minutes elapsed before Countdown Clock Expiration fires (uses global countdown mode from Settings). 0 disables the countdown expiration.'),
-      quickExpirationLimitHint)),
+      quickExpirationLimitHint),
     el('div', { class: 'grid2', style: 'gap: 12px' },
       el('div', { class: 'field' },
         labelFor('Total Number of Ends', endCount)),
