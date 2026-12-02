@@ -18,6 +18,8 @@ using esphome::curling_engine::PiTimerGame;
 using esphome::curling_engine::PiTimerSettings;
 using esphome::curling_engine::RAISED_COLON;
 using esphome::curling_engine::recolor;
+using esphome::curling_engine::COUNTDOWN_MODE_DURATION;
+using esphome::curling_engine::COUNTDOWN_MODE_TIME_BEFORE_BUZZER;
 using esphome::curling_engine::render_snapshot;
 using esphome::curling_engine::DisplaySnapshot;
 
@@ -329,15 +331,29 @@ TEST_CASE("render_snapshot: countdown expiration modes") {
   CHECK(on_during.seconds_until_buzzer == -300);
   CHECK(on_during.game_completed);
 
-  // OFF with expiration=900s: countdown subtracts expiration (1800s at 15 min in).
+  // OFF with expiration=900s, Duration mode: expiration fires at 900s into game.
+  // At 15 min (900s) into game, expiration is NOW → countdown = 00:00.
   s.schedules["Monday"][0].total_time_includes_untimed_ends = false;
   s.schedules["Monday"][0].countdown_seconds_before = 900;
+  s.countdown_mode = COUNTDOWN_MODE_DURATION;
   auto off_with_exp = render_snapshot(s, true, 0, 36900, "2026-09-28");
-  CHECK(off_with_exp.seconds_until_buzzer == 1800);
-  CHECK(off_with_exp.countdown == std::string("30") + COLON + "00");
-  CHECK_FALSE(off_with_exp.game_completed);
+  CHECK(off_with_exp.seconds_until_buzzer == 0);
+  CHECK(off_with_exp.countdown == std::string("00") + COLON + "00");
+  CHECK(off_with_exp.game_completed);
 
-  // OFF with expiration reaches zero before buzzer.
+  // OFF with expiration=900s, Duration mode: 5 min into game → 10 min until expiration.
+  auto off_dur_early = render_snapshot(s, true, 0, 36300, "2026-09-28"); // 5 min in
+  CHECK(off_dur_early.countdown == std::string("10") + COLON + "00");
+
+  // Time before game end mode: expiration=900s (15 min before buzzer).
+  // Game is 60 min, countdown starts at 45 min. At 15 min into game → 30 min until expiration.
+  s.countdown_mode = COUNTDOWN_MODE_TIME_BEFORE_BUZZER;
+  auto off_buzzer = render_snapshot(s, true, 0, 36900, "2026-09-28");
+  CHECK(off_buzzer.seconds_until_buzzer == 1800);
+  CHECK(off_buzzer.countdown == std::string("30") + COLON + "00");
+  CHECK_FALSE(off_buzzer.game_completed);
+
+  // OFF with expiration reaches zero before buzzer (Duration mode).
   auto off_zero = render_snapshot(s, true, 0, 38700, "2026-09-28"); // 30 min in
   CHECK(off_zero.seconds_until_buzzer == 0);
   CHECK(off_zero.game_completed);

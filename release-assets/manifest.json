@@ -1,0 +1,13 @@
+{
+  "name": "Curling Timer",
+  "version": "2026.11.292",
+  "builds": [
+    {
+      "chipFamily": "ESP32-P4",
+      "ota": {
+        "md5": "EB8F70A48744BBA9C33C5CD4003DFDFA",
+        "path": "https://github.com/jaydenrussell/esp32-curling-timer/releases/download/v2026.11.292/firmware.ota.bin"
+      }
+    }
+  ]
+}

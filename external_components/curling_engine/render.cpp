@@ -240,21 +240,27 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
     const bool pregame = since_start < 0 && pregame_secs > 0;
     const int seconds_left = pregame ? (-since_start) : g.seconds_until_buzzer.value_or(0);
     // Countdown Expiration mode:
-    //   ON (total_time_includes_untimed_ends == true): clock runs the full game
-    //   duration (buzzer − start), reaching zero at the buzzer. Untimed ends are
-    //   ignored — they do not extend the countdown.
-    //   OFF: clock runs full game duration minus Countdown Expiration seconds,
-    //   reaching zero at buzzer − expiration. When zero, expiration outputs fire.
+    //   Countdown clock shows time remaining until the expiration buzzer fires.
+    //   Duration before warning mode: expiration = total elapsed game time until
+    //   warning fires. Countdown starts at expiration_secs and counts down based
+    //   on seconds since game start.
+    //   Time before game end mode: expiration = minutes before game end.
+    //   Countdown starts at (game duration - expiration) and counts down based
+    //   on seconds until buzzer.
+    //   total_time_includes_untimed_ends does not affect the countdown clock —
+    //   expiration firing is determined solely by countdown_mode + expiration.
     int display_left = seconds_left;
     if (!pregame) {
       const int expiration_secs = g.countdown_seconds_before.value_or(settings.countdown_seconds_before);
-      if (g.total_time_includes_untimed_ends.value_or(false)) {
-        // ON: full game runtime, no extension for untimed ends
-        display_left = seconds_left;
-      } else {
-        // OFF: subtract countdown expiration from remaining time
-        if (expiration_secs > 0)
+      if (expiration_secs > 0) {
+        if (settings.countdown_mode == COUNTDOWN_MODE_TIME_BEFORE_BUZZER) {
+          // Time before game end: countdown = remaining time until buzzer minus expiration
           display_left = seconds_left - expiration_secs;
+        } else {
+          // Duration before warning: countdown = expiration minus elapsed time
+          display_left = expiration_secs - since_start;
+        }
+        if (display_left < 0) display_left = 0;
       }
     }
     out.show_countdown = true;
