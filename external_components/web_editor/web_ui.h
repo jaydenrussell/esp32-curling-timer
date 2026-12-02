@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.010</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.011</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.010</span>
+    <span class="header-version">v2026.12.011</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -3071,6 +3071,7 @@ function entryEditor(entries, index, leagues, rerender) {
     if (league.stones_per_end != null) entry.stones_per_end = league.stones_per_end;
     if (league.end_count != null) entry.end_count = league.end_count;
     if (league.untimed_ends != null) entry.untimed_ends = league.untimed_ends;
+    if (league.countdown_seconds_before != null) entry.countdown_seconds_before = league.countdown_seconds_before;
     if (league.show_progress_through_end != null) entry.show_progress_through_end = league.show_progress_through_end;
     if (league.manual_trigger != null) entry.manual_trigger = !!league.manual_trigger;
     if (league.start_relays != null) entry.start_relays = league.start_relays;
@@ -3181,6 +3182,8 @@ function entryEditor(entries, index, leagues, rerender) {
       entry.quick ? el('span', { class: 'pill quick', style: 'align-self: center' }, 'quick') : null),
     el('div', { class: 'more' },
       pgBtn, pgFields,
+      labelFor('Game Countdown Warning (minutes)', el('input', { type: 'number', min: 0, max: 179, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.countdown_seconds_before != null ? Math.round(entry.countdown_seconds_before / 60) : '', onchange: (event) => { entry.countdown_seconds_before = event.target.value === '' ? null : Math.round(parseInt(event.target.value, 10) * 60) || 0; changed(); } })),
+      el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Minutes before game end when Game Countdown Warning fires. 0 disables.'),
       labelFor('Header when game completed', text('game_completed', 'default'), 'game_completed'),
       labelFor('Total ends', endCountInput, 'end_count'),
       labelFor('Stones per end', el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.stones_per_end != null ? entry.stones_per_end : '', onchange: (event) => { entry.stones_per_end = event.target.value === '' ? null : Math.max(1, parseInt(event.target.value, 10) || 1); changed(); } }), 'stones_per_end'),
