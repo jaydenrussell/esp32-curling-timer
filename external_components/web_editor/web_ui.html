@@ -328,7 +328,7 @@ label.check input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-
 .game-name { font-size: 20px; font-weight: 700; color: var(--text-strong); }
 #status-now { display: grid; gap: 14px; }
 .status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start; }
-.display-mirror, #display-mirror { border: 1px solid rgba(255,255,255,0.10); box-shadow: 0 20px 50px rgba(0,0,0,0.5); }
+.display-mirror, #display-mirror { border: none; box-shadow: none; border-radius: 0; }
 .info-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .kv { display: grid; gap: 2px; }
 .kv .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
@@ -1569,6 +1569,19 @@ function buildGameForm(spec) {
   wireField(pregameMin, fields.pregameMinutes.get, fields.pregameMinutes.set);
   wireField(gameMinutes, fields.gameMinutes.get, fields.gameMinutes.set);
   wireField(expirationMinutes, fields.expirationMinutes.get, fields.expirationMinutes.set);
+
+  const syncExpirationLimits = () => {
+    const dur = Number(gameMinutes.value) || 0;
+    const max = dur > 0 ? dur : 179;
+    expirationMinutes.max = max;
+    const expVal = Number(expirationMinutes.value) || 0;
+    if (expVal > max) {
+      expirationMinutes.value = String(max);
+      fields.expirationMinutes.set(String(max));
+    }
+    expirationLimitHint.style.display = (dur > 0 && expVal > dur) ? '' : 'none';
+  };
+
   gameMinutes.addEventListener('input', syncExpirationLimits);
   expirationMinutes.addEventListener('input', syncExpirationLimits);
   wireField(stonesPerEnd, fields.stonesPerEnd.get, fields.stonesPerEnd.set);
@@ -1646,18 +1659,6 @@ function buildGameForm(spec) {
       nameRow,
       el('div', { class: 'field' },
         labelFor('Completed Message (optional)', completed, 'completed'))));
-
-  const syncExpirationLimits = () => {
-    const dur = Number(gameMinutes.value) || 0;
-    const max = dur > 0 ? dur : 179;
-    expirationMinutes.max = max;
-    const expVal = Number(expirationMinutes.value) || 0;
-    if (expVal > max) {
-      expirationMinutes.value = String(max);
-      fields.expirationMinutes.set(String(max));
-    }
-    expirationLimitHint.style.display = (dur > 0 && expVal > dur) ? '' : 'none';
-  };
 
   // ---------- relay outputs ----------
   const makeRelayRow = (label, toggles_, durs_) => {
@@ -2376,14 +2377,14 @@ function renderStatus() {
   }
   let mirror = document.getElementById('display-mirror');
   if (!mirror) {
-    mirror = el('div', { id: 'display-mirror', class: 'display-mirror', style: 'background:#000;color:#fff;border-radius:18px;position:relative;overflow:hidden;width:100%;max-width:100%;aspect-ratio:16/9;margin:0 auto' });
+    mirror = el('div', { id: 'display-mirror', class: 'display-mirror', style: 'background:#000;color:#fff;position:relative;overflow:hidden;width:100%;max-width:100%;aspect-ratio:16/9;margin:0 auto' });
   }
-  const mirrorCard = el('div', { class: 'card', style: 'padding:14px; grid-column: 1 / -1; max-width: 100%' },
-    el('div', { class: 'page-head', style: 'margin-bottom:10px' },
-      el('div', {}, el('div', { class: 'section-title' }, 'Live display')),
+  const mirrorWrap = el('div', { style: 'grid-column: 1 / -1; max-width: 100%; margin: 0 0 10px' },
+    el('div', { style: 'display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px' },
+      el('div', { class: 'section-title' }, 'Live display'),
       el('span', { class: 'pill' }, `Scale ${Math.round((s.mirror_scale ?? 100))}%`)),
     mirror);
-  $('status-now').replaceChildren(mirrorCard, now);
+  $('status-now').replaceChildren(mirrorWrap, now);
 
   if (!s.clock_synced) {
     $('status-today').replaceChildren();
@@ -2442,13 +2443,14 @@ function renderStatus() {
   const padY = px(20); // HDMI header y: 20
   const padX = px(10); // HDMI footer x: 10
 
-  mirror.style.background = '#000';
+  mirror.style.background = unswap(sm.background_color) || '#000';
   mirror.replaceChildren();
   const stage = el('div', { style: 'position:absolute; inset:0; overflow:hidden;' });
 
   if (sm.header_text) {
     const h = el('div', { id: 'mirror-header', style: `position:absolute; top:${padY}px; left:0; width:100%; box-sizing:border-box; padding:0 ${px(12)}px; color:${unswap(sm.header_color) || '#fff'}; font-size:${fh}px; font-weight:bold; text-align:center; line-height:1; white-space:nowrap; overflow:hidden;` }, sm.header_text);
     h.dataset.maxFont = String(fh);
+    fitText(h, fh);
     stage.append(h);
   }
 
@@ -2482,10 +2484,13 @@ function renderStatus() {
   if (sm.show_status && sm.status_text) {
     const st = el('div', { id: 'mirror-status-text', style: `color:${unswap(sm.status_color) || '#fff'}; font-size:${px(Math.round(basePace*0.8))}px; text-align:center; margin:${px(8)}px 0 0; width:100%; white-space:nowrap; overflow:hidden;` }, sm.status_text);
     st.dataset.maxFont = String(px(Math.round(basePace*0.8)));
+    fitText(st, px(Math.round(basePace*0.8)));
     centerWrap.append(st);
   }
   if (showPace) {
-    centerWrap.append(el('div', { style: `color:${unswap(sm.pace_color) || '#fff'}; font-size:${fp}px; text-align:center; margin-top:${px(63)}px;` }, sm.pace_text));
+    const paceEl = el('div', { style: `color:${unswap(sm.pace_color) || '#fff'}; font-size:${fp}px; text-align:center; margin-top:${px(63)}px;` }, sm.pace_text);
+    fitText(paceEl, fp);
+    centerWrap.append(paceEl);
   }
   stage.append(centerWrap);
 
@@ -2665,6 +2670,17 @@ function fitMirrorText() {
   const size = maxFont * (avail / measured);
   const scaled = Math.max(24, Math.min(size, maxFont * 3));
   mc.style.fontSize = scaled + 'px';
+}
+
+// fitText: clamp an element's font size so its text never overflows the
+// container width, mirroring how the HDMI output clips at screen edges.
+function fitText(el, maxFont) {
+  if (!el || !maxFont) return;
+  const avail = Math.max(1, el.parentElement ? el.parentElement.clientWidth : el.clientWidth);
+  el.style.fontSize = maxFont + 'px';
+  const measured = el.scrollWidth || 1;
+  const size = Math.max(12, Math.min(maxFont * (avail / measured), maxFont));
+  el.style.fontSize = size + 'px';
 }
 
 function readQuickForm(minutesInput, nameInput) {
