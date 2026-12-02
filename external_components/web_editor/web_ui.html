@@ -3016,6 +3016,14 @@ function openScheduleGameModal(dayKey, entries, rerender) {
         const stSec = parseTime(startIn.value) || 9 * 3600;
         const totalDurationSec = minutesToSeconds(game.inputs.gameMinutes.value) || 0;
         const buzzerSec = stSec + totalDurationSec;
+        if (totalDurationSec <= 0) {
+          showMessage('Game duration must be greater than 0 — Game Countdown End must be after start.', 'error');
+          return;
+        }
+        if (buzzerSec > 86340) {
+          showMessage('Game Countdown End is past midnight — reduce duration or start earlier.', 'error');
+          return;
+        }
 
         const league = selectedLeague || null;
         const leagueName = customLeagueMode ? (customLeagueNameInput.value.trim() || null) : (league ? league.name : null);
@@ -3170,6 +3178,45 @@ function entryEditor(entries, index, leagues, rerender) {
   };
   const labelOf = (which) => which === 'start' ? 'Notifications — Game Countdown Start' : 'Notifications — Game Countdown End';
 
+  // Duration (minutes) — Game Countdown End is calculated from start + duration
+  // and displayed read-only (not an editable input).
+  const durMin = el('input', { type: 'number', min: 0, max: 179, step: 1, inputmode: 'numeric', placeholder: 'default',
+    value: entry.start != null && entry.buzzer != null && entry.buzzer > entry.start ? Math.round((entry.buzzer - entry.start) / 60) : '',
+    onchange: (event) => {
+      const v = Math.max(0, parseInt(event.target.value, 10) || 0);
+      if (entry.start != null) {
+        entry.buzzer = entry.start + v * 60;
+      }
+      changed();
+      syncPace();
+      updateBuzzerEndDisplay();
+    } });
+
+  // Read-only Game Countdown End display
+  const buzzerEndDisplay = el('div', { style: 'font-size:13px;color:var(--text)' }, '');
+  const updateBuzzerEndDisplay = () => {
+    if (entry.start != null) {
+      const durSec = minutesToSeconds(durMin.value) || 0;
+      entry.buzzer = entry.start + durSec;
+      buzzerEndDisplay.textContent = hms(entry.buzzer).slice(0, 5) + (durSec <= 0 ? '  ⚠ must be after start' : '');
+      buzzerEndDisplay.style.color = durSec <= 0 ? 'var(--warn)' : 'var(--text)';
+    } else {
+      buzzerEndDisplay.textContent = '—';
+    }
+  };
+
+  // Start time input — changing start recomputes Game Countdown End
+  const startTimeInput = el('input', { type: 'time', step: 60, value: hms(entry.start || 0).slice(0, 5), required: true,
+    onchange: (event) => {
+      const v = parseTime(event.target.value);
+      if (v !== null) {
+        entry.start = v;
+        updateBuzzerEndDisplay();
+      }
+      changed();
+      syncPace();
+    } });
+
   const outputsCard = outputInfos.length ? el('div', { class: 'card', style: 'margin: 10px 0 0' },
       el('h3', {}, 'Notifications 🔔'),
       el('p', { class: 'muted small', style: 'margin: 0 0 8px' }, 'Choose which relay outputs ring at each event and for how many seconds. Tap a button to enable/disable; leave the duration blank to use the global buzzer duration.'),
@@ -3177,10 +3224,16 @@ function entryEditor(entries, index, leagues, rerender) {
       buildNotificationRow('buzzer'))
     : el('div', { class: 'card', style: 'margin: 10px 0 0' }, el('h3', {}, 'Notifications 🔔'), el('div', { class: 'muted small' }, 'No relay outputs enabled in Settings.'));
 
+  updateBuzzerEndDisplay();
+
   return el('div', { class: 'entry' },
     el('div', { class: 'league' }, labelFor('League', leagueSelect)),
-    el('div', { class: 'start' }, labelFor('Start', timeInput('start'))),
-    el('div', { class: 'buzzer' }, labelFor('Game Countdown End', timeInput('buzzer'))),
+    el('div', { class: 'start' }, labelFor('Start', startTimeInput)),
+    el('div', { class: 'buzzer', style: 'display:flex; align-items:center; gap:12px; flex-wrap:wrap' },
+      el('span', { style: 'font-size:13px;color:var(--text);font-weight:600' }, 'Game Countdown End: '),
+      buzzerEndDisplay,
+      el('span', { style: 'font-size:11px;color:var(--text-dim);margin-left:8px' }, 'Duration (min):'),
+      durMin),
     el('div', { class: 'actions' },
       el('button', { class: 'btn icon danger', type: 'button', title: 'Delete game', onclick: () => { entries.splice(index, 1); changed(); rerender(); } }, '✕')),
     el('div', { class: 'name' }, labelFor('League name', text('name', 'League name'), 'name'),
