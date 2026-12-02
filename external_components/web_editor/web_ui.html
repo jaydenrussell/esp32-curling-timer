@@ -955,15 +955,17 @@ function fieldId(prefix) {
 }
 // Explicitly associate a label with a form field via for/id, giving the
 // input a stable id (and name, when provided) for autofill & accessibility.
+// The label's `for` always references the input element's own id.
 // When the input is wrapped by makeStepper (number inputs), el() uses the
-// wrapper div as the label's child instead of the input. Set the id on the
-// wrapper so `for` matches an actual element id; give the input a name for
-// autofill & accessibility.
+// wrapper div as the label's child instead of the input. The wrapper gets
+// a separate id (-wrap suffix) so there are no duplicate ids; `for` still
+// references the input element itself, which is what accessibility tools
+// and browser autofill expect.
 function labelFor(labelText, inputEl, name) {
   const id = inputEl.id || fieldId('inp');
-  const target = inputEl._stepWrap || inputEl;
-  target.id = id;
-  if (!inputEl._stepWrap) inputEl.id = id;
+  inputEl.id = id;
+  const wrap = inputEl._stepWrap;
+  if (wrap) wrap.id = id + '-wrap';
   if (name) inputEl.name = name;
   return el('label', { for: id }, labelText, inputEl);
 }
