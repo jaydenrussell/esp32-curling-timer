@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.004</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.005</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.004</span>
+    <span class="header-version">v2026.12.005</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -3396,8 +3396,8 @@ const CONFIG_SECTIONS = [
       ['config.header.text.when_disabled', 'text', 'Text when disabled'],
       ['config.header.text.when_idle', 'text', 'Text when idle'],
       ['config.header.text.counting_down', 'text', 'Game Countdown Text'],
-      ['config.header.text.game_completed', 'text', 'Text when Game Countdown Warning Text'],
-      ['config.header.text.game_ended', 'text', 'Text when Game Countdown End Text'],
+      ['config.header.text.game_completed', 'text', 'Game Countdown Warning Text'],
+      ['config.header.text.game_ended', 'text', 'Game Countdown End Text'],
       ['config.header.color.when_disabled', 'color', 'Colour when disabled'],
       ['config.header.color.when_idle', 'color', 'Colour when idle'],
       ['config.header.color.counting_down', 'color', 'Colour while counting down'],
@@ -3435,7 +3435,7 @@ const CONFIG_SECTIONS = [
       ['config.buzzer.countdown.relays', 'relays', 'Output'],
       ['config.buzzer.countdown_duration', 'output_duration', 'Duration', 'countdown']] },
   { group: 'Output Configuration', title: 'Game Countdown End',
-    hint: 'Header wording hold controls how long the game countdown warning wording stays on screen after warning. The wording itself is set under Display → Header text → Text when Game Countdown Warning Text. Relay output durations are in seconds.',
+    hint: 'Header wording hold controls how long the game countdown warning wording stays on screen after warning. The wording itself is set under Display → Header text → Game Countdown Warning Text. Relay output durations are in seconds.',
     fields: [
       ['config.buzzer.header_hold', 'minutes', 'Game Countdown wording hold (minutes)', 0, 1666],
       ['config.buzzer.relays', 'relays', 'Output'],
