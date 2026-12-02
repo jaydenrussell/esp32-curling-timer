@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.002</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.003</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.002</span>
+    <span class="header-version">v2026.12.003</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2610,12 +2610,12 @@ function tick() {
       }
       return;
     }
-    if (s.current && s.current.seconds_until_buzzer != null) {
+    if (s.countdown) {
+      mc.textContent = browserCountdown(s.countdown);
+      fitMirrorText();
+    } else if (s.current && s.current.seconds_until_buzzer != null) {
       const left = s.current.seconds_until_buzzer - Math.floor((performance.now() - state.statusAt) / 1000);
       mc.textContent = countdownText(left);
-      fitMirrorText();
-    } else if (s.countdown) {
-      mc.textContent = browserCountdown(s.countdown);
       fitMirrorText();
     }
   }

@@ -267,7 +267,7 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
     out.game_completed = !pregame && display_left <= 0;
     out.is_pregame = pregame;
     out.pregame_blink = pregame && settings.pregame_blink;
-    out.seconds_until_buzzer = pregame ? (g.seconds_until_buzzer.value_or(0) + pregame_secs) : display_left;
+    out.seconds_until_buzzer = pregame ? (g.seconds_until_buzzer.value_or(0) + pregame_secs) : seconds_left;
     out.countdown = pregame ? format_countdown(seconds_left) : format_countdown(display_left);
     out.countdown_color = color_to_hex(pregame ? settings.pregame_countdown_color : [&settings](const char *key) {
           auto it = settings.countdown_colors.find(key);

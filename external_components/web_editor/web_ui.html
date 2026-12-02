@@ -2607,12 +2607,12 @@ function tick() {
       }
       return;
     }
-    if (s.current && s.current.seconds_until_buzzer != null) {
+    if (s.countdown) {
+      mc.textContent = browserCountdown(s.countdown);
+      fitMirrorText();
+    } else if (s.current && s.current.seconds_until_buzzer != null) {
       const left = s.current.seconds_until_buzzer - Math.floor((performance.now() - state.statusAt) / 1000);
       mc.textContent = countdownText(left);
-      fitMirrorText();
-    } else if (s.countdown) {
-      mc.textContent = browserCountdown(s.countdown);
       fitMirrorText();
     }
   }

@@ -337,7 +337,7 @@ TEST_CASE("render_snapshot: countdown expiration modes") {
   s.schedules["Monday"][0].countdown_seconds_before = 900;
   s.countdown_mode = COUNTDOWN_MODE_DURATION;
   auto off_with_exp = render_snapshot(s, true, 0, 36900, "2026-09-28");
-  CHECK(off_with_exp.seconds_until_buzzer == 0);
+  CHECK(off_with_exp.seconds_until_buzzer == 2700);
   CHECK(off_with_exp.countdown == std::string("00") + COLON + "00");
   CHECK(off_with_exp.game_completed);
 
@@ -349,12 +349,13 @@ TEST_CASE("render_snapshot: countdown expiration modes") {
   // Game is 60 min, countdown starts at 45 min. At 15 min into game → 30 min until expiration.
   s.countdown_mode = COUNTDOWN_MODE_TIME_BEFORE_BUZZER;
   auto off_buzzer = render_snapshot(s, true, 0, 36900, "2026-09-28");
-  CHECK(off_buzzer.seconds_until_buzzer == 1800);
+  CHECK(off_buzzer.seconds_until_buzzer == 2700);
   CHECK(off_buzzer.countdown == std::string("30") + COLON + "00");
   CHECK_FALSE(off_buzzer.game_completed);
 
   // OFF with expiration reaches zero before buzzer (Duration mode).
   auto off_zero = render_snapshot(s, true, 0, 38700, "2026-09-28"); // 30 min in
-  CHECK(off_zero.seconds_until_buzzer == 0);
+  CHECK(off_zero.seconds_until_buzzer == 900);
+  CHECK(off_zero.countdown == std::string("00") + COLON + "00");
   CHECK(off_zero.game_completed);
 }
