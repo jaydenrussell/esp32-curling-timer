@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.005</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.006</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.005</span>
+    <span class="header-version">v2026.12.006</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1019,7 +1019,7 @@ function secondInput(props) {
 const COUNTDOWN_MODE_DURATION = 'Duration before warning';
 const COUNTDOWN_MODE_BUZZER = 'Time before buzzer';
 function normalizeCountdownMode(mode) {
-  return mode === 'Time until countdown expiration' || mode === 'time_until_countdown_expiration' || mode === 'duration_before_countdown_expiration'
+  return mode === 'Time until Game Countdown Warning' || mode === 'time_until_game_countdown_warning' || mode === 'duration_before_game_countdown_warning'
     ? COUNTDOWN_MODE_DURATION
     : mode === COUNTDOWN_MODE_BUZZER || mode === 'time_before_buzzer' ? COUNTDOWN_MODE_BUZZER : COUNTDOWN_MODE_DURATION;
 }
@@ -1513,7 +1513,7 @@ const previewLine = (label, value) => el('div', { style: 'display:flex;justify-c
 //   1. Game-option toggle row (pre-game, pace, progress, full-game countdown,
 //      replace conflicts)
 //   2. Main settings fields (pre-game countdown, game time, countdown
-//      expiration, total ends, stones per end, ends after expiration, name,
+//      expiration, total ends, stones per end, ends after Game Countdown Warning, name,
 //      completed message)
 //   3. Outputs card — Game Countdown Start / Warning / End, each with
 //      per-relay toggles and optional per-relay durations
@@ -1559,7 +1559,7 @@ function buildGameForm(spec) {
     'aria-label': 'Total number of ends' });
   const untimedEnds = el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric',
     value: fields.untimedEnds.get() || '', placeholder: 'default',
-    'aria-label': 'Ends after expiration' });
+    'aria-label': 'Ends after Game Countdown Warning' });
   const name = el('input', { type: 'text', maxlength: 60, placeholder: 'QUICK START',
     value: fields.name.get() || '', 'aria-label': 'Name shown on display' });
   const completed = el('input', { type: 'text', maxlength: 120, placeholder: 'Default completion message',
@@ -1626,7 +1626,7 @@ function buildGameForm(spec) {
     : null;
 
   const expirationLimitHint = el('div', { class: 'warn small', style: 'margin-top: 2px; display:none' },
-    'Expiration cannot exceed Full Game Time — it is clamped to the game duration.');
+    'Game Countdown Warning cannot exceed Full Game Time — it is clamped to the game duration.');
 
   const gameSettings = el('div', {},
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
@@ -1634,7 +1634,7 @@ function buildGameForm(spec) {
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Game Countdown Warning (minutes)', expirationMinutes),
       el('div', { class: 'muted small', style: 'margin-top: 4px' },
-        'Minutes elapsed before Game Countdown Warning fires (uses global countdown mode from Settings). 0 disables the countdown expiration.'),
+        'Minutes elapsed before Game Countdown Warning fires (uses global countdown mode from Settings). 0 disables the Game Countdown Warning.'),
       expirationLimitHint),
     el('div', { class: 'grid2', style: 'gap: 12px' },
       el('div', { class: 'field' },
@@ -1642,9 +1642,9 @@ function buildGameForm(spec) {
       el('div', { class: 'field' },
         labelFor('Stones Per End', stonesPerEnd))),
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      labelFor('Ends after Expiration', untimedEnds),
+      labelFor('Ends after Game Countdown Warning', untimedEnds),
       el('div', { class: 'muted small', style: 'margin-top: 4px' },
-        'Number of ends to complete after countdown expiration. Finish the current end and play the number of ends set here — usually 1 end is common.')),
+        'Number of ends to complete after Game Countdown Warning. Finish the current end and play the number of ends set here — usually 1 end is common.')),
     el('div', { class: 'grid2', style: 'gap: 12px' },
       nameRow,
       el('div', { class: 'field' },
@@ -1745,7 +1745,7 @@ function buildGameForm(spec) {
       previewLine('Countdown', toggles.untimedTotal.get() ? 'Full Game Clock' : 'Game Countdown Warning'),
       previewLine('Stones per end', stonesPerEnd.value || 8),
       previewLine('Total ends', endCount.value || 8),
-      previewLine('Ends after expiration', untimed > 0 ? `${untimed} extra end(s) played after the Expiration so the game can finish naturally` : 'Game Ends'),
+      previewLine('Ends after Game Countdown Warning', untimed > 0 ? `${untimed} extra end(s) played after the Game Countdown Warning so the game can finish naturally` : 'Game Ends'),
       el('div', { style: 'margin-top:10px;border-top:1px solid rgba(255,255,255,0.10);padding-top:10px' }),
       previewLine('Outputs — Game Countdown Start', fmtList(startOutputs)),
       previewLine('Outputs — Game Countdown Warning', fmtList(middleOutputs)),
@@ -1814,7 +1814,7 @@ function buildQuickForm() {
   const pregameMin = minuteInput({ max: 60, value: '5', 'aria-label': 'Pre-game countdown in minutes' });
   const stonesPerEnd = el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric', value: '8', 'aria-label': 'Stones per end' });
   const endCount = el('input', { type: 'number', min: 1, max: 12, step: 1, inputmode: 'numeric', value: '8', 'aria-label': 'Total number of ends' });
-  const untimedEnds = el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric', value: '0', 'aria-label': 'Ends after expiration' });
+  const untimedEnds = el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric', value: '0', 'aria-label': 'Ends after Game Countdown Warning' });
   const countdownSecondsBefore = el('input', { type: 'number', min: 0, max: 179, step: 1, inputmode: 'numeric', value: '0', 'aria-label': 'Game Countdown Warning minutes before buzzer' });
   let pregameOn = true;
   let paceOn = true;
@@ -1914,11 +1914,11 @@ function buildQuickForm() {
 
     // Dynamic label/hint based on countdown mode
     if (countdownMode === COUNTDOWN_MODE_BUZZER) {
-      countdownLabel.textContent = 'Countdown expiration (minutes before game end)';
-      countdownHint.textContent = 'Minutes before game end when countdown expiration fires. 0 disables.';
+      countdownLabel.textContent = 'Game Countdown Warning (minutes before game end)';
+      countdownHint.textContent = 'Minutes before game end when Game Countdown Warning fires. 0 disables.';
     } else {
-      countdownLabel.textContent = 'Countdown expiration (minutes)';
-      countdownHint.textContent = 'Total elapsed game time until countdown expiration fires. 0 disables.';
+      countdownLabel.textContent = 'Game Countdown Warning (minutes)';
+      countdownHint.textContent = 'Total elapsed game time until Game Countdown Warning fires. 0 disables.';
     }
 
     let countdownTimeSecs;
@@ -1928,7 +1928,7 @@ function buildQuickForm() {
       // but expiration still fires at the configured time
       countdownTimeSecs = gameSecs;
       if (countdownExpirationSecs <= 0) {
-        expiresText = 'Expiration disabled';
+        expiresText = 'Game Countdown Warning disabled';
       } else if (countdownMode === COUNTDOWN_MODE_BUZZER) {
         expiresText = countdownExpirationSecs + ' min before game end';
       } else {
@@ -1963,10 +1963,10 @@ function buildQuickForm() {
       previewLine('Progress through end', boolIcon(showProgressOn)),
       previewLine('Replace same-time games', boolIcon(replaceOn)),
       previewLine('Countdown runs', formatTime(countdownTimeSecs) + (untimedTotalOn ? ' (full game)' : '')),
-      previewLine('Countdown expires', expiresText),
+      previewLine('Game Countdown Warning expires', expiresText),
       previewLine('Stones per end', stonesPerEnd.value || 8),
       previewLine('Total ends', endCount.value || 8),
-      previewLine('Ends after expiration', untimed > 0 ? `${untimed} extra end(s) played after the Expiration so the game can finish naturally` : 'Game Ends'),
+      previewLine('Ends after Game Countdown Warning', untimed > 0 ? `${untimed} extra end(s) played after the Game Countdown Warning so the game can finish naturally` : 'Game Ends'),
       el('div', { style: 'margin-top:10px;border-top:1px solid rgba(255,255,255,0.10);padding-top:10px' }),
       previewLine('Outputs — Game Countdown Start', startOutputs.length ? startOutputs.map((o) => o.name + ' ' + (o.seconds ? formatSeconds(o.seconds) + ' s' : 'default')).join(', ') : 'None'),
       previewLine('Outputs — Game Countdown Warning', middleOutputs.length ? middleOutputs.map((o) => o.name + ' ' + (o.seconds ? formatSeconds(o.seconds) + ' s' : 'default')).join(', ') : 'None'),
@@ -2185,10 +2185,10 @@ function buildQuickForm() {
   const savePresetButton = el('button', { class: 'btn', type: 'button', onclick: saveAsQuickPick }, 'Save as quick pick');
   const resetPresetButton = el('button', { class: 'btn', type: 'button', onclick: resetQuickPicks }, 'Reset quick picks');
   const quickExpirationLimitHint = el('div', { class: 'warn small', style: 'margin-top: 2px; display:none' },
-    'Expiration cannot exceed Full Game Time — it is clamped to the game duration.');
+    'Game Countdown Warning cannot exceed Full Game Time — it is clamped to the game duration.');
 
-  const countdownLabel = labelFor('Countdown expiration (minutes)', countdownSecondsBefore);
-  const countdownHint = el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Sets countdown expiration. 0 disables.');
+  const countdownLabel = labelFor('Game Countdown Warning (minutes)', countdownSecondsBefore);
+  const countdownHint = el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Sets Game Countdown Warning. 0 disables.');
   const countdownExpirationField = el('div', { class: 'field', style: 'margin-bottom: 10px' },
     countdownLabel,
     countdownHint,
@@ -2236,7 +2236,7 @@ function buildQuickForm() {
 
     // Main game settings — field order:
     // Pre-Game Countdown, Full Game Time, Game Countdown Warning,
-    // Total Number of Ends, Stones Per End, Ends after Expiration,
+    // Total Number of Ends, Stones Per End, Ends after Game Countdown Warning,
     // Name/Completed Message + Countdown wording hold (last grid2 group)
     el('div', { id: 'pregameField', class: 'field', style: 'margin-bottom: 10px; display:' + (pregameOn ? '' : 'none') },
       labelFor('Pre-Game Countdown (minutes)', pregameMin)),
@@ -2249,8 +2249,8 @@ function buildQuickForm() {
       el('div', { class: 'field' },
         labelFor('Stones Per End', stonesPerEnd))),
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      labelFor('Ends after Expiration', untimedEnds),
-      el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Number of ends to complete after countdown expiration. Finish the current end and play the number of ends set here — usually 1 end is common.')),
+      labelFor('Ends after Game Countdown Warning', untimedEnds),
+      el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Number of ends to complete after Game Countdown Warning. Finish the current end and play the number of ends set here — usually 1 end is common.')),
     el('div', { class: 'grid2', style: 'gap: 12px' },
       el('div', { class: 'field' },
         labelFor('Name shown on display', name, 'name')),
@@ -3168,7 +3168,7 @@ function entryEditor(entries, index, leagues, rerender) {
       labelFor('Header when game completed', text('game_completed', 'default'), 'game_completed'),
       labelFor('Total ends', endCountInput, 'end_count'),
       labelFor('Stones per end', el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.stones_per_end != null ? entry.stones_per_end : '', onchange: (event) => { entry.stones_per_end = event.target.value === '' ? null : Math.max(1, parseInt(event.target.value, 10) || 1); changed(); } }), 'stones_per_end'),
-      labelFor('Ends after expiration', el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.untimed_ends != null ? entry.untimed_ends : '', onchange: (event) => { entry.untimed_ends = event.target.value === '' ? null : Math.max(0, parseInt(event.target.value, 10) || 0); changed(); } }), 'untimed_ends'),
+      labelFor('Ends after Game Countdown Warning', el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.untimed_ends != null ? entry.untimed_ends : '', onchange: (event) => { entry.untimed_ends = event.target.value === '' ? null : Math.max(0, parseInt(event.target.value, 10) || 0); changed(); } }), 'untimed_ends'),
       manualBtn,
       progressBtn, skipRow,
       untimedTotalBtn,
@@ -3512,7 +3512,7 @@ function validateConfigDiff(diff) {
         return 'Display mirror scale must be an integer between 10 and 100 (percentage)';
     } else if (path === 'config.buzzer.countdown.seconds_before') {
       if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 100000)
-        return 'Countdown expiration time must resolve to a whole number of seconds (0 or more)';
+        return 'Game Countdown Warning time must resolve to a whole number of seconds (0 or more)';
     } else if (path.endsWith('.font_size') || path.endsWith('.font_size_4_digits') ||
                 path.endsWith('.font_size_5_digits') || path === 'config.buzzer.duration' ||
                 path === 'config.buzzer.header_hold' ||
