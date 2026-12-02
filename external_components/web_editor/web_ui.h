@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.001</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.002</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.001</span>
+    <span class="header-version">v2026.12.002</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -976,6 +976,13 @@ function hms(seconds) {
   return `${pad(h)}:${pad(m)}:${pad(s)}`;
 }
 function shortTime(seconds) { return hms(seconds).replace(/:00$/, '').replace(/^0/, ''); }
+// 12-hour clock with AM/PM for user-facing time displays (Start / Game end).
+function time12h(seconds) {
+  const h = Math.floor(seconds / 3600) % 12 || 12;
+  const m = String(Math.floor(seconds % 3600 / 60)).padStart(2, '0');
+  const ap = seconds >= 43200 ? 'PM' : 'AM';
+  return `${h}:${m} ${ap}`;
+}
 function parseTime(value) {
   const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(value || '');
   if (!match) return null;
@@ -2347,8 +2354,8 @@ function renderStatus() {
         el('div', { style: 'font-size:17px; font-weight:700; line-height:1.2' }, displayName)),
       el('span', { class: 'pill ok' }, 'Timer enabled'));
     const meta = el('div', { style: 'display:flex; flex-wrap:wrap; gap:14px; align-items:center; color:var(--muted); font-size:13px' },
-      el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Start: '), shortTime(cur.start)),
-      el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Game expiration: '), shortTime(cur.buzzer)));
+      el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Start: '), time12h(cur.start)),
+      el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Countdown Clock End: '), time12h(cur.buzzer)));
     const actions = el('div', { class: 'row-actions', style: 'margin-top:8px' });
     if (cur.quick) actions.append(el('button', { class: 'btn sm', onclick: () => cancelQuick(cur) }, 'Cancel quick start'));
     actions.append(el('button', { class: 'btn danger sm', onclick: () => toggleEnabled(false) }, 'Disable timer'));
@@ -2364,8 +2371,8 @@ function renderStatus() {
     const meta = s.next
       ? el('div', { style: 'display:flex; flex-wrap:wrap; gap:14px; align-items:center; color:var(--muted); font-size:13px' },
           el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Next: '), s.next.name || 'Game'),
-          el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Start: '), shortTime(s.next.start)),
-          el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Game expiration: '), shortTime(s.next.buzzer)))
+          el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Start: '), time12h(s.next.start)),
+          el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Countdown Clock End: '), time12h(s.next.buzzer)))
       : el('div', { class: 'muted small' }, 'No more games today');
     now.append(header, meta,
       el('div', { class: 'row-actions', style: 'margin-top:8px' }, el('button', { class: 'btn danger sm', onclick: () => toggleEnabled(false) }, 'Disable timer')));
@@ -2427,10 +2434,10 @@ function renderStatus() {
   // Scales with mirror_scale / renderScale via px().
   let fcd;
   if (pregame) {
-    const pgSize = pregameFont ? pregameFont : Math.round(baseTimer * 1.5);
+    const pgSize = pregameFont ? pregameFont : Math.round(baseTimer * 2.25);
     fcd = px(pgSize);
   } else {
-    fcd = px(Math.round(baseTimer * 1.25));
+    fcd = px(Math.round(baseTimer * 1.5625));
   }
   if (pregame) fcd = Math.max(fcd, px(16)); // pregame countdown never smaller than 16px on screen
   const fp = px(basePace);
@@ -2455,7 +2462,7 @@ function renderStatus() {
   const centerTop = sm.header_text ? px(20 + baseHeader * 1.4) : px(20);
   // HDMI pill: y=-79, height 95. Reserve that block plus a small gap so the
   // centre content never overlaps the single progress bar.
-  const centerBottom = showProgress ? px(79 + 125 + 13) : px(20 + baseFooter * 1.4);
+  const centerBottom = showProgress ? px(89 + 130 + 13) : px(20 + baseFooter * 1.4);
   const centerWrap = el('div', { style: `position:absolute; left:${px(12)}px; right:${px(12)}px; top:${centerTop}px; bottom:${centerBottom}px; display:flex; flex-direction:column; align-items:center; justify-content:center;` });
 
   if (sm.show_countdown) {
@@ -2490,8 +2497,8 @@ function renderStatus() {
     // inner track, a white background, and bands that grow from their left
     // edges. No dark overlay and no per-end bar stack.
     const pct = (v) => v / PROGRESS_TRACK_PX * 100;
-    const progWrap = el('div', { id: 'mirror-progress', style: `position:absolute; left:${px(20)}px; right:${px(20)}px; bottom:${px(79)}px;` });
-    const bar = el('div', { id: 'mirror-progress-bar', class: 'progress-end-bar', style: `width:100%; height:${px(125)}px; border-width:${px(8)}px; border-radius:${px(24)}px;` });
+    const progWrap = el('div', { id: 'mirror-progress', style: `position:absolute; left:${px(20)}px; right:${px(20)}px; bottom:${px(89)}px;` });
+    const bar = el('div', { id: 'mirror-progress-bar', class: 'progress-end-bar', style: `width:100%; height:${px(130)}px; border-width:${px(8)}px; border-radius:${px(24)}px;` });
     const bandNames = ['lead', 'second', 'vice', 'skip'];
     for (let i = 0; i < 4; i++) {
       bar.append(el('div', { class: `progress-band ${bandNames[i]}`, 'data-band': String(i), style: `left:${pct(PROGRESS_BAND_GEOM[i][0])}%; width:0%;` }));
