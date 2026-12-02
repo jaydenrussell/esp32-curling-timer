@@ -60,6 +60,9 @@ def component_version() -> str:
     return (here / "VERSION").read_text(encoding="utf-8").strip()
 
 
+import gzip
+
+
 def emit_web_ui_header() -> None:
     """Read web_ui.html and (re)generate web_ui.h as a raw string literal.
 
@@ -67,18 +70,33 @@ def emit_web_ui_header() -> None:
     component release version from VERSION, and only rewrites the header
     when the generated content changed (a plain compile-flag define would
     blow the Windows command line limit for a page this size).
+
+    Generates both WEB_UI_HTML[] (uncompressed) and WEB_UI_HTML_GZ[] (gzip
+    compressed) so the HTTP server can serve text-compressed responses
+    without needing zlib at runtime.
     """
     here = Path(__file__).parent
     html = (here / "web_ui.html").read_text(encoding="utf-8")
     if "{{version}}" not in html:
         raise cv.Invalid("web_ui.html must keep its {{version}} placeholder")
     html = html.replace("{{version}}", f"v{component_version()}")
+
+    # Pre-compress HTML with gzip (level 9) for Content-Encoding: gzip
+    gz_bytes = gzip.compress(html.encode("utf-8"), compresslevel=9)
+    gz_hex = ", ".join(f"0x{b:02x}" for b in gz_bytes)
+    gz_lines = []
+    for i in range(0, len(gz_hex), 80):
+        gz_lines.append(gz_hex[i:i + 80])
+    gz_body = "\n    ".join(gz_lines)
+
     content = (
         "// AUTO-GENERATED from web_ui.html by web_editor __init__.py at codegen"
         " time — edit web_ui.html, not this file.\n"
         "#pragma once\n\n"
         f'static const char WEB_UI_HTML[] = R"{WEB_UI_DELIMITER}('
-        f"{html}){WEB_UI_DELIMITER}\";\n"
+        f"{html}){WEB_UI_DELIMITER}\";\n\n"
+        f"static const uint8_t WEB_UI_HTML_GZ[] = {{\n    {gz_body}\n}};\n"
+        f"static const size_t WEB_UI_HTML_GZ_LEN = {len(gz_bytes)};\n"
     )
     header = here / "web_ui.h"
     if header.exists() and header.read_text(encoding="utf-8") == content:
@@ -97,8 +115,6 @@ async def to_code(config):
     esp32.include_builtin_idf_component("esp_http_server")
     esp32.include_builtin_idf_component("esp_http_client")
     esp32.include_builtin_idf_component("esp_crt_bundle")
-    # zlib for runtime gzip compression of text responses (HTML, JSON)
-    esp32.include_builtin_idf_component("zlib")
     # Diagnostic entity: "listening on port 8080" or the reason the web
     # editor is not reachable. Created here so the YAML stays free of
     # component internals.

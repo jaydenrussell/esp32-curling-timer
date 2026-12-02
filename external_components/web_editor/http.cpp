@@ -17,8 +17,6 @@
 #include "web_editor.h"
 #include "web_ui.h"
 
-#include <zlib.h>
-
 namespace esphome {
 namespace web_editor {
 
@@ -116,37 +114,11 @@ static const char *status_line(int status) {
   }
 }
 
-// -- gzip compression (zlib, ESP-IDF built-in component) ----------------------
+// -- pre-compressed HTML (gzip, generated at codegen time) ---------------------
 
 static bool accepts_gzip(httpd_req_t *req) {
   std::string ae = header_value(req, "Accept-Encoding", SMALL_HEADER_BUF);
   return ae.find("gzip") != std::string::npos;
-}
-
-// Compress `body` into `out` using zlib gzip format. Returns false on failure.
-static bool gzip_compress(const std::string &body, std::string &out) {
-  if (body.empty()) {
-    out.clear();
-    return true;
-  }
-  z_stream zs;
-  std::memset(&zs, 0, sizeof(zs));
-  if (deflateInit2(&zs, Z_DEFAULT_COMPRESSION, Z_DEFLATED, 15 | 16, 8,
-                   Z_DEFAULT_STRATEGY) != Z_OK)
-    return false;
-  zs.next_in = reinterpret_cast<const Bytef *>(body.data());
-  zs.avail_in = body.size();
-  // Gzip typically expands tiny inputs; cap output at 2x input + 128 bytes.
-  size_t cap = body.size() * 2 + 128;
-  out.assign(cap, '\0');
-  zs.next_out = reinterpret_cast<Bytef *>(&out[0]);
-  zs.avail_out = cap;
-  int rc = deflate(&zs, Z_FINISH);
-  deflateEnd(&zs);
-  if (rc != Z_STREAM_END)
-    return false;
-  out.resize(zs.total_out);
-  return true;
 }
 
 // Per-endpoint Cache-Control: status changes every second (short cache),
@@ -163,25 +135,12 @@ static const char *cache_control_for(httpd_req_t *req, const std::string &path) 
   return "no-store";
 }
 
-static esp_err_t send_response(httpd_req_t *req, ApiResponse &resp,
+static esp_err_t send_response(httpd_req_t *req, const ApiResponse &resp,
                                const std::string &path) {
   httpd_resp_set_status(req, status_line(resp.status));
   httpd_resp_set_type(req, resp.content_type.c_str());
   httpd_resp_set_hdr(req, "Cache-Control", cache_control_for(req, path));
   httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
-  const bool text_type = resp.content_type.find("text/") != std::string::npos ||
-                         resp.content_type.find("application/json") != std::string::npos ||
-                         resp.content_type.find("application/javascript") != std::string::npos;
-  const bool gzip_ok = accepts_gzip(req) && text_type && !resp.body.empty();
-  if (gzip_ok) {
-    std::string compressed;
-    if (gzip_compress(resp.body, compressed)) {
-      resp.body.swap(compressed);
-      resp.content_encoding = "gzip";
-    }
-  }
-  if (!resp.content_encoding.empty())
-    httpd_resp_set_hdr(req, "Content-Encoding", resp.content_encoding.c_str());
   for (const auto &header : resp.extra_headers)
     httpd_resp_set_hdr(req, header.first.c_str(), header.second.c_str());
   if (resp.body.empty())
@@ -213,19 +172,39 @@ static esp_err_t api_handler(httpd_req_t *req) {
         "Content-Security-Policy",
         "default-src 'self'; script-src 'self' 'unsafe-inline'; "
         "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'");
-    page.body = WEB_UI_HTML;
+
+    // CSRF token injection requires modifying the HTML body, which is only
+    // possible with uncompressed HTML. When no token is needed (pre-login
+    // page load) and the client accepts gzip, serve the pre-compressed HTML
+    // from WEB_UI_HTML_GZ[] with Content-Encoding: gzip.
+    bool need_uncompressed = false;
     if (s_editor != nullptr) {
       const float now = static_cast<float>(std::time(nullptr));
       std::string csrf_token = s_editor->web_config().csrf_token(now);
       if (!csrf_token.empty()) {
         page.extra_headers.emplace_back("X-CSRF-Token", csrf_token);
-        // Inject CSRF token as meta tag for JS to read on page load.
         const std::string meta = "<meta name=\"csrf-token\" content=\"" + csrf_token + "\">";
-        const size_t head = page.body.find("<head>");
-        if (head != std::string::npos)
+        const size_t head = std::string(WEB_UI_HTML).find("<head>");
+        if (head != std::string::npos) {
+          page.body = WEB_UI_HTML;
           page.body.insert(head + 6, meta);
+          need_uncompressed = true;
+        }
       }
     }
+
+    if (!need_uncompressed && accepts_gzip(req)) {
+      httpd_resp_set_status(req, status_line(200));
+      httpd_resp_set_type(req, page.content_type.c_str());
+      httpd_resp_set_hdr(req, "Cache-Control", cache_control_for(req, request.path));
+      httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
+      httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+      for (const auto &header : page.extra_headers)
+        httpd_resp_set_hdr(req, header.first.c_str(), header.second.c_str());
+      return httpd_resp_send(req, reinterpret_cast<const char *>(WEB_UI_HTML_GZ),
+                             static_cast<ssize_t>(WEB_UI_HTML_GZ_LEN));
+    }
+
     return send_response(req, page, request.path);
   }
   request.content_type = header_value(req, "Content-Type", SMALL_HEADER_BUF);

@@ -39,7 +39,6 @@ struct ApiResponse {
   int status{200};
   std::string content_type{"application/json"};
   std::string body;
-  std::string content_encoding;  // "gzip" when body is pre-compressed
   std::vector<std::pair<std::string, std::string>> extra_headers;
 };
 
