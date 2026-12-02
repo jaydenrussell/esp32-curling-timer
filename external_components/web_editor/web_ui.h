@@ -2446,7 +2446,7 @@ function renderStatus() {
   const padY = px(20); // HDMI header y: 20
   const padX = px(10); // HDMI footer x: 10
 
-  mirror.style.background = unswap(sm.background_color) || '#000';
+  mirror.style.background = sm.background_color || '#000';
   mirror.replaceChildren();
   const stage = el('div', { style: 'position:absolute; inset:0; overflow:hidden;' });
 
