@@ -97,6 +97,8 @@ async def to_code(config):
     esp32.include_builtin_idf_component("esp_http_server")
     esp32.include_builtin_idf_component("esp_http_client")
     esp32.include_builtin_idf_component("esp_crt_bundle")
+    # zlib for runtime gzip compression of text responses (HTML, JSON)
+    esp32.include_builtin_idf_component("zlib")
     # Diagnostic entity: "listening on port 8080" or the reason the web
     # editor is not reachable. Created here so the YAML stays free of
     # component internals.

@@ -4612,12 +4612,17 @@ async function checkVersion() {
   } catch(e) {}
 }
 async function start() {
-  renderTabs();
-  selectTab(state.tab);
-  await loadConfig();
-  loadStatus();
+  renderTabs();  // render shell immediately for fastest LCP
   if (started) return;
   started = true;
+  // Defer data loading until after initial paint (LCP optimization).
+  // Config and status are fetched on a macrotask so the browser can paint
+  // the empty shell first, then fill it in.
+  setTimeout(async () => {
+    await loadConfig();
+    selectTab(state.tab);
+    loadStatus();
+  }, 0);
   (function loop() { if (state.tab === 'status' && !document.hidden) tick(); setTimeout(loop, 1000 - (performance.now() % 1000)); })();
   let statusInterval = setInterval(() => { if (state.tab === 'status' && !document.hidden) loadStatus(); }, 1000);
   document.addEventListener('visibilitychange', () => {

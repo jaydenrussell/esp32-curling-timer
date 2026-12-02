@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.012</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.013</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.012</span>
+    <span class="header-version">v2026.12.013</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -4615,12 +4615,17 @@ async function checkVersion() {
   } catch(e) {}
 }
 async function start() {
-  renderTabs();
-  selectTab(state.tab);
-  await loadConfig();
-  loadStatus();
+  renderTabs();  // render shell immediately for fastest LCP
   if (started) return;
   started = true;
+  // Defer data loading until after initial paint (LCP optimization).
+  // Config and status are fetched on a macrotask so the browser can paint
+  // the empty shell first, then fill it in.
+  setTimeout(async () => {
+    await loadConfig();
+    selectTab(state.tab);
+    loadStatus();
+  }, 0);
   (function loop() { if (state.tab === 'status' && !document.hidden) tick(); setTimeout(loop, 1000 - (performance.now() % 1000)); })();
   let statusInterval = setInterval(() => { if (state.tab === 'status' && !document.hidden) loadStatus(); }, 1000);
   document.addEventListener('visibilitychange', () => {

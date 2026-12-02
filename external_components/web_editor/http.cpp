@@ -17,6 +17,8 @@
 #include "web_editor.h"
 #include "web_ui.h"
 
+#include <zlib.h>
+
 namespace esphome {
 namespace web_editor {
 
@@ -114,13 +116,72 @@ static const char *status_line(int status) {
   }
 }
 
-static esp_err_t send_response(httpd_req_t *req, const ApiResponse &resp) {
+// -- gzip compression (zlib, ESP-IDF built-in component) ----------------------
+
+static bool accepts_gzip(httpd_req_t *req) {
+  std::string ae = header_value(req, "Accept-Encoding", SMALL_HEADER_BUF);
+  return ae.find("gzip") != std::string::npos;
+}
+
+// Compress `body` into `out` using zlib gzip format. Returns false on failure.
+static bool gzip_compress(const std::string &body, std::string &out) {
+  if (body.empty()) {
+    out.clear();
+    return true;
+  }
+  z_stream zs;
+  std::memset(&zs, 0, sizeof(zs));
+  if (deflateInit2(&zs, Z_DEFAULT_COMPRESSION, Z_DEFLATED, 15 | 16, 8,
+                   Z_DEFAULT_STRATEGY) != Z_OK)
+    return false;
+  zs.next_in = reinterpret_cast<const Bytef *>(body.data());
+  zs.avail_in = body.size();
+  // Gzip typically expands tiny inputs; cap output at 2x input + 128 bytes.
+  size_t cap = body.size() * 2 + 128;
+  out.assign(cap, '\0');
+  zs.next_out = reinterpret_cast<Bytef *>(&out[0]);
+  zs.avail_out = cap;
+  int rc = deflate(&zs, Z_FINISH);
+  deflateEnd(&zs);
+  if (rc != Z_STREAM_END)
+    return false;
+  out.resize(zs.total_out);
+  return true;
+}
+
+// Per-endpoint Cache-Control: status changes every second (short cache),
+// config changes rarely (medium cache), everything else stays no-store.
+static const char *cache_control_for(httpd_req_t *req, const std::string &path) {
+  if (req->method == HTTP_GET) {
+    if (path == "/" || path == "/index.html")
+      return "max-age=3600, immutable";
+    if (path == "/api/status")
+      return "max-age=2";
+    if (path == "/api/config")
+      return "max-age=30, must-revalidate";
+  }
+  return "no-store";
+}
+
+static esp_err_t send_response(httpd_req_t *req, ApiResponse &resp,
+                               const std::string &path) {
   httpd_resp_set_status(req, status_line(resp.status));
   httpd_resp_set_type(req, resp.content_type.c_str());
-  // Keep response headers lean: reverse proxies add their own headers and
-  // some clients/proxies reject oversized response header blocks.
-  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+  httpd_resp_set_hdr(req, "Cache-Control", cache_control_for(req, path));
   httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
+  const bool text_type = resp.content_type.find("text/") != std::string::npos ||
+                         resp.content_type.find("application/json") != std::string::npos ||
+                         resp.content_type.find("application/javascript") != std::string::npos;
+  const bool gzip_ok = accepts_gzip(req) && text_type && !resp.body.empty();
+  if (gzip_ok) {
+    std::string compressed;
+    if (gzip_compress(resp.body, compressed)) {
+      resp.body.swap(compressed);
+      resp.content_encoding = "gzip";
+    }
+  }
+  if (!resp.content_encoding.empty())
+    httpd_resp_set_hdr(req, "Content-Encoding", resp.content_encoding.c_str());
   for (const auto &header : resp.extra_headers)
     httpd_resp_set_hdr(req, header.first.c_str(), header.second.c_str());
   if (resp.body.empty())
@@ -165,7 +226,7 @@ static esp_err_t api_handler(httpd_req_t *req) {
           page.body.insert(head + 6, meta);
       }
     }
-    return send_response(req, page);
+    return send_response(req, page, request.path);
   }
   request.content_type = header_value(req, "Content-Type", SMALL_HEADER_BUF);
   request.origin = header_value(req, "Origin", SMALL_HEADER_BUF);
@@ -179,10 +240,11 @@ static esp_err_t api_handler(httpd_req_t *req) {
     ApiResponse unavailable;
     unavailable.status = 503;
     unavailable.body = "{\"error\":\"web editor not ready\"}";
-    return send_response(req, unavailable);
+    return send_response(req, unavailable, request.path);
   }
   PiTimerApi api(s_editor->engine(), &s_editor->web_config(), &s_editor->login_limiter());
-  return send_response(req, api.handle(request));
+  ApiResponse resp = api.handle(request);
+  return send_response(req, resp, request.path);
 }
 
 bool start_web_httpd(WebEditorComponent *editor) {
