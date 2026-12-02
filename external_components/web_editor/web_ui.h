@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.003</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.004</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.003</span>
+    <span class="header-version">v2026.12.004</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1515,7 +1515,7 @@ const previewLine = (label, value) => el('div', { style: 'display:flex;justify-c
 //   2. Main settings fields (pre-game countdown, game time, countdown
 //      expiration, total ends, stones per end, ends after expiration, name,
 //      completed message)
-//   3. Outputs card — Countdown Clock Start / Expiration / End, each with
+//   3. Outputs card — Game Countdown Start / Warning / End, each with
 //      per-relay toggles and optional per-relay durations
 //   4. Preview card — "settings that will be applied", refreshed on change
 //
@@ -1549,7 +1549,7 @@ function buildGameForm(spec) {
   });
   const expirationMinutes = minuteInput({
     max: 179, value: String(fields.expirationMinutes.get() || 0), placeholder: 'minutes',
-    inputmode: 'numeric', 'aria-label': 'Countdown Clock Expiration minutes before buzzer',
+    inputmode: 'numeric', 'aria-label': 'Game Countdown Warning minutes before buzzer',
   });
   const stonesPerEnd = el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric',
     value: fields.stonesPerEnd.get() || '', placeholder: 'default',
@@ -1632,9 +1632,9 @@ function buildGameForm(spec) {
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Full Game Time (minutes)', gameMinutes)),
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      labelFor('Countdown Clock Expiration (minutes)', expirationMinutes),
+      labelFor('Game Countdown Warning (minutes)', expirationMinutes),
       el('div', { class: 'muted small', style: 'margin-top: 4px' },
-        'Minutes elapsed before Countdown Clock Expiration fires (uses global countdown mode from Settings). 0 disables the countdown expiration.'),
+        'Minutes elapsed before Game Countdown Warning fires (uses global countdown mode from Settings). 0 disables the countdown expiration.'),
       expirationLimitHint),
     el('div', { class: 'grid2', style: 'gap: 12px' },
       el('div', { class: 'field' },
@@ -1711,7 +1711,7 @@ function buildGameForm(spec) {
   const outputsCard = el('div', { class: 'card', style: 'margin: 0; padding: 14px' },
     el('div', { class: 'section-title', style: 'margin-bottom: 4px' }, 'Outputs'),
     el('p', { class: 'muted small', style: 'margin: 0 0 10px' },
-      'Choose which enabled relay outputs ring at Countdown Clock Start, at Countdown Clock Expiration, and at Countdown Clock End. Leave a duration blank to use the global buzzer duration.'),
+      'Choose which enabled relay outputs ring at Game Countdown Start, at Game Countdown Warning, and at Game Countdown End. Leave a duration blank to use the global buzzer duration.'),
     startRow, middleRow, endRow);
 
   // ---------- preview ----------
@@ -1742,14 +1742,14 @@ function buildGameForm(spec) {
       previewLine('Pace of play', toggles.pace.get() ? 'On' : 'Off'),
       previewLine('Progress through end', toggles.progress.get() ? 'On' : 'Off'),
       previewLine('Replace same-time games', toggles.replaceConflicts.get() ? 'On' : 'Off'),
-      previewLine('Countdown', toggles.untimedTotal.get() ? 'Full Game Clock' : 'Countdown Clock Expiration'),
+      previewLine('Countdown', toggles.untimedTotal.get() ? 'Full Game Clock' : 'Game Countdown Warning'),
       previewLine('Stones per end', stonesPerEnd.value || 8),
       previewLine('Total ends', endCount.value || 8),
       previewLine('Ends after expiration', untimed > 0 ? `${untimed} extra end(s) played after the Expiration so the game can finish naturally` : 'Game Ends'),
       el('div', { style: 'margin-top:10px;border-top:1px solid rgba(255,255,255,0.10);padding-top:10px' }),
-      previewLine('Outputs — Countdown Clock Start', fmtList(startOutputs)),
-      previewLine('Outputs — Countdown Clock Expiration', fmtList(middleOutputs)),
-      previewLine('Outputs — Countdown Clock End', fmtList(endOutputs)),
+      previewLine('Outputs — Game Countdown Start', fmtList(startOutputs)),
+      previewLine('Outputs — Game Countdown Warning', fmtList(middleOutputs)),
+      previewLine('Outputs — Game Countdown End', fmtList(endOutputs)),
     );
   };
 
@@ -1815,7 +1815,7 @@ function buildQuickForm() {
   const stonesPerEnd = el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric', value: '8', 'aria-label': 'Stones per end' });
   const endCount = el('input', { type: 'number', min: 1, max: 12, step: 1, inputmode: 'numeric', value: '8', 'aria-label': 'Total number of ends' });
   const untimedEnds = el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric', value: '0', 'aria-label': 'Ends after expiration' });
-  const countdownSecondsBefore = el('input', { type: 'number', min: 0, max: 179, step: 1, inputmode: 'numeric', value: '0', 'aria-label': 'Countdown Clock Expiration minutes before buzzer' });
+  const countdownSecondsBefore = el('input', { type: 'number', min: 0, max: 179, step: 1, inputmode: 'numeric', value: '0', 'aria-label': 'Game Countdown Warning minutes before buzzer' });
   let pregameOn = true;
   let paceOn = true;
   let showProgressOn = true;
@@ -1837,8 +1837,8 @@ function buildQuickForm() {
   const options = () => ({ pregame: pregameOn, pace_of_play: paceOn, replace_conflicts: replaceOn, show_progress_through_end: showProgressOn, total_time_includes_untimed_ends: untimedTotalOn, countdown_seconds_before: minutesToSeconds(countdownSecondsBefore.value) || 0 });
 
   // Outputs driven from global settings: only enabled relays are offered,
-  // each with its own duration field for Countdown Clock Start, Countdown Clock Expiration,
-  // and Countdown Clock End. Durations are hidden via the wrapping .duration div
+  // each with its own duration field for Game Countdown Start, Game Countdown Warning,
+  // and Game Countdown End. Durations are hidden via the wrapping .duration div
   // (not the input itself) so toggling on/off reliably shows/hides the field.
   const relayNames = RELAY_NAMES();
   const relayDisplay = (i) => relayDisplayName(i) || relayNames[i];
@@ -1854,14 +1854,14 @@ function buildQuickForm() {
     return row;
   };
   const startToggles = relayNames.map((name, i) => toggleBtn(false, relayDisplay(i)));
-  const startDurs = relayNames.map(() => secondInput({ max: 100000, placeholder: '0', 'aria-label': 'Countdown Clock Start relay duration in seconds' }));
+  const startDurs = relayNames.map(() => secondInput({ max: 100000, placeholder: '0', 'aria-label': 'Game Countdown Start relay duration in seconds' }));
   const middleToggles = relayNames.map((name, i) => toggleBtn(false, relayDisplay(i)));
-  const middleDurs = relayNames.map(() => secondInput({ max: 100000, placeholder: '0', 'aria-label': 'Countdown Clock Expiration relay duration in seconds' }));
+  const middleDurs = relayNames.map(() => secondInput({ max: 100000, placeholder: '0', 'aria-label': 'Game Countdown Warning relay duration in seconds' }));
   const endToggles = relayNames.map((name, i) => toggleBtn(false, relayDisplay(i)));
-  const endDurs = relayNames.map(() => secondInput({ max: 100000, placeholder: '0', 'aria-label': 'Countdown Clock End relay duration in seconds' }));
-  const startRow = relayNames.length ? makeRelayRow('Countdown Clock Start:', startToggles, startDurs) : el('div', { class: 'muted small' }, 'No relay outputs enabled in Settings.');
-  const middleRow = relayNames.length ? makeRelayRow('Countdown Clock Expiration:', middleToggles, middleDurs) : el('div', { class: 'muted small' }, 'No relay outputs enabled in Settings.');
-  const endRow = relayNames.length ? makeRelayRow('Countdown Clock End:', endToggles, endDurs) : el('div', { class: 'muted small' }, 'No relay outputs enabled in Settings.');
+  const endDurs = relayNames.map(() => secondInput({ max: 100000, placeholder: '0', 'aria-label': 'Game Countdown End relay duration in seconds' }));
+  const startRow = relayNames.length ? makeRelayRow('Game Countdown Start:', startToggles, startDurs) : el('div', { class: 'muted small' }, 'No relay outputs enabled in Settings.');
+  const middleRow = relayNames.length ? makeRelayRow('Game Countdown Warning:', middleToggles, middleDurs) : el('div', { class: 'muted small' }, 'No relay outputs enabled in Settings.');
+  const endRow = relayNames.length ? makeRelayRow('Game Countdown End:', endToggles, endDurs) : el('div', { class: 'muted small' }, 'No relay outputs enabled in Settings.');
 
   // relayValues: collect names of enabled relays by original index (filter()
   // reindexes, so we must carry the original position explicitly).
@@ -1968,9 +1968,9 @@ function buildQuickForm() {
       previewLine('Total ends', endCount.value || 8),
       previewLine('Ends after expiration', untimed > 0 ? `${untimed} extra end(s) played after the Expiration so the game can finish naturally` : 'Game Ends'),
       el('div', { style: 'margin-top:10px;border-top:1px solid rgba(255,255,255,0.10);padding-top:10px' }),
-      previewLine('Outputs — Countdown Clock Start', startOutputs.length ? startOutputs.map((o) => o.name + ' ' + (o.seconds ? formatSeconds(o.seconds) + ' s' : 'default')).join(', ') : 'None'),
-      previewLine('Outputs — Countdown Clock Expiration', middleOutputs.length ? middleOutputs.map((o) => o.name + ' ' + (o.seconds ? formatSeconds(o.seconds) + ' s' : 'default')).join(', ') : 'None'),
-      previewLine('Outputs — Countdown Clock End', endOutputs.length ? endOutputs.map((o) => o.name + ' ' + (o.seconds ? formatSeconds(o.seconds) + ' s' : 'default')).join(', ') : 'None'),
+      previewLine('Outputs — Game Countdown Start', startOutputs.length ? startOutputs.map((o) => o.name + ' ' + (o.seconds ? formatSeconds(o.seconds) + ' s' : 'default')).join(', ') : 'None'),
+      previewLine('Outputs — Game Countdown Warning', middleOutputs.length ? middleOutputs.map((o) => o.name + ' ' + (o.seconds ? formatSeconds(o.seconds) + ' s' : 'default')).join(', ') : 'None'),
+      previewLine('Outputs — Game Countdown End', endOutputs.length ? endOutputs.map((o) => o.name + ' ' + (o.seconds ? formatSeconds(o.seconds) + ' s' : 'default')).join(', ') : 'None'),
     );
   };
 
@@ -2235,7 +2235,7 @@ function buildQuickForm() {
       replaceBtn),
 
     // Main game settings — field order:
-    // Pre-Game Countdown, Full Game Time, Countdown Clock Expiration,
+    // Pre-Game Countdown, Full Game Time, Game Countdown Warning,
     // Total Number of Ends, Stones Per End, Ends after Expiration,
     // Name/Completed Message + Countdown wording hold (last grid2 group)
     el('div', { id: 'pregameField', class: 'field', style: 'margin-bottom: 10px; display:' + (pregameOn ? '' : 'none') },
@@ -2259,7 +2259,7 @@ function buildQuickForm() {
     // Outputs card
     el('div', { class: 'card', style: 'margin: 0; padding: 14px' },
       el('div', { class: 'section-title', style: 'margin-bottom: 4px' }, 'Outputs'),
-      el('p', { class: 'muted small', style: 'margin: 0 0 10px' }, 'Choose which enabled relay outputs ring at Countdown Clock Start, at Countdown Clock Expiration, and at Countdown Clock End. Leave a duration blank to use the global buzzer duration.'),
+      el('p', { class: 'muted small', style: 'margin: 0 0 10px' }, 'Choose which enabled relay outputs ring at Game Countdown Start, at Game Countdown Warning, and at Game Countdown End. Leave a duration blank to use the global buzzer duration.'),
       startRow,
       middleRow,
       endRow),
@@ -2295,7 +2295,7 @@ function buildQuickForm() {
     applyRelayPreset(startToggles, startDurs, startRelays, startDur);
     applyRelayPreset(middleToggles, middleDurs, middleRelays, middleDur);
     applyRelayPreset(endToggles, endDurs, endRelays, endDur);
-    // Pull default countdown expiration from global Settings (uses global countdown mode).
+    // Pull default game countdown warning from global Settings (uses global game countdown warning mode).
     const defaultExpirationSecs = cv && cv['config.buzzer.countdown.seconds_before'] != null
       ? Number(cv['config.buzzer.countdown.seconds_before']) || 0
       : 0;
@@ -2355,7 +2355,7 @@ function renderStatus() {
       el('span', { class: 'pill ok' }, 'Timer enabled'));
     const meta = el('div', { style: 'display:flex; flex-wrap:wrap; gap:14px; align-items:center; color:var(--muted); font-size:13px' },
       el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Start: '), time12h(cur.start)),
-      el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Countdown Clock End: '), time12h(cur.buzzer)));
+      el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Game Countdown End: '), time12h(cur.buzzer)));
     const actions = el('div', { class: 'row-actions', style: 'margin-top:8px' });
     if (cur.quick) actions.append(el('button', { class: 'btn sm', onclick: () => cancelQuick(cur) }, 'Cancel quick start'));
     actions.append(el('button', { class: 'btn danger sm', onclick: () => toggleEnabled(false) }, 'Disable timer'));
@@ -2372,7 +2372,7 @@ function renderStatus() {
       ? el('div', { style: 'display:flex; flex-wrap:wrap; gap:14px; align-items:center; color:var(--muted); font-size:13px' },
           el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Next: '), s.next.name || 'Game'),
           el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Start: '), time12h(s.next.start)),
-          el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Countdown Clock End: '), time12h(s.next.buzzer)))
+          el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Game Countdown End: '), time12h(s.next.buzzer)))
       : el('div', { class: 'muted small' }, 'No more games today');
     now.append(header, meta,
       el('div', { class: 'row-actions', style: 'margin-top:8px' }, el('button', { class: 'btn danger sm', onclick: () => toggleEnabled(false) }, 'Disable timer')));
@@ -2784,7 +2784,7 @@ function openScheduleGameModal(dayKey, entries, rerender) {
     sgState.middle_duration = cv && cv['config.buzzer.countdown_duration'] != null ? Number(cv['config.buzzer.countdown_duration']) || 0 : 0;
     sgState.end_relays = endRelays.length ? endRelays.map(String) : [];
     sgState.end_duration = cv && cv['config.buzzer.end_duration'] != null ? Number(cv['config.buzzer.end_duration']) || 0 : 0;
-    // Pull default countdown expiration from global Settings (uses global countdown mode).
+    // Pull default game countdown warning from global Settings (uses global game countdown warning mode).
     sgState.countdown_seconds_before = cv && cv['config.buzzer.countdown.seconds_before'] != null
       ? Number(cv['config.buzzer.countdown.seconds_before']) || 0
       : 0;
@@ -2861,7 +2861,7 @@ function openScheduleGameModal(dayKey, entries, rerender) {
       if (!names.length) return [];
       return [
         {
-          label: 'Countdown Clock Start:',
+          label: 'Game Countdown Start:',
           relays: names.map((name, i) => ({
             id: 'RELAY' + (i + 1),
             display: relayDisplayName(i) || name,
@@ -2875,7 +2875,7 @@ function openScheduleGameModal(dayKey, entries, rerender) {
           })),
         },
         {
-          label: 'Countdown Clock Expiration:',
+          label: 'Game Countdown Warning:',
           relays: names.map((name, i) => ({
             id: 'RELAY' + (i + 1),
             display: relayDisplayName(i) || name,
@@ -2889,7 +2889,7 @@ function openScheduleGameModal(dayKey, entries, rerender) {
           })),
         },
         {
-          label: 'Countdown Clock End:',
+          label: 'Game Countdown End:',
           relays: names.map((name, i) => ({
             id: 'RELAY' + (i + 1),
             display: relayDisplayName(i) || name,
@@ -2965,7 +2965,7 @@ function openScheduleGameModal(dayKey, entries, rerender) {
     const stSec = parseTime(startIn.value) || 9 * 3600;
     const durSec = minutesToSeconds(game.inputs.gameMinutes.value) || 0;
     const buzzerSec = stSec + durSec;
-    endTimeDisplay.textContent = 'Countdown Clock End: ' + hms(buzzerSec).slice(0, 5);
+    endTimeDisplay.textContent = 'Game Countdown End: ' + hms(buzzerSec).slice(0, 5);
   };
   startIn.addEventListener('change', updateEndTime);
   game.inputs.gameMinutes.addEventListener('input', updateEndTime);
@@ -3146,7 +3146,7 @@ function entryEditor(entries, index, leagues, rerender) {
     entry[which + '_duration'] = value;
     if (!entry[which + '_relays'] || !entry[which + '_relays'].length) entry[which + '_duration'] = null;
   };
-  const labelOf = (which) => which === 'start' ? 'Notifications — Countdown Clock Start' : 'Notifications — Countdown Clock End';
+  const labelOf = (which) => which === 'start' ? 'Notifications — Game Countdown Start' : 'Notifications — Game Countdown End';
 
   const outputsCard = outputInfos.length ? el('div', { class: 'card', style: 'margin: 10px 0 0' },
       el('h3', {}, 'Notifications 🔔'),
@@ -3158,7 +3158,7 @@ function entryEditor(entries, index, leagues, rerender) {
   return el('div', { class: 'entry' },
     el('div', { class: 'league' }, labelFor('League', leagueSelect)),
     el('div', { class: 'start' }, labelFor('Start', timeInput('start'))),
-    el('div', { class: 'buzzer' }, labelFor('Countdown Clock End', timeInput('buzzer'))),
+    el('div', { class: 'buzzer' }, labelFor('Game Countdown End', timeInput('buzzer'))),
     el('div', { class: 'actions' },
       el('button', { class: 'btn icon danger', type: 'button', title: 'Delete game', onclick: () => { entries.splice(index, 1); changed(); rerender(); } }, '✕')),
     el('div', { class: 'name' }, labelFor('League name', text('name', 'League name'), 'name'),
@@ -3395,15 +3395,15 @@ const CONFIG_SECTIONS = [
       ['config.header.font_size', 'int', 'Font size (pixels)', 0, 100000],
       ['config.header.text.when_disabled', 'text', 'Text when disabled'],
       ['config.header.text.when_idle', 'text', 'Text when idle'],
-      ['config.header.text.counting_down', 'text', 'Text when Countdown'],
-      ['config.header.text.game_completed', 'text', 'Text when Countdown Expiration/Output'],
-      ['config.header.text.game_ended', 'text', 'Text when Countdown Clock End'],
+      ['config.header.text.counting_down', 'text', 'Game Countdown Text'],
+      ['config.header.text.game_completed', 'text', 'Text when Game Countdown Warning Text'],
+      ['config.header.text.game_ended', 'text', 'Text when Game Countdown End Text'],
       ['config.header.color.when_disabled', 'color', 'Colour when disabled'],
       ['config.header.color.when_idle', 'color', 'Colour when idle'],
       ['config.header.color.counting_down', 'color', 'Colour while counting down'],
       ['config.header.color.game_completed', 'color', 'Colour while the buzzer rings'],
       ['config.header.color.game_ended', 'color', 'Colour when game ends']] },
-  { group: 'Display', title: 'Countdown clock',
+  { group: 'Display', title: 'Game Countdown',
     fields: [
       ['config.countdown.font_size_4_digits', 'int', 'Timer font size under an hour', 0, 100000],
       ['config.countdown.font_size_5_digits', 'int', 'Timer font size an hour or more', 0, 100000],
@@ -3422,22 +3422,22 @@ const CONFIG_SECTIONS = [
       ['config.footer.datetime', 'bool', 'Show date and time'],
       ['config.footer.entry_name', 'bool', 'Show entry name'],
       ['config.footer.color', 'color', 'Colour']] },
-  { group: 'Output Configuration', title: 'Countdown Clock Start',
+  { group: 'Output Configuration', title: 'Game Countdown Start',
     hint: 'Relay output durations are in seconds.',
     fields: [
       ['config.buzzer.ring_at_start', 'relays', 'Output'],
       ['config.buzzer.start_duration', 'output_duration', 'Duration', 'start']] },
-  { group: 'Output Configuration', title: 'Countdown Clock Expiration',
-    hint: 'Global countdown mode set below applies to all games (Quick Game, Schedule, Leagues) and the live display. "Duration before warning" = time elapsed from game start until the countdown expiration fires. "Time before buzzer" = expiration set relative to the game end (buzzer time minus this value). The countdown counts down to expiration; 0 disables the countdown expiration. Default: 95 minutes (1h 35m). Relay output durations are in seconds.',
+  { group: 'Output Configuration', title: 'Game Countdown Warning',
+    hint: 'Global game countdown warning mode set below applies to all games (Quick Game, Schedule, Leagues) and the live display. "Duration before warning" = time elapsed from game start until the game countdown warning fires. "Time before buzzer" = warning set relative to the game end (buzzer time minus this value). The countdown counts down to warning; 0 disables the game countdown warning. Default: 95 minutes (1h 35m). Relay output durations are in seconds.',
     fields: [
-      ['config.buzzer.countdown.mode', 'select', 'Countdown mode', COUNTDOWN_MODE_DURATION, COUNTDOWN_MODE_BUZZER],
-      ['config.buzzer.countdown.seconds_before', 'minutes', 'Minutes elapsed to Countdown Clock Expiration', 0, 1666],
+      ['config.buzzer.countdown.mode', 'select', 'Game Countdown Warning Mode', COUNTDOWN_MODE_DURATION, COUNTDOWN_MODE_BUZZER],
+      ['config.buzzer.countdown.seconds_before', 'minutes', 'Minutes elapsed to Game Countdown Warning', 0, 1666],
       ['config.buzzer.countdown.relays', 'relays', 'Output'],
       ['config.buzzer.countdown_duration', 'output_duration', 'Duration', 'countdown']] },
-  { group: 'Output Configuration', title: 'Countdown Clock End',
-    hint: 'Header wording hold controls how long the countdown expiration wording stays on screen after expiration. The wording itself is set under Display → Header text → Text when Countdown Expiration/Output. Relay output durations are in seconds.',
+  { group: 'Output Configuration', title: 'Game Countdown End',
+    hint: 'Header wording hold controls how long the game countdown warning wording stays on screen after warning. The wording itself is set under Display → Header text → Text when Game Countdown Warning Text. Relay output durations are in seconds.',
     fields: [
-      ['config.buzzer.header_hold', 'minutes', 'Countdown wording hold (minutes)', 0, 1666],
+      ['config.buzzer.header_hold', 'minutes', 'Game Countdown wording hold (minutes)', 0, 1666],
       ['config.buzzer.relays', 'relays', 'Output'],
       ['config.buzzer.end_duration', 'output_duration', 'Duration', 'end']] },
 ];
@@ -4378,7 +4378,7 @@ function openLeagueModal(league, leagues, onSaved) {
       if (!names.length) return [];
       return [
         {
-          label: 'Countdown Clock Start:',
+          label: 'Game Countdown Start:',
           relays: names.map((name, i) => ({
             id: 'RELAY' + (i + 1),
             display: relayDisplayName(i) || name,
@@ -4392,7 +4392,7 @@ function openLeagueModal(league, leagues, onSaved) {
           })),
         },
         {
-          label: 'Countdown Clock Expiration:',
+          label: 'Game Countdown Warning:',
           relays: names.map((name, i) => ({
             id: 'RELAY' + (i + 1),
             display: relayDisplayName(i) || name,
@@ -4406,7 +4406,7 @@ function openLeagueModal(league, leagues, onSaved) {
           })),
         },
         {
-          label: 'Countdown Clock End:',
+          label: 'Game Countdown End:',
           relays: names.map((name, i) => ({
             id: 'RELAY' + (i + 1),
             display: relayDisplayName(i) || name,
