@@ -83,11 +83,12 @@ def emit_web_ui_header() -> None:
 
     # Pre-compress HTML with gzip (level 9) for Content-Encoding: gzip
     gz_bytes = gzip.compress(html.encode("utf-8"), compresslevel=9)
-    gz_hex = ", ".join(f"0x{b:02x}" for b in gz_bytes)
+    # Format each byte as 0xNN, 12 bytes per line (split on token boundaries)
+    gz_tokens = [f"0x{b:02x}" for b in gz_bytes]
     gz_lines = []
-    for i in range(0, len(gz_hex), 80):
-        gz_lines.append(gz_hex[i:i + 80])
-    gz_body = "\n    ".join(gz_lines)
+    for i in range(0, len(gz_tokens), 12):
+        gz_lines.append(", ".join(gz_tokens[i:i + 12]))
+    gz_body = ",\n    ".join(gz_lines)
 
     content = (
         "// AUTO-GENERATED from web_ui.html by web_editor __init__.py at codegen"
