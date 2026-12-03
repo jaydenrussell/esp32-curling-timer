@@ -1813,9 +1813,21 @@ function buildGameForm(spec) {
   };
 }
 
-function buildQuickForm() {
+function buildQuickForm(spec = {}) {
+  const {
+    onSave = () => {},
+    saveLabel = 'Start game',
+    onCancel,
+    title = 'Quick Game',
+    subtitle = 'Ad hoc timer',
+    description = 'Click a quick pick to fill the form, then review and press Start game. The preview shows exactly what will be applied.',
+    nameInput,        // external name input (schedule modal shares its league/name field)
+    hideQuickPicks = false,
+    topExtra = [],    // extra elements inserted after the description (league row, start time, …)
+  } = spec;
+
   const minutes = minuteInput({ max: 179, value: '0', 'aria-label': 'Full game time in minutes' });
-  const name = el('input', { type: 'text', maxlength: 60, placeholder: 'QUICK START', 'aria-label': 'Name shown on display' });
+  const name = nameInput || el('input', { type: 'text', maxlength: 60, placeholder: 'QUICK START', 'aria-label': 'Name shown on display' });
   const completed = el('input', { type: 'text', maxlength: 120, placeholder: 'Default completion message', 'aria-label': 'Completed message' });
   const pregameMin = minuteInput({ max: 60, value: '5', 'aria-label': 'Pre-game countdown in minutes' });
   const stonesPerEnd = el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric', value: '8', 'aria-label': 'Stones per end' });
@@ -1840,7 +1852,14 @@ function buildQuickForm() {
   untimedTotalBtn.onclick = (event) => { untimedTotalOn = !untimedTotalOn; event.target.className = 'check-toggle ' + (untimedTotalOn ? 'on' : 'off'); refreshPreview(); };
   replaceBtn.onclick = (event) => { replaceOn = !replaceOn; event.target.className = 'check-toggle ' + (replaceOn ? 'on' : 'off'); refreshPreview(); };
 
-  const options = () => ({ pregame: pregameOn, pace_of_play: paceOn, replace_conflicts: replaceOn, show_progress_through_end: showProgressOn, total_time_includes_untimed_ends: untimedTotalOn, countdown_seconds_before: minutesToSeconds(countdownSecondsBefore.value) || 0 });
+  const options = () => ({
+    pregame: pregameBtn.className.includes('on'),
+    pace_of_play: paceBtn.className.includes('on'),
+    replace_conflicts: replaceBtn.className.includes('on'),
+    show_progress_through_end: showProgressBtn.className.includes('on'),
+    total_time_includes_untimed_ends: untimedTotalBtn.className.includes('on'),
+    countdown_seconds_before: minutesToSeconds(countdownSecondsBefore.value) || 0,
+  });
 
   // Outputs driven from global settings: only enabled relays are offered,
   // each with its own duration field for Game Countdown Start, Game Countdown Warning,
@@ -1963,12 +1982,12 @@ function buildQuickForm() {
 
     preview.replaceChildren(
       el('div', { class: 'section-title', style: 'margin:0 0 10px' }, 'Preview — settings that will be applied'),
-      previewLine('Pre-Game Countdown', pregameOn ? (formatMinutes(minutesToSeconds(pregameMin.value) || 0) + ' min') : 'Off'),
+      previewLine('Pre-Game Countdown', pregameBtn.className.includes('on') ? (formatMinutes(minutesToSeconds(pregameMin.value) || 0) + ' min') : 'Off'),
       previewLine('Completed message', completed.value.trim() || 'Default'),
-      previewLine('Pace of play', boolIcon(paceOn)),
-      previewLine('Progress through end', boolIcon(showProgressOn)),
-      previewLine('Replace same-time games', boolIcon(replaceOn)),
-      previewLine('Countdown runs', formatTime(countdownTimeSecs) + (untimedTotalOn ? ' (full game)' : '')),
+      previewLine('Pace of play', boolIcon(paceBtn.className.includes('on'))),
+      previewLine('Progress through end', boolIcon(showProgressBtn.className.includes('on'))),
+      previewLine('Replace same-time games', boolIcon(replaceBtn.className.includes('on'))),
+      previewLine('Countdown runs', formatTime(countdownTimeSecs) + (untimedTotalBtn.className.includes('on') ? ' (full game)' : '')),
       previewLine('Game Countdown Warning expires', expiresText),
       previewLine('Stones per end', stonesPerEnd.value || 8),
       previewLine('Total ends', endCount.value || 8),
@@ -1986,7 +2005,7 @@ function buildQuickForm() {
   middleDurs.forEach((d) => { d.addEventListener('input', refreshPreview); d.addEventListener('change', refreshPreview); });
   endDurs.forEach((d) => { d.addEventListener('input', refreshPreview); d.addEventListener('change', refreshPreview); });
 
-  const button = el('button', { class: 'btn primary', type: 'submit' }, 'Start game');
+  const button = el('button', { class: 'btn primary', type: 'submit' }, saveLabel);
   const hint = el('span', { class: 'muted small' });
 
   const preview = el('div', {
@@ -2205,11 +2224,11 @@ function buildQuickForm() {
       const timer = readQuickForm(minutes, name);
       if (!timer) return;
       const completedMessage = completed.value.trim();
-      launchQuick({
+      onSave({
         seconds: timer.seconds,
         name: timer.name,
         ...options(),
-        pregame_countdown: (pregameOn ? (minutesToSeconds(pregameMin.value) || 0) : 0),
+        pregame_countdown: (pregameBtn.className.includes('on') ? (minutesToSeconds(pregameMin.value) || 0) : 0),
         start_relays: relayValues(startToggles),
         start_duration: relayMaxDuration(startDurs),
         middle_relays: relayValues(middleToggles),
@@ -2223,15 +2242,16 @@ function buildQuickForm() {
       });
     } },
     el('div', { class: 'page-head' },
-      el('div', {}, el('div', { class: 'section-title' }, 'Quick Game')),
-      el('span', { class: 'pill' }, 'Ad hoc timer')),
-    el('p', { class: 'muted small', style: 'margin: 0' }, 'Click a quick pick to fill the form, then review and press Start game. The preview shows exactly what will be applied.'),
+      el('div', {}, el('div', { class: 'section-title' }, title)),
+      el('span', { class: 'pill' }, subtitle)),
+    el('p', { class: 'muted small', style: 'margin: 0' }, description),
     // Presets section - keep at the very top per requirements
-    el('div', { class: 'card', style: 'margin: 0; padding: 14px' },
+    !hideQuickPicks && el('div', { class: 'card', style: 'margin: 0; padding: 14px' },
       el('div', { class: 'section-title', style: 'margin-bottom: 8px' }, 'Quick picks'),
       el('p', { class: 'muted small', style: 'margin: 0 0 10px' }, 'Quick picks fill the form below — nothing starts until you press Start game.'),
       presetRow,
       el('div', { class: 'row-actions', style: 'margin: 0; gap: 8px' }, savePresetButton, resetPresetButton)),
+    ...topExtra,
     // Game options toggles row (above fields so pregame toggle controls its field)
     el('div', { class: 'row-actions', style: 'margin: 0; gap: 10px; align-items: center' },
       pregameBtn,
@@ -2257,7 +2277,7 @@ function buildQuickForm() {
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Ends after Game Countdown Warning', untimedEnds),
       el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Number of ends to complete after Game Countdown Warning. Finish the current end and play the number of ends set here — usually 1 end is common.')),
-    el('div', { class: 'grid2', style: 'gap: 12px' },
+    !nameInput && el('div', { class: 'grid2', style: 'gap: 12px' },
       el('div', { class: 'field' },
         labelFor('Name shown on display', name, 'name')),
       el('div', { class: 'field' },
@@ -2274,7 +2294,7 @@ function buildQuickForm() {
     preview,
 
     // Action row (button and hint)
-    el('div', { class: 'row-actions' }, button, hint));
+    el('div', { class: 'row-actions' }, button, onCancel ? el('button', { class: 'btn', type: 'button', onclick: onCancel }, 'Cancel') : null, hint));
   form._defaultsApplied = false;
   form.applyDefaults = () => {
     if (form._defaultsApplied) return;
@@ -2321,6 +2341,15 @@ function buildQuickForm() {
   };
   renderQuickPicks();
   refreshPreview();
+  form.inputs = { minutes, pregameMin, countdownSecondsBefore, stonesPerEnd, endCount, untimedEnds, name, completed };
+  form.toggles = { pregameBtn, paceBtn, showProgressBtn, untimedTotalBtn, replaceBtn };
+  form.relayGroups = [
+    { btns: startToggles, durs: startDurs },
+    { btns: middleToggles, durs: middleDurs },
+    { btns: endToggles, durs: endDurs },
+  ];
+  form.refreshPreview = refreshPreview;
+  form.setToggleState = setToggleState;
   return form;
 }
 
@@ -2456,10 +2485,16 @@ function renderStatus() {
   const stage = el('div', { style: 'position:absolute; inset:0; overflow:hidden;' });
 
   if (sm.header_text) {
+    // Cap the header font size by the available mirror height so the text is
+    // never vertically clipped at the bottom (the mirror uses overflow:hidden).
+    const maxHeaderByHeight = mirror.clientHeight - padY - px(8);
+    if (maxHeaderByHeight > 0 && fh > maxHeaderByHeight) fh = maxHeaderByHeight;
     const h = el('div', { id: 'mirror-header', style: `position:absolute; top:${padY}px; left:0; width:100%; box-sizing:border-box; padding:0 ${px(12)}px; color:${unswap(sm.header_color) || '#fff'}; font-size:${fh}px; font-weight:bold; text-align:center; line-height:1; white-space:nowrap; overflow:hidden;` }, sm.header_text);
     h.dataset.maxFont = String(fh);
-    fitText(h, fh);
     stage.append(h);
+    // Fit to the container width now that the element is in the DOM (fitText
+    // needs a parent to measure the available width).
+    fitText(h, fh);
   }
 
   const showPace = !!(sm.show_pace && sm.pace_text);
@@ -2534,7 +2569,10 @@ function renderStatus() {
 
 function renderQuickstart() {
   const root = $('tab-quickstart');
-  if (!quickForm) quickForm = buildQuickForm();
+  if (!quickForm) quickForm = buildQuickForm({
+    onSave: (data) => launchQuick(data),
+    saveLabel: 'Start game',
+  });
   if (!root.contains(quickForm)) root.replaceChildren(quickForm);
   // Always render the form; disable/enable Start via update() rather than
   // blanking the page when status is missing or not yet ready.
@@ -2662,21 +2700,26 @@ function countdownText(total) {
 // fitMirrorText: adjusts mirror countdown font size to fit container.
 // Respects the configured HDMI font size (set inline as font-size:${fcd}px
 // and stored in dataset.maxFont) and scales the size so the countdown text
-// fills the available width (grow or shrink proportionally). This keeps the
-// full H:MM:SS countdown spanning the mirror width like the real HDMI output.
+// fills the available width (grow or shrink proportionally). Also caps by
+// available height so the countdown is never vertically clipped on narrow
+// (e.g. mobile) mirrors. This keeps the full H:MM:SS countdown spanning the
+// mirror width like the real HDMI output.
 function fitMirrorText() {
   const mc = $('mirror-countdown');
   if (!mc) return;
   const maxFont = Number(mc.dataset.maxFont) || 0;
   if (!maxFont) return;
-  const avail = Math.max(1, mc.clientWidth || 0);
+  const availW = Math.max(1, mc.clientWidth || 0);
+  const availH = Math.max(1, mc.parentElement ? mc.parentElement.clientHeight : mc.clientHeight);
   const text = (mc.textContent || '').trim();
   if (!text) return;
   // Measure at the configured size and scale to fill the available width.
   mc.style.fontSize = maxFont + 'px';
-  const measured = mc.scrollWidth || 1;
-  const size = maxFont * (avail / measured);
-  const scaled = Math.max(24, Math.min(size, maxFont * 3));
+  const measuredW = mc.scrollWidth || 1;
+  const sizeW = maxFont * (availW / measuredW);
+  // Cap by height: text height ≈ font-size (line-height:1). Leave ~10% margin.
+  const sizeH = availH * 0.9;
+  const scaled = Math.max(24, Math.min(sizeW, sizeH, maxFont * 3));
   mc.style.fontSize = scaled + 'px';
 }
 
@@ -2768,173 +2811,60 @@ function openScheduleGameModal(dayKey, entries, rerender) {
   // Build a local helper: collect enabled relay names from toggle buttons
   function collectRelays(toggles) { return toggles.map((b,i) => b.className.includes('on') ? RELAY_NAMES()[i] : null).filter(Boolean); }
 
-  // --- shared game state bound to buildGameForm (same layout as Quick Game) ---
-  const sgState = {
-    name: '',
-    game_duration_minutes: 105,
-    pregame_countdown_seconds: 0,
-    countdown_seconds_before: 0,
-    end_count: 8,
-    stones_per_end: 8,
-    untimed_ends: 0,
-    pace_enabled: false,
-    show_progress_through_end: false,
-    total_time_includes_untimed_ends: false,
-    replace_conflicts: false,
-    manual_trigger: false,
-    start_relays: [],
-    start_duration: 0,
-    middle_relays: [],
-    middle_duration: 0,
-    end_relays: [],
-    end_duration: 0,
-  };
-
-  // Apply global config defaults for a scheduled game with no league.
-  function applyConfigDefaults() {
-    const cv = state.configValues || ((state.configOriginal && state.configOriginal.config) || {});
-    const st = state.status || {};
-    sgState.pregame_countdown_seconds = Number((cv && cv['config.pregame_countdown'] != null) ? cv['config.pregame_countdown'] : (st.pregame_countdown_seconds != null ? st.pregame_countdown_seconds : 0)) || 0;
-    sgState.pace_enabled = cv && cv['config.pace_of_play.enabled'] != null ? !!cv['config.pace_of_play.enabled'] : false;
-    const startRelays = Array.isArray(cv && cv['config.buzzer.ring_at_start']) ? cv['config.buzzer.ring_at_start'] : [];
-    const middleRelays = Array.isArray(cv && cv['config.buzzer.countdown.relays']) ? cv['config.buzzer.countdown.relays'] : [];
-    const endRelays = Array.isArray(cv && cv['config.buzzer.relays']) ? cv['config.buzzer.relays'] : [];
-    sgState.start_relays = startRelays.length ? startRelays.map(String) : [];
-    sgState.start_duration = cv && cv['config.buzzer.start_duration'] != null ? Number(cv['config.buzzer.start_duration']) || 0 : 0;
-    sgState.middle_relays = middleRelays.length ? middleRelays.map(String) : [];
-    sgState.middle_duration = cv && cv['config.buzzer.countdown_duration'] != null ? Number(cv['config.buzzer.countdown_duration']) || 0 : 0;
-    sgState.end_relays = endRelays.length ? endRelays.map(String) : [];
-    sgState.end_duration = cv && cv['config.buzzer.end_duration'] != null ? Number(cv['config.buzzer.end_duration']) || 0 : 0;
-    // Pull default game countdown warning from global Settings (uses global game countdown warning mode).
-    sgState.countdown_seconds_before = cv && cv['config.buzzer.countdown.seconds_before'] != null
-      ? Number(cv['config.buzzer.countdown.seconds_before']) || 0
-      : 0;
-    sgState.total_time_includes_untimed_ends = false;
-    sgState.replace_conflicts = false;
-    sgState.manual_trigger = false;
-  }
-  applyConfigDefaults();
-
-  // timing (schedule-specific)
+  // --- timing (schedule-specific) ---
   const startIn = el('input', { type: 'time', step: 60, value: '19:00', placeholder: 'HH:MM' });
+
+  // --- league / game name input (shared with the quick form) ---
+  const nameIn = el('input', { type: 'text', maxlength: 60, placeholder: 'QUICK START', 'aria-label': 'Name shown on display' });
+
+  let selectedLeague = null;
+  let customLeagueMode = false;
+  let manualTrigger = false;
+
+  // Sync relay on/off state + duration for one output group (start / warning / end).
+  function syncRelayGroup(groupIdx, relayNames, duration) {
+    const { btns, durs } = qf.relayGroups[groupIdx];
+    const names = Array.isArray(relayNames) ? relayNames : [];
+    const allNames = RELAY_NAMES();
+    btns.forEach((btn, i) => {
+      const on = names.includes(allNames[i]);
+      btn.className = 'check-toggle ' + (on ? 'on' : 'off');
+      btn.setAttribute('aria-pressed', String(on));
+      btn._durWrap.style.display = on ? '' : 'none';
+      durs[i].value = on && duration != null ? formatSeconds(duration) : '';
+    });
+  }
+
+  // Sync a league's values into the quick form inputs / toggles / relays.
+  function syncLeagueIntoForm(league) {
+    nameIn.value = league.name || '';
+    const q = qf.inputs;
+    if (league.game_duration_minutes != null) q.minutes.value = String(league.game_duration_minutes);
+    if (league.pregame_countdown_seconds != null) q.pregameMin.value = formatMinutes(league.pregame_countdown_seconds);
+    if (league.end_count != null) q.endCount.value = String(league.end_count);
+    if (league.stones_per_end != null) q.stonesPerEnd.value = String(league.stones_per_end);
+    if (league.untimed_ends != null) q.untimedEnds.value = String(league.untimed_ends);
+    if (league.countdown_seconds_before != null) q.countdownSecondsBefore.value = String(Math.round(league.countdown_seconds_before / 60));
+    qf.setToggleState(qf.toggles.paceBtn, !!league.pace_enabled);
+    qf.setToggleState(qf.toggles.untimedTotalBtn, !!league.total_time_includes_untimed_ends);
+    qf.setToggleState(qf.toggles.replaceBtn, !!league.replace_conflicts);
+    qf.setToggleState(qf.toggles.showProgressBtn, !!league.show_progress_through_end);
+    const pregameOn = !!(league.pregame_countdown_seconds || 0);
+    qf.setToggleState(qf.toggles.pregameBtn, pregameOn);
+    const pgField = document.getElementById('pregameField');
+    if (pgField) pgField.style.display = pregameOn ? '' : 'none';
+    syncRelayGroup(0, league.start_relays, league.start_duration);
+    syncRelayGroup(1, league.middle_relays, league.middle_duration);
+    syncRelayGroup(2, league.end_relays, league.end_duration);
+    manualTrigger = !!league.manual_trigger;
+    qf.refreshPreview();
+    updateEndTime();
+  }
+
   // Buzzer time is computed from start time + duration, shown as read-only reference.
 
   // --- shared game form (same layout as Quick Game, minus Quick Picks) ---
-  const game = buildGameForm({
-    fields: {
-      pregameMinutes: {
-        get: () => formatMinutes(sgState.pregame_countdown_seconds || 0),
-        set: (v) => { sgState.pregame_countdown_seconds = minutesToSeconds(v) || 0; },
-      },
-      gameMinutes: {
-        get: () => String(sgState.game_duration_minutes || ''),
-        set: (v) => { sgState.game_duration_minutes = parseInt(v) || 0; },
-      },
-      expirationMinutes: {
-        get: () => String(Math.round((sgState.countdown_seconds_before || 0) / 60)),
-        set: (v) => { sgState.countdown_seconds_before = Math.round(parseInt(v, 10) * 60) || 0; },
-      },
-      endCount: {
-        get: () => String(sgState.end_count || ''),
-        set: (v) => { sgState.end_count = parseInt(v) || 8; },
-      },
-      stonesPerEnd: {
-        get: () => String(sgState.stones_per_end || ''),
-        set: (v) => { sgState.stones_per_end = parseInt(v) || 8; },
-      },
-      untimedEnds: {
-        get: () => String(sgState.untimed_ends || ''),
-        set: (v) => { sgState.untimed_ends = parseInt(v) || 0; },
-      },
-      name: {
-        get: () => sgState.name || '',
-        set: (v) => { sgState.name = v.trim() || null; },
-      },
-      completedMessage: {
-        get: () => '',
-        set: () => {},
-      },
-    },
-    toggles: {
-      pregame: {
-        get: () => (sgState.pregame_countdown_seconds || 0) > 0,
-        set: (v) => { if (!v) sgState.pregame_countdown_seconds = 0; },
-      },
-      pace: {
-        get: () => !!sgState.pace_enabled,
-        set: (v) => { sgState.pace_enabled = v; },
-      },
-      progress: {
-        get: () => !!sgState.show_progress_through_end,
-        set: (v) => { sgState.show_progress_through_end = v; },
-      },
-      untimedTotal: {
-        get: () => !!sgState.total_time_includes_untimed_ends,
-        set: (v) => { sgState.total_time_includes_untimed_ends = v; },
-      },
-      replaceConflicts: {
-        get: () => !!sgState.replace_conflicts,
-        set: (v) => { sgState.replace_conflicts = v; },
-      },
-    },
-    relayGroups: (() => {
-      const names = RELAY_NAMES();
-      if (!names.length) return [];
-      return [
-        {
-          label: 'Game Countdown Start:',
-          relays: names.map((name, i) => ({
-            id: 'RELAY' + (i + 1),
-            display: relayDisplayName(i) || name,
-            active: () => Array.isArray(sgState.start_relays) && sgState.start_relays.includes(i),
-            duration: () => String(sgState.start_duration || ''),
-            onToggle: (on) => {
-              const arr = on ? [...(sgState.start_relays || []), i] : (sgState.start_relays || []).filter((x) => x !== i);
-              sgState.start_relays = arr.length ? arr : null;
-            },
-            onDurationChange: (secs) => { sgState.start_duration = secs; },
-          })),
-        },
-        {
-          label: 'Game Countdown Warning:',
-          relays: names.map((name, i) => ({
-            id: 'RELAY' + (i + 1),
-            display: relayDisplayName(i) || name,
-            active: () => Array.isArray(sgState.middle_relays) && sgState.middle_relays.includes(i),
-            duration: () => String(sgState.middle_duration || ''),
-            onToggle: (on) => {
-              const arr = on ? [...(sgState.middle_relays || []), i] : (sgState.middle_relays || []).filter((x) => x !== i);
-              sgState.middle_relays = arr.length ? arr : null;
-            },
-            onDurationChange: (secs) => { sgState.middle_duration = secs; },
-          })),
-        },
-        {
-          label: 'Game Countdown End:',
-          relays: names.map((name, i) => ({
-            id: 'RELAY' + (i + 1),
-            display: relayDisplayName(i) || name,
-            active: () => Array.isArray(sgState.end_relays) && sgState.end_relays.includes(i),
-            duration: () => String(sgState.end_duration || ''),
-            onToggle: (on) => {
-              const arr = on ? [...(sgState.end_relays || []), i] : (sgState.end_relays || []).filter((x) => x !== i);
-              sgState.end_relays = arr.length ? arr : null;
-            },
-            onDurationChange: (secs) => { sgState.end_duration = secs; },
-          })),
-        },
-      ];
-    })(),
-    excludeFields: ['name'],
-    refresh: () => {},
-  });
-
-  // nameIn alias used by the league-select handler below
-  const nameIn = game.inputs.name;
-
   // League dropdown from existing leagues
-  let selectedLeague = null;
-  let customLeagueMode = false;
   const leagueSelect = el('select', { onchange: (event) => {
     const value = event.target.value;
     if (value === '__custom__') {
@@ -2942,35 +2872,17 @@ function openScheduleGameModal(dayKey, entries, rerender) {
       selectedLeague = null;
       customLeagueNameInput.style.display = '';
       nameIn.value = '';
+      manualTrigger = false;
     } else {
       customLeagueMode = false;
       customLeagueNameInput.style.display = 'none';
       const league = (state.leagues || []).find((l) => l.name === value);
       selectedLeague = league || null;
       if (league) {
-        nameIn.value = league.name || '';
-        if (league.end_count != null) sgState.end_count = league.end_count;
-        if (league.stones_per_end != null) sgState.stones_per_end = league.stones_per_end;
-        if (league.untimed_ends != null) sgState.untimed_ends = league.untimed_ends;
-        if (league.show_progress_through_end != null) sgState.show_progress_through_end = league.show_progress_through_end;
-        if (league.pregame_countdown_seconds != null) sgState.pregame_countdown_seconds = league.pregame_countdown_seconds;
-        if (league.game_duration_minutes != null) sgState.game_duration_minutes = league.game_duration_minutes;
-        if (league.pace_enabled != null) sgState.pace_enabled = !!league.pace_enabled;
-        if (league.total_time_includes_untimed_ends != null) sgState.total_time_includes_untimed_ends = !!league.total_time_includes_untimed_ends;
-        if (league.replace_conflicts != null) sgState.replace_conflicts = !!league.replace_conflicts;
-        if (league.manual_trigger != null) sgState.manual_trigger = !!league.manual_trigger;
-        // Sync outputs from league
-        sgState.start_relays = league.start_relays ? [...league.start_relays] : null;
-        sgState.start_duration = league.start_duration || 0;
-        sgState.middle_relays = league.middle_relays ? [...league.middle_relays] : null;
-        sgState.middle_duration = league.middle_duration || 0;
-        sgState.end_relays = league.end_relays ? [...league.end_relays] : null;
-        sgState.end_duration = league.end_duration || 0;
-        // Refresh the shared form to reflect league values
-        game.syncInputs();
-        updateEndTime();
+        syncLeagueIntoForm(league);
       } else {
         nameIn.value = '';
+        manualTrigger = false;
       }
     }
   } });
@@ -2979,18 +2891,8 @@ function openScheduleGameModal(dayKey, entries, rerender) {
   leagueSelect.append(el('option', { value: '__custom__' }, 'Custom league…'));
   const customLeagueNameInput = el('input', { type: 'text', maxlength: 80, placeholder: 'Enter league name', style: 'display:none' });
 
-  // --- body ---
   // Countdown clock end (read-only reference) — recomputed from start time + duration.
   const endTimeDisplay = el('div', { style: 'font-size:12px;color:var(--text-dim)' }, '');
-  const updateEndTime = () => {
-    const stSec = parseTime(startIn.value) || 9 * 3600;
-    const durSec = minutesToSeconds(game.inputs.gameMinutes.value) || 0;
-    const buzzerSec = stSec + durSec;
-    endTimeDisplay.textContent = 'Game Countdown End: ' + hms(buzzerSec).slice(0, 5);
-  };
-  startIn.addEventListener('change', updateEndTime);
-  game.inputs.gameMinutes.addEventListener('input', updateEndTime);
-  game.inputs.gameMinutes.addEventListener('change', updateEndTime);
 
   // League row: dropdown + league/game name on the same row.
   const leagueRow = el('div', { class: 'row-actions', style: 'margin: 12px 0; gap: 12px; align-items: center' },
@@ -2998,72 +2900,91 @@ function openScheduleGameModal(dayKey, entries, rerender) {
     el('div', { style: 'flex:1; min-width:0' }, labelFor('League / game name', nameIn)),
     el('div', {}, customLeagueNameInput));
 
-  const body = el('div', { class: 'modal-card', style: 'max-width:640px;width:100%;padding:20px' }, el('h3', {}, 'Add new game'),
-    // --- league + name (same row) ---
-    leagueRow,
-    // --- start time (own row) ---
-    el('div', { class: 'row-actions', style: 'margin: 12px 0; gap: 12px' },
-      el('div', { class: 'row-actions', style: 'margin: 4px 0; gap: 6px' },
-        labelFor('Start time', startIn))),
-    // --- countdown clock end (read-only reference) ---
+  // Start time (own row)
+  const startTimeRow = el('div', { class: 'row-actions', style: 'margin: 12px 0; gap: 12px' },
     el('div', { class: 'row-actions', style: 'margin: 4px 0; gap: 6px' },
-      el('div', {}, endTimeDisplay)),
-    // --- shared game form (same layout as Quick Game, minus name — shown above) ---
-    game.container,
+      labelFor('Start time', startIn)));
 
-    el('div', { class: 'row-actions', style: 'margin-top: 20px' },
-      el('button', { class: 'btn danger', onclick: () => {
-        const stSec = parseTime(startIn.value) || 9 * 3600;
-        const totalDurationSec = minutesToSeconds(game.inputs.gameMinutes.value) || 0;
-        const buzzerSec = stSec + totalDurationSec;
-        if (totalDurationSec <= 0) {
-          showMessage('Game duration must be greater than 0 — Game Countdown End must be after start.', 'error');
-          return;
-        }
-        if (buzzerSec > 86340) {
-          showMessage('Game Countdown End is past midnight — reduce duration or start earlier.', 'error');
-          return;
-        }
+  // Countdown clock end (read-only reference)
+  const endTimeRow = el('div', { class: 'row-actions', style: 'margin: 4px 0; gap: 6px' },
+    el('div', {}, endTimeDisplay));
 
-        const league = selectedLeague || null;
-        const leagueName = customLeagueMode ? (customLeagueNameInput.value.trim() || null) : (league ? league.name : null);
-        entries.push({
-          start: stSec,
-          buzzer: buzzerSec,
-          name: sgState.name || leagueName,
-          game_completed: league ? league.header_text || null : null,
-          pace_of_play: sgState.pace_enabled ? true : null,
-          pace_unit_duration: null,
-          quick: false,
-          league: leagueName,
-          pregame_countdown: sgState.pregame_countdown_seconds || null,
-          end_count: sgState.end_count || 8,
-          stones_per_end: sgState.stones_per_end || 8,
-          untimed_ends: sgState.untimed_ends || 0,
-          countdown_seconds_before: sgState.countdown_seconds_before || null,
-          show_progress_through_end: sgState.show_progress_through_end,
-          total_time_includes_untimed_ends: sgState.total_time_includes_untimed_ends,
-          replace_conflicts: sgState.replace_conflicts,
-          manual_trigger: sgState.manual_trigger,
-          start_relays: sgState.start_relays || (league ? league.start_relays : null),
-          start_duration: sgState.start_duration || (league ? league.start_duration : null),
-          middle_relays: sgState.middle_relays || (league ? league.middle_relays : null),
-          middle_duration: sgState.middle_duration || (league ? league.middle_duration : null),
-          end_relays: sgState.end_relays || (league ? league.end_relays : null),
-          end_duration: sgState.end_duration || (league ? league.end_duration : null),
-        });
-        setDirty(true);
-        rerender();
-        document.body.removeChild(modal);
-        showMessage('Game added to schedule', 'ok');
-      } }, 'Add game'),
-      el('button', { class: 'btn primary', onclick: () => document.body.removeChild(modal) }, 'Cancel')
-    )
-  );
+  let modal;
+  const qf = buildQuickForm({
+    onSave: (data) => {
+      const stSec = parseTime(startIn.value) || 9 * 3600;
+      const durSec = data.seconds;
+      const buzzerSec = stSec + durSec;
+      if (durSec <= 0) {
+        showMessage('Game duration must be greater than 0 — Game Countdown End must be after start.', 'error');
+        return;
+      }
+      if (buzzerSec > 86340) {
+        showMessage('Game Countdown End is past midnight — reduce duration or start earlier.', 'error');
+        return;
+      }
+      const league = selectedLeague || null;
+      const leagueName = customLeagueMode ? (customLeagueNameInput.value.trim() || null) : (league ? league.name : null);
+      entries.push({
+        start: stSec,
+        buzzer: buzzerSec,
+        name: nameIn.value.trim() || leagueName,
+        game_completed: league ? league.header_text || null : null,
+        pace_of_play: data.pace_of_play ? true : null,
+        pace_unit_duration: null,
+        quick: false,
+        league: leagueName,
+        pregame_countdown: data.pregame_countdown || null,
+        end_count: data.end_count || 8,
+        stones_per_end: data.stones_per_end || 8,
+        untimed_ends: data.untimed_ends || 0,
+        countdown_seconds_before: data.countdown_seconds_before || null,
+        show_progress_through_end: data.show_progress_through_end,
+        total_time_includes_untimed_ends: data.total_time_includes_untimed_ends,
+        replace_conflicts: data.replace_conflicts,
+        manual_trigger: manualTrigger,
+        start_relays: data.start_relays || (league ? league.start_relays : null),
+        start_duration: data.start_duration || (league ? league.start_duration : null),
+        middle_relays: data.middle_relays || (league ? league.middle_relays : null),
+        middle_duration: data.middle_duration || (league ? league.middle_duration : null),
+        end_relays: data.end_relays || (league ? league.end_relays : null),
+        end_duration: data.end_duration || (league ? league.end_duration : null),
+      });
+      setDirty(true);
+      rerender();
+      document.body.removeChild(modal);
+      showMessage('Game added to schedule', 'ok');
+    },
+    saveLabel: 'Add game',
+    onCancel: () => { if (modal) document.body.removeChild(modal); },
+    nameInput: nameIn,
+    hideQuickPicks: true,
+    title: 'Add new game',
+    subtitle: 'Schedule a league game',
+    description: 'Pick a league (or enter a custom name), set the start time, then review the settings and press Add game.',
+    topExtra: [leagueRow, startTimeRow, endTimeRow],
+  });
 
-  const modal = el('div', { class: 'modal show' }, el('div', { class: 'modal-backdrop' }), body);
-  document.body.append(modal);
+  const updateEndTime = () => {
+    const stSec = parseTime(startIn.value) || 9 * 3600;
+    const durSec = minutesToSeconds(qf.inputs.minutes.value) || 0;
+    const buzzerSec = stSec + durSec;
+    endTimeDisplay.textContent = 'Game Countdown End: ' + hms(buzzerSec).slice(0, 5);
+  };
+  startIn.addEventListener('change', updateEndTime);
+  qf.inputs.minutes.addEventListener('input', updateEndTime);
+  qf.inputs.minutes.addEventListener('change', updateEndTime);
+
+  // Pull defaults from global Settings, then apply a sensible default duration.
+  qf.inputs.minutes.value = '105';
+  qf.applyDefaults();
+  qf.refreshPreview();
   updateEndTime();
+
+  const body = el('div', { class: 'modal-card', style: 'max-width:640px;width:100%;padding:20px' }, qf);
+
+  modal = el('div', { class: 'modal show' }, el('div', { class: 'modal-backdrop' }), body);
+  document.body.append(modal);
 }
 
 function entryEditor(entries, index, leagues, rerender) {
