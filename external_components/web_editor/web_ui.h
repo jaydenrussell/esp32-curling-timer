@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.020</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.021</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.020</span>
+    <span class="header-version">v2026.12.021</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2899,25 +2899,11 @@ function renderSchedule() {
       setDirty(true);
       renderSchedule();
     } }, el('option', { value: '' }, 'Copy to…'), DAYS.filter((d) => d !== day).map((d) => el('option', { value: d }, d)));
-    // Add new game entry inline (instead of opening a modal)
-    const addNewEntry = () => {
-      entries.push({
-        name: '', league: null, start: null, buzzer: null, game_completed: null,
-        header_hold: null, pace_of_play: null, pace_unit_duration: null, quick: false,
-        league_name: null, pregame_countdown: null,
-        end_count: 8, stones_per_end: 8, untimed_ends: 0,
-        show_progress_through_end: true, total_time_includes_untimed_ends: false,
-        replace_conflicts: false, manual_trigger: false,
-        start_relays: [], start_duration: 0, middle_relays: [], middle_duration: 0, end_relays: [], end_duration: 0
-      });
-      setDirty(true);
-      renderSchedule();
-    };
     cards.push(foldCard({ openSet: state.openDays, key: day, title: day, count: entries.length,
       badge: day === todayWeekday ? el('span', { class: 'pill ok' }, 'today') : null,
       body: [entryList(entries, state.leagues, renderSchedule),
         el('div', { class: 'row-actions' },
-          el('button', { class: 'btn', onclick: addNewEntry }, '+ Add game'),
+          el('button', { class: 'btn', onclick: () => openScheduleGameModal(day, entries, renderSchedule) }, '+ Add game'),
           el('span', { class: 'spacer' }), copyTo)] }));
   }
   const excContainer = el('div', { class: 'stack', style: 'margin-top: 4px' });
@@ -2994,17 +2980,7 @@ function renderExceptions() {
           oninput: (event) => { day.note = event.target.value.trim(); noteText.textContent = day.note; setDirty(true); } }),
         entryList(day.entries, state.leagues, renderExceptions),
         el('div', { class: 'row-actions' },
-          el('button', { class: 'btn', onclick: () => {
-            day.entries.push({
-              name: '', league: null, start: null, buzzer: null, game_completed: null,
-              header_hold: null, pace_of_play: null, pace_unit_duration: null, quick: false,
-              league_name: null, pregame_countdown: null,
-              end_count: 8, stones_per_end: 8, untimed_ends: 0,
-              show_progress_through_end: true, total_time_includes_untimed_ends: false,
-              replace_conflicts: false, manual_trigger: false,
-              start_relays: [], start_duration: 0, middle_relays: [], middle_duration: 0, end_relays: [], end_duration: 0
-            });
-            setDirty(true); renderExceptions(); } }, '+ Add game'),
+          el('button', { class: 'btn', onclick: () => openScheduleGameModal(day.date, day.entries, renderExceptions) }, '+ Add game'),
           el('span', { class: 'spacer' }),
           el('button', { class: 'btn danger', title: 'Delete this date', onclick: () => {
             if (!confirm(`Delete the exception for ${day.date}? The weekly schedule will apply again.`)) return;
