@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.019</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.020</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.019</span>
+    <span class="header-version">v2026.12.020</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2513,18 +2513,10 @@ function relayNamesFromToggles(toggles) { return toggles.map((b,i) => b.classNam
 
 // ---- Open Quick-Game-style modal for adding a scheduled game ----
 function openScheduleGameModal(dayKey, entries, rerender) {
-  // Build a local helper: collect enabled relay names from toggle buttons
-  function collectRelays(toggles) { return toggles.map((b,i) => b.className.includes('on') ? RELAY_NAMES()[i] : null).filter(Boolean); }
-
   // --- timing (schedule-specific) ---
   const startIn = el('input', { type: 'time', step: 60, value: '19:00', placeholder: 'HH:MM' });
 
-  // --- league / game name input (shared with the quick form) ---
-  const nameIn = el('input', { type: 'text', maxlength: 60, placeholder: 'QUICK START', 'aria-label': 'Name shown on display' });
-
   let selectedLeague = null;
-  let customLeagueMode = false;
-  let manualTrigger = false;
 
   // Sync relay on/off state + duration for one output group (start / warning / end).
   function syncRelayGroup(groupIdx, relayNames, duration) {
@@ -2542,7 +2534,7 @@ function openScheduleGameModal(dayKey, entries, rerender) {
 
   // Sync a league's values into the quick form inputs / toggles / relays.
   function syncLeagueIntoForm(league) {
-    nameIn.value = league.name || '';
+    qf.inputs.name.value = league.name || '';
     const q = qf.inputs;
     if (league.game_duration_minutes != null) q.minutes.value = String(league.game_duration_minutes);
     if (league.pregame_countdown_seconds != null) q.pregameMin.value = formatMinutes(league.pregame_countdown_seconds);
@@ -2561,58 +2553,39 @@ function openScheduleGameModal(dayKey, entries, rerender) {
     syncRelayGroup(0, league.start_relays, league.start_duration);
     syncRelayGroup(1, league.middle_relays, league.middle_duration);
     syncRelayGroup(2, league.end_relays, league.end_duration);
-    manualTrigger = !!league.manual_trigger;
     qf.refreshPreview();
-    updateEndTime();
   }
 
-  // Buzzer time is computed from start time + duration, shown as read-only reference.
-
-  // --- shared game form (same layout as Quick Game, minus Quick Picks) ---
+  // --- shared game form (same layout as Quick Game) ---
   // League dropdown from existing leagues
   const leagueSelect = el('select', { onchange: (event) => {
     const value = event.target.value;
     if (value === '__custom__') {
-      customLeagueMode = true;
       selectedLeague = null;
-      customLeagueNameInput.style.display = '';
-      nameIn.value = '';
-      manualTrigger = false;
+      qf.inputs.name.value = '';
     } else {
-      customLeagueMode = false;
-      customLeagueNameInput.style.display = 'none';
       const league = (state.leagues || []).find((l) => l.name === value);
       selectedLeague = league || null;
       if (league) {
         syncLeagueIntoForm(league);
       } else {
-        nameIn.value = '';
-        manualTrigger = false;
+        qf.inputs.name.value = '';
       }
     }
   } });
   leagueSelect.append(el('option', { value: '' }, '—'));
   ;(state.leagues || []).forEach((l) => { leagueSelect.append(el('option', { value: l.name }, l.name)); });
   leagueSelect.append(el('option', { value: '__custom__' }, 'Custom league…'));
-  const customLeagueNameInput = el('input', { type: 'text', maxlength: 80, placeholder: 'Enter league name', style: 'display:none' });
 
-  // Countdown clock end (read-only reference) — recomputed from start time + duration.
-  const endTimeDisplay = el('div', { style: 'font-size:12px;color:var(--text-dim)' }, '');
-
-  // League row: dropdown + league/game name on the same row.
+  // League row: dropdown only — the game name input lives inside the shared form
+  // below, exactly like Quick Game (Name + Completed Message side by side).
   const leagueRow = el('div', { class: 'row-actions', style: 'margin: 12px 0; gap: 12px; align-items: center' },
-    el('div', { style: 'flex:1' }, labelFor('League', leagueSelect)),
-    el('div', { style: 'flex:1; min-width:0' }, labelFor('League / game name', nameIn)),
-    el('div', {}, customLeagueNameInput));
+    el('div', { style: 'flex:1' }, labelFor('League', leagueSelect)));
 
   // Start time (own row)
   const startTimeRow = el('div', { class: 'row-actions', style: 'margin: 12px 0; gap: 12px' },
     el('div', { class: 'row-actions', style: 'margin: 4px 0; gap: 6px' },
       labelFor('Start time', startIn)));
-
-  // Countdown clock end (read-only reference)
-  const endTimeRow = el('div', { class: 'row-actions', style: 'margin: 4px 0; gap: 6px' },
-    el('div', {}, endTimeDisplay));
 
   let modal;
   const qf = buildQuickForm({
@@ -2629,16 +2602,15 @@ function openScheduleGameModal(dayKey, entries, rerender) {
         return;
       }
       const league = selectedLeague || null;
-      const leagueName = customLeagueMode ? (customLeagueNameInput.value.trim() || null) : (league ? league.name : null);
       entries.push({
         start: stSec,
         buzzer: buzzerSec,
-        name: nameIn.value.trim() || leagueName,
-        game_completed: league ? league.header_text || null : null,
+        name: data.name || (league ? league.name : null),
+        game_completed: data.game_completed || (league ? league.header_text : null),
         pace_of_play: data.pace_of_play ? true : null,
         pace_unit_duration: null,
         quick: false,
-        league: leagueName,
+        league: league ? league.name : null,
         pregame_countdown: data.pregame_countdown || null,
         end_count: data.end_count || 8,
         stones_per_end: data.stones_per_end || 8,
@@ -2647,7 +2619,6 @@ function openScheduleGameModal(dayKey, entries, rerender) {
         show_progress_through_end: data.show_progress_through_end,
         total_time_includes_untimed_ends: data.total_time_includes_untimed_ends,
         replace_conflicts: data.replace_conflicts,
-        manual_trigger: manualTrigger,
         start_relays: data.start_relays || (league ? league.start_relays : null),
         start_duration: data.start_duration || (league ? league.start_duration : null),
         middle_relays: data.middle_relays || (league ? league.middle_relays : null),
@@ -2662,35 +2633,23 @@ function openScheduleGameModal(dayKey, entries, rerender) {
     },
     saveLabel: 'Add game',
     onCancel: () => { if (modal) document.body.removeChild(modal); },
-    nameInput: nameIn,
-    hideQuickPicks: true,
     title: 'Add new game',
     subtitle: 'Schedule a league game',
     description: 'Pick a league (or enter a custom name), set the start time, then review the settings and press Add game.',
-    topExtra: [leagueRow, startTimeRow, endTimeRow],
+    topExtra: [leagueRow, startTimeRow],
   });
-
-  const updateEndTime = () => {
-    const stSec = parseTime(startIn.value) || 9 * 3600;
-    const durSec = minutesToSeconds(qf.inputs.minutes.value) || 0;
-    const buzzerSec = stSec + durSec;
-    endTimeDisplay.textContent = 'Game Countdown End: ' + hms(buzzerSec).slice(0, 5);
-  };
-  startIn.addEventListener('change', updateEndTime);
-  qf.inputs.minutes.addEventListener('input', updateEndTime);
-  qf.inputs.minutes.addEventListener('change', updateEndTime);
 
   // Pull defaults from global Settings, then apply a sensible default duration.
   qf.inputs.minutes.value = '105';
   qf.applyDefaults();
   qf.refreshPreview();
-  updateEndTime();
 
   const body = el('div', { class: 'modal-card', style: 'max-width:640px;width:100%;padding:20px' }, qf);
 
   modal = el('div', { class: 'modal show' }, el('div', { class: 'modal-backdrop' }), body);
   document.body.append(modal);
 }
+
 
 function entryEditor(entries, index, leagues, rerender) {
   const entry = entries[index];
