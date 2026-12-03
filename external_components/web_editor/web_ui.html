@@ -1510,309 +1510,6 @@ const previewLine = (label, value) => el('div', { style: 'display:flex;justify-c
   el('div', { style: 'color:var(--text-dim);font-size:11px;text-transform:uppercase;letter-spacing:0.05em' }, label),
   el('div', { style: 'text-align:right;font-weight:600;color:var(--text-strong)' }, value));
 
-// ---------------------------------------------------------------------------
-// buildGameForm: shared game-settings UI used by Quick Game, the schedule
-// entry editor, and the league add/edit form.
-//
-// It renders the common organization:
-//   1. Game-option toggle row (pre-game, pace, progress, full-game countdown,
-//      replace conflicts)
-//   2. Main settings fields (pre-game countdown, game time, countdown
-//      expiration, total ends, stones per end, ends after Game Countdown Warning, name,
-//      completed message)
-//   3. Outputs card — Game Countdown Start / Warning / End, each with
-//      per-relay toggles and optional per-relay durations
-//   4. Preview card — "settings that will be applied", refreshed on change
-//
-// State is owned by the caller via accessor callbacks so each form can store
-// values however it likes (local vars, a mutable entry object, a league
-// object, ...). `refresh()` is called whenever any input changes so the caller
-// can re-render dependents (e.g. the schedule entry editor mutates `entry` in
-// place).
-// ---------------------------------------------------------------------------
-function buildGameForm(spec) {
-  const {
-    fields,          // { pregameMinutes, gameMinutes, expirationMinutes, endCount, stonesPerEnd, untimedEnds, name, completedMessage }
-    toggles,         // { pregame, pace, progress, untimedTotal, replaceConflicts }
-    relayGroups,     // [ { label, relays: [ { id, display, active, duration, onToggle, onDurationChange } ] } ]
-    showReplaceConflicts = true,
-    excludeFields = [], // field names to skip rendering (e.g. ['name'] when shown elsewhere)
-    refresh,         // () => void  — called after any change
-  } = spec;
-
-  const relayNames = RELAY_NAMES();
-  const relayDisplay = (i) => relayDisplayName(i) || relayNames[i];
-
-  // ---------- field inputs ----------
-  const pregameMin = minuteInput({
-    max: 60, value: String(fields.pregameMinutes.get() || 0), placeholder: 'minutes',
-    inputmode: 'numeric', 'aria-label': 'Pre-game countdown in minutes',
-  });
-  const gameMinutes = minuteInput({
-    max: 179, value: String(fields.gameMinutes.get() || 0), placeholder: 'minutes',
-    inputmode: 'numeric', 'aria-label': 'Full game time in minutes',
-  });
-  const expirationMinutes = minuteInput({
-    max: 179, value: String(fields.expirationMinutes.get() || 0), placeholder: 'minutes',
-    inputmode: 'numeric', 'aria-label': 'Game Countdown Warning minutes before buzzer',
-  });
-  const stonesPerEnd = el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric',
-    value: fields.stonesPerEnd.get() || '', placeholder: 'default',
-    'aria-label': 'Stones per end' });
-  const endCount = el('input', { type: 'number', min: 1, max: 12, step: 1, inputmode: 'numeric',
-    value: fields.endCount.get() || '', placeholder: 'default',
-    'aria-label': 'Total number of ends' });
-  const untimedEnds = el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric',
-    value: fields.untimedEnds.get() || '', placeholder: 'default',
-    'aria-label': 'Ends after Game Countdown Warning' });
-  const name = el('input', { type: 'text', maxlength: 60, placeholder: 'QUICK START',
-    value: fields.name.get() || '', 'aria-label': 'Name shown on display' });
-  const completed = el('input', { type: 'text', maxlength: 120, placeholder: 'Default completion message',
-    value: fields.completedMessage.get() || '', 'aria-label': 'Completed message' });
-
-  const wireField = (input, get, set) => {
-    input.addEventListener('input', (event) => { set(event.target.value === '' ? null : event.target.value.trim()); refresh(); });
-    input.addEventListener('change', () => refresh());
-  };
-  wireField(pregameMin, fields.pregameMinutes.get, fields.pregameMinutes.set);
-  wireField(gameMinutes, fields.gameMinutes.get, fields.gameMinutes.set);
-  wireField(expirationMinutes, fields.expirationMinutes.get, fields.expirationMinutes.set);
-
-  const syncExpirationLimits = () => {
-    const dur = Number(gameMinutes.value) || 0;
-    const max = dur > 0 ? dur : 179;
-    expirationMinutes.max = max;
-    const expVal = Number(expirationMinutes.value) || 0;
-    if (expVal > max) {
-      expirationMinutes.value = String(max);
-      fields.expirationMinutes.set(String(max));
-    }
-    expirationLimitHint.style.display = (dur > 0 && expVal > dur) ? '' : 'none';
-  };
-
-  gameMinutes.addEventListener('input', syncExpirationLimits);
-  expirationMinutes.addEventListener('input', syncExpirationLimits);
-  wireField(stonesPerEnd, fields.stonesPerEnd.get, fields.stonesPerEnd.set);
-  wireField(endCount, fields.endCount.get, fields.endCount.set);
-  wireField(untimedEnds, fields.untimedEnds.get, fields.untimedEnds.set);
-  wireField(name, fields.name.get, fields.name.set);
-  wireField(completed, fields.completedMessage.get, fields.completedMessage.set);
-
-  // ---------- toggles ----------
-  const pregameBtn = toggleBtn(toggles.pregame.get(), 'Pre-Game Countdown');
-  const paceBtn = toggleBtn(toggles.pace.get(), 'Pace of play');
-  const showProgressBtn = toggleBtn(toggles.progress.get(), 'Show progress');
-  const untimedTotalBtn = toggleBtn(toggles.untimedTotal.get(), 'Full Game Countdown');
-  const replaceBtn = toggleBtn(toggles.replaceConflicts.get(), 'Replace conflicts');
-
-  const setToggleState = (button, on) => {
-    button.className = 'check-toggle ' + (on ? 'on' : 'off');
-    button.setAttribute('aria-pressed', String(on));
-  };
-
-  const wireToggle = (btn, acc) => {
-    btn.onclick = (event) => {
-      const next = !btn.className.includes('on');
-      setToggleState(btn, next);
-      acc.set(next);
-      refresh();
-    };
-  };
-  wireToggle(pregameBtn, toggles.pregame);
-  wireToggle(paceBtn, toggles.pace);
-  wireToggle(showProgressBtn, toggles.progress);
-  wireToggle(untimedTotalBtn, toggles.untimedTotal);
-  wireToggle(replaceBtn, toggles.replaceConflicts);
-
-  const gameOptionsRow = el('div', { class: 'row-actions', style: 'margin: 0; gap: 8px; flex-wrap: wrap' },
-    pregameBtn, paceBtn, showProgressBtn, untimedTotalBtn,
-    showReplaceConflicts ? replaceBtn : null);
-
-  const pregameField = el('div', { id: 'gameForm-pregameField', class: 'field', style: 'margin-bottom: 10px; display:' + (toggles.pregame.get() ? '' : 'none') },
-    labelFor('Pre-Game Countdown (minutes)', pregameMin));
-  pregameBtn.onclick = (event) => {
-    const next = !pregameBtn.className.includes('on');
-    setToggleState(pregameBtn, next);
-    toggles.pregame.set(next);
-    pregameField.style.display = next ? '' : 'none';
-    refresh();
-  };
-
-  const nameRow = !excludeFields.includes('name')
-    ? el('div', { class: 'field' },
-      labelFor('Name shown on display', name, 'name'))
-    : null;
-
-  const expirationLimitHint = el('div', { class: 'warn small', style: 'margin-top: 2px; display:none' },
-    'Game Countdown Warning cannot exceed Full Game Time — it is clamped to the game duration.');
-
-  const gameSettings = el('div', {},
-    el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      labelFor('Full Game Time (minutes)', gameMinutes)),
-    el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      labelFor('Game Countdown Warning (minutes)', expirationMinutes),
-      el('div', { class: 'muted small', style: 'margin-top: 4px' },
-        'Minutes elapsed before Game Countdown Warning fires (uses global countdown mode from Settings). 0 disables the Game Countdown Warning.'),
-      expirationLimitHint),
-    el('div', { class: 'grid2', style: 'gap: 12px' },
-      el('div', { class: 'field' },
-        labelFor('Total Number of Ends', endCount)),
-      el('div', { class: 'field' },
-        labelFor('Stones Per End', stonesPerEnd))),
-    el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      labelFor('Ends after Game Countdown Warning', untimedEnds),
-      el('div', { class: 'muted small', style: 'margin-top: 4px' },
-        'Number of ends to complete after Game Countdown Warning. Finish the current end and play the number of ends set here — usually 1 end is common.')),
-    el('div', { class: 'grid2', style: 'gap: 12px' },
-      nameRow,
-      el('div', { class: 'field' },
-        labelFor('Completed Message (optional)', completed, 'completed'))));
-
-  // ---------- relay outputs ----------
-  const makeRelayRow = (label, toggles_, durs_) => {
-    const row = el('div', { class: 'row-actions', style: 'margin-bottom: 10px; gap: 10px; align-items: center' },
-      el('span', { class: 'muted small', style: 'margin-right: 8px' }, label));
-    for (let i = 0; i < toggles_.length; i++) {
-      const durWrap = el('div', { class: 'duration', style: 'display:none', gap: 6 }, durs_[i], el('span', {}, 's'));
-      row.append(toggles_[i]);
-      row.append(durWrap);
-      toggles_[i]._durWrap = durWrap;
-    }
-    return row;
-  };
-
-  const relayGroupRefs = [];
-  const relayRows = relayGroups.map(({ label, relays }) => {
-    const btns = relays.map((r, i) => toggleBtn(r.active(), r.display));
-    const durs = relays.map((r, i) => secondInput({
-      max: 100000, value: String(r.duration() || ''), placeholder: '0',
-      inputmode: 'numeric', 'aria-label': label + ' relay duration in seconds',
-    }));
-    btns.forEach((btn, i) => {
-      btn.onclick = (event) => {
-        const next = !btn.className.includes('on');
-        btn.className = 'check-toggle ' + (next ? 'on' : 'off');
-        btn._durWrap.style.display = next ? '' : 'none';
-        relays[i].onToggle(next);
-        refresh();
-      };
-    });
-    durs.forEach((dur, i) => {
-      dur.addEventListener('input', () => { relays[i].onDurationChange(secondsValue(dur.value)); refresh(); });
-      dur.addEventListener('change', () => refresh());
-    });
-    const row = makeRelayRow(label, btns, durs);
-    btns.forEach((btn, i) => {
-      if (relays[i].active()) btn.className = 'check-toggle on';
-      btn._durWrap.style.display = relays[i].active() ? '' : 'none';
-    });
-    relayGroupRefs.push({ btns, durs });
-    return row;
-  });
-
-  const startRow = relayNames.length ? relayRows[0] : el('div', { class: 'muted small' }, 'No relay outputs enabled in Settings.');
-  const middleRow = relayNames.length ? relayRows[1] : el('div', { class: 'muted small' }, 'No relay outputs enabled in Settings.');
-  const endRow = relayNames.length ? relayRows[2] : el('div', { class: 'muted small' }, 'No relay outputs enabled in Settings.');
-
-  const outputsCard = el('div', { class: 'card', style: 'margin: 0; padding: 14px' },
-    el('div', { class: 'section-title', style: 'margin-bottom: 4px' }, 'Outputs'),
-    el('p', { class: 'muted small', style: 'margin: 0 0 10px' },
-      'Choose which enabled relay outputs ring at Game Countdown Start, at Game Countdown Warning, and at Game Countdown End. Leave a duration blank to use the global buzzer duration.'),
-    startRow, middleRow, endRow);
-
-  // ---------- preview ----------
-  const preview = el('div', {
-    class: 'card',
-    style: 'margin: 0 0 14px; background:rgba(2,10,20,0.45); border:1px solid rgba(255,255,255,0.12); padding:16px'
-  });
-
-  const refreshPreview = () => {
-    const untimed = Number(untimedEnds.value) || 0;
-    const startOutputs = relayGroups[0].relays
-      .filter((r) => r.active())
-      .map((r) => ({ name: relayDisplay(relayNames.indexOf('RELAY' + r.id)), seconds: r.duration() || 0 }));
-    const middleOutputs = relayGroups[1].relays
-      .filter((r) => r.active())
-      .map((r) => ({ name: relayDisplay(relayNames.indexOf('RELAY' + r.id)), seconds: r.duration() || 0 }));
-    const endOutputs = relayGroups[2].relays
-      .filter((r) => r.active())
-      .map((r) => ({ name: relayDisplay(relayNames.indexOf('RELAY' + r.id)), seconds: r.duration() || 0 }));
-
-    const fmtDur = (s) => s ? formatSeconds(s) + ' s' : 'default';
-    const fmtList = (arr) => arr.length ? arr.map((o) => o.name + ' ' + fmtDur(o.seconds)).join(', ') : 'None';
-
-    preview.replaceChildren(
-      el('div', { class: 'section-title', style: 'margin:0 0 10px' }, 'Preview — settings that will be applied'),
-      previewLine('Pre-Game Countdown', toggles.pregame.get() ? (formatMinutes(minutesToSeconds(pregameMin.value) || 0) + ' min') : 'Off'),
-      previewLine('Completed message', completed.value.trim() || 'Default'),
-      previewLine('Pace of play', toggles.pace.get() ? 'On' : 'Off'),
-      previewLine('Progress through end', toggles.progress.get() ? 'On' : 'Off'),
-      previewLine('Replace same-time games', toggles.replaceConflicts.get() ? 'On' : 'Off'),
-      previewLine('Countdown', toggles.untimedTotal.get() ? 'Full Game Clock' : 'Game Countdown Warning'),
-      previewLine('Stones per end', stonesPerEnd.value || 8),
-      previewLine('Total ends', endCount.value || 8),
-      previewLine('Ends after Game Countdown Warning', untimed > 0 ? `${untimed} extra end(s) played after the Game Countdown Warning so the game can finish naturally` : 'Game Ends'),
-      el('div', { style: 'margin-top:10px;border-top:1px solid rgba(255,255,255,0.10);padding-top:10px' }),
-      previewLine('Outputs — Game Countdown Start', fmtList(startOutputs)),
-      previewLine('Outputs — Game Countdown Warning', fmtList(middleOutputs)),
-      previewLine('Outputs — Game Countdown End', fmtList(endOutputs)),
-    );
-  };
-
-  [pregameMin, gameMinutes, expirationMinutes, completed].forEach((input) => {
-    input.addEventListener('input', refreshPreview);
-    input.addEventListener('change', refreshPreview);
-  });
-  [stonesPerEnd, endCount, untimedEnds].forEach((input) => {
-    input.addEventListener('input', refreshPreview);
-    input.addEventListener('change', refreshPreview);
-  });
-  [name].forEach((input) => { input.addEventListener('input', refreshPreview); });
-
-  // ---------- assemble ----------
-  const parts = [gameOptionsRow, pregameField, gameSettings, outputsCard, preview];
-  const container = el('div', { class: 'game-form' }, ...parts.filter(Boolean));
-  container.refreshPreview = refreshPreview;
-
-  const syncInputs = () => {
-    pregameMin.value = String(fields.pregameMinutes.get() || 0);
-    gameMinutes.value = String(fields.gameMinutes.get() || 0);
-    expirationMinutes.value = String(fields.expirationMinutes.get() || 0);
-    stonesPerEnd.value = fields.stonesPerEnd.get() || '';
-    endCount.value = fields.endCount.get() || '';
-    untimedEnds.value = fields.untimedEnds.get() || '';
-    name.value = fields.name.get() || '';
-    completed.value = fields.completedMessage.get() || '';
-    // Re-apply toggle states
-    setToggleState(pregameBtn, toggles.pregame.get());
-    setToggleState(paceBtn, toggles.pace.get());
-    setToggleState(showProgressBtn, toggles.progress.get());
-    setToggleState(untimedTotalBtn, toggles.untimedTotal.get());
-    setToggleState(replaceBtn, toggles.replaceConflicts.get());
-    pregameField.style.display = toggles.pregame.get() ? '' : 'none';
-    // Re-apply relay states
-    relayGroupRefs.forEach(({ btns, durs }, g) => {
-      relayGroups[g].relays.forEach((r, i) => {
-        const on = r.active();
-        setToggleState(btns[i], on);
-        btns[i]._durWrap.style.display = on ? '' : 'none';
-        durs[i].value = String(r.duration() || '');
-      });
-    });
-    syncExpirationLimits();
-    refreshPreview();
-  };
-  return {
-    container,
-    inputs: { pregameMin, gameMinutes, expirationMinutes, stonesPerEnd, endCount, untimedEnds, name, completed },
-    toggles: { pregameBtn, paceBtn, showProgressBtn, untimedTotalBtn, replaceBtn },
-    relayGroups: relayGroupRefs,
-    preview,
-    refreshPreview,
-    syncInputs,
-  };
-}
-
 function buildQuickForm(spec = {}) {
   const {
     onSave = () => {},
@@ -1824,6 +1521,8 @@ function buildQuickForm(spec = {}) {
     nameInput,        // external name input (schedule modal shares its league/name field)
     hideQuickPicks = false,
     topExtra = [],    // extra elements inserted after the description (league row, start time, …)
+    bottomExtra = [], // extra elements inserted after the preview card (league-specific fields, …)
+    allowZeroDuration = false, // league profiles may have 0 duration; quick/schedule require > 0
   } = spec;
 
   const minutes = minuteInput({ max: 179, value: '0', 'aria-label': 'Full game time in minutes' });
@@ -2221,12 +1920,15 @@ function buildQuickForm(spec = {}) {
 
   form = el('form', { class: 'card', onsubmit: (event) => {
       event.preventDefault();
-      const timer = readQuickForm(minutes, name);
-      if (!timer) return;
+      const minutesVal = minutes.value === '' ? 0 : Number(minutes.value);
+      if (!Number.isFinite(minutesVal) || minutesVal < 0) { showMessage('Game time must be a number of minutes (0 or more)'); return; }
+      const seconds = Math.round(minutesVal * 60);
+      if (!allowZeroDuration && seconds < 1) { showMessage('Enter a game duration greater than 0 minutes'); return; }
       const completedMessage = completed.value.trim();
       onSave({
-        seconds: timer.seconds,
-        name: timer.name,
+        seconds,
+        name: name.value.trim() || null,
+        gameMinutes: minutesVal,
         ...options(),
         pregame_countdown: (pregameBtn.className.includes('on') ? (minutesToSeconds(pregameMin.value) || 0) : 0),
         start_relays: relayValues(startToggles),
@@ -2292,6 +1994,7 @@ function buildQuickForm(spec = {}) {
 
     // Preview card (styled like schedule display preview) — populated by refreshPreview()
     preview,
+    ...bottomExtra,
 
     // Action row (button and hint)
     el('div', { class: 'row-actions' }, button, onCancel ? el('button', { class: 'btn', type: 'button', onclick: onCancel }, 'Cancel') : null, hint));
@@ -2350,6 +2053,13 @@ function buildQuickForm(spec = {}) {
   ];
   form.refreshPreview = refreshPreview;
   form.setToggleState = setToggleState;
+  form.setPregame = (on) => {
+    pregameOn = !!on;
+    pregameBtn.className = 'check-toggle ' + (pregameOn ? 'on' : 'off');
+    pregameBtn.setAttribute('aria-pressed', String(pregameOn));
+    const pgField = document.getElementById('pregameField');
+    if (pgField) pgField.style.display = pregameOn ? '' : 'none';
+  };
   return form;
 }
 
@@ -2732,14 +2442,6 @@ function fitText(el, maxFont) {
   const measured = el.scrollWidth || 1;
   const size = Math.max(12, Math.min(maxFont * (avail / measured), maxFont));
   el.style.fontSize = size + 'px';
-}
-
-function readQuickForm(minutesInput, nameInput) {
-  const minutes = minutesInput.value === '' ? 0 : Number(minutesInput.value);
-  if (!Number.isFinite(minutes) || minutes < 0) { showMessage('Game time must be a number of minutes (0 or more)'); return null; }
-  const seconds = Math.round(minutes * 60);
-  if (seconds < 1) { showMessage('Enter a game duration greater than 0 minutes'); return null; }
-  return { seconds, name: nameInput.value.trim() || null };
 }
 
 async function launchQuick(payload, options = {}) {
@@ -4275,7 +3977,7 @@ function relayDuration(row) { const onEntries = row.entries.filter(e => e.btn.cl
 function openLeagueModal(league, leagues, onSaved) {
   const idx = league ? leagues.indexOf(league) : -1;
   const editing = idx >= 0;
-  
+
   // Create a new league object for editing (mutated directly)
   const editLeague = league ? { ...league } : {
     name: '',
@@ -4305,124 +4007,9 @@ function openLeagueModal(league, leagues, onSaved) {
     end_relays: [],
     end_duration: 0
   };
-  
-  // Toggle button helper
-  const toggleBtn = (on, label) => el('button', { 
-    type: 'button', 
-    class: 'check-toggle ' + (on ? 'on' : 'off') 
-  }, label);
-  
-  // Shared game settings form — same layout as Quick Game (minus Quick Picks),
-// bound to editLeague via accessor callbacks.
-  const game = buildGameForm({
-    fields: {
-      pregameMinutes: {
-        get: () => formatMinutes(editLeague.pregame_countdown_seconds || 0),
-        set: (v) => { editLeague.pregame_countdown_seconds = minutesToSeconds(v) || 0; },
-      },
-      gameMinutes: {
-        get: () => String(editLeague.game_duration_minutes || ''),
-        set: (v) => { editLeague.game_duration_minutes = parseInt(v) || 0; },
-      },
-      expirationMinutes: {
-        get: () => String(Math.round((editLeague.countdown_seconds_before || 0) / 60)),
-        set: (v) => { editLeague.countdown_seconds_before = Math.round(parseInt(v, 10) * 60) || 0; },
-      },
-      endCount: {
-        get: () => String(editLeague.end_count || ''),
-        set: (v) => { editLeague.end_count = parseInt(v) || 8; },
-      },
-      stonesPerEnd: {
-        get: () => String(editLeague.stones_per_end || ''),
-        set: (v) => { editLeague.stones_per_end = parseInt(v) || 8; },
-      },
-      untimedEnds: {
-        get: () => String(editLeague.untimed_ends || ''),
-        set: (v) => { editLeague.untimed_ends = parseInt(v) || 0; },
-      },
-      name: {
-        get: () => editLeague.name || '',
-        set: (v) => { editLeague.name = v.trim() || null; },
-      },
-      completedMessage: {
-        get: () => editLeague.header_text || '',
-        set: (v) => { editLeague.header_text = v.trim() || null; },
-      },
-    },
-    toggles: {
-      pregame: {
-        get: () => (editLeague.pregame_countdown_seconds || 0) > 0,
-        set: (v) => { if (!v) editLeague.pregame_countdown_seconds = 0; },
-      },
-      pace: {
-        get: () => !!editLeague.pace_enabled,
-        set: (v) => { editLeague.pace_enabled = v; },
-      },
-      progress: {
-        get: () => !!editLeague.show_progress_through_end,
-        set: (v) => { editLeague.show_progress_through_end = v; },
-      },
-      untimedTotal: {
-        get: () => !!editLeague.total_time_includes_untimed_ends,
-        set: (v) => { editLeague.total_time_includes_untimed_ends = v; },
-      },
-      replaceConflicts: {
-        get: () => !!editLeague.replace_conflicts,
-        set: (v) => { editLeague.replace_conflicts = v; },
-      },
-    },
-    relayGroups: (() => {
-      const names = RELAY_NAMES();
-      if (!names.length) return [];
-      return [
-        {
-          label: 'Game Countdown Start:',
-          relays: names.map((name, i) => ({
-            id: 'RELAY' + (i + 1),
-            display: relayDisplayName(i) || name,
-            active: () => Array.isArray(editLeague.start_relays) && editLeague.start_relays.includes(i),
-            duration: () => String(editLeague.start_duration || ''),
-            onToggle: (on) => {
-              const arr = on ? [...(editLeague.start_relays || []), i] : (editLeague.start_relays || []).filter((x) => x !== i);
-              editLeague.start_relays = arr.length ? arr : null;
-            },
-            onDurationChange: (secs) => { editLeague.start_duration = secs; },
-          })),
-        },
-        {
-          label: 'Game Countdown Warning:',
-          relays: names.map((name, i) => ({
-            id: 'RELAY' + (i + 1),
-            display: relayDisplayName(i) || name,
-            active: () => Array.isArray(editLeague.middle_relays) && editLeague.middle_relays.includes(i),
-            duration: () => String(editLeague.middle_duration || ''),
-            onToggle: (on) => {
-              const arr = on ? [...(editLeague.middle_relays || []), i] : (editLeague.middle_relays || []).filter((x) => x !== i);
-              editLeague.middle_relays = arr.length ? arr : null;
-            },
-            onDurationChange: (secs) => { editLeague.middle_duration = secs; },
-          })),
-        },
-        {
-          label: 'Game Countdown End:',
-          relays: names.map((name, i) => ({
-            id: 'RELAY' + (i + 1),
-            display: relayDisplayName(i) || name,
-            active: () => Array.isArray(editLeague.end_relays) && editLeague.end_relays.includes(i),
-            duration: () => String(editLeague.end_duration || ''),
-            onToggle: (on) => {
-              const arr = on ? [...(editLeague.end_relays || []), i] : (editLeague.end_relays || []).filter((x) => x !== i);
-              editLeague.end_relays = arr.length ? arr : null;
-            },
-            onDurationChange: (secs) => { editLeague.end_duration = secs; },
-          })),
-        },
-      ];
-    })(),
-    refresh: () => {},
-  });
 
-  // League-specific extras not covered by the shared game form.
+  // League-specific fields rendered after the preview card (via bottomExtra),
+  // keeping the same standardized layout as Quick Game / schedule add-game.
   const manualBtn = toggleBtn(editLeague.manual_trigger, 'Manual trigger (pushbutton)');
   manualBtn.onclick = (e) => { editLeague.manual_trigger = !editLeague.manual_trigger; e.target.className = 'check-toggle ' + (editLeague.manual_trigger ? 'on' : 'off'); };
 
@@ -4443,14 +4030,7 @@ function openLeagueModal(league, leagues, onSaved) {
     oninput: (event) => { editLeague.team_size = parseInt(event.target.value) || null; }
   });
 
-  const editCard = el('div', { class: 'card league-edit' },
-    el('div', { class: 'section-title' }, editing ? 'Edit league profile' : 'Add league profile'),
-    el('p', { class: 'muted small', style: 'margin: 0 0 10px' },
-      editing ? 'Edit existing league settings' : 'Create a new league profile'),
-
-    game.container,
-
-    // League-specific fields outside the shared game form.
+  const bottomExtra = [
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Manual trigger (pushbutton)', manualBtn)),
     el('div', { class: 'grid2' },
@@ -4458,33 +4038,97 @@ function openLeagueModal(league, leagues, onSaved) {
         labelFor('Format', formatIn)),
       el('div', { class: 'field' },
         labelFor('Team size', teamSizeIn))),
+  ];
 
-    el('div', { class: 'row-actions' },
-      el('button', { class: 'btn primary', type: 'button', onclick: async () => {
-        if (!editLeague.name) { showMessage('League name required', 'bad'); return; }
-        const profile = { ...editLeague };
-        // Remove pace_of_play if not set
-        if (profile.pace_enabled === undefined) delete profile.pace_enabled;
-        if (profile.show_progress_through_end === undefined) delete profile.show_progress_through_end;
-        if (profile.manual_trigger === undefined) delete profile.manual_trigger;
-        const next = editing ? leagues.map((item, i) => i === idx ? profile : item) : leagues.concat([profile]);
-        const result = await api('/api/leagues', { leagues: next });
-        if (!result.ok) { showMessage('Save failed: ' + (result.data.error || 'unknown'), 'bad'); return; }
-        state.leagues = next;
-        showMessage(editing ? 'League saved' : 'League added', 'ok');
-        onSaved();
-      }}, editing ? 'Save league' : 'Add league')
-    )
+  const qf = buildQuickForm({
+    onSave: async (data) => {
+      const profile = {
+        name: editLeague.name || data.name || '',
+        game_duration_minutes: data.gameMinutes || 0,
+        pregame_countdown_seconds: data.pregame_countdown || 0,
+        header_text: data.game_completed || null,
+        countdown_seconds_before: data.countdown_seconds_before || 0,
+        stones_per_end: data.stones_per_end || 8,
+        end_count: data.end_count || 8,
+        untimed_ends: data.untimed_ends || 0,
+        pace_enabled: data.pace_of_play ? true : null,
+        show_progress_through_end: data.show_progress_through_end,
+        total_time_includes_untimed_ends: data.total_time_includes_untimed_ends,
+        replace_conflicts: data.replace_conflicts,
+        manual_trigger: editLeague.manual_trigger,
+        start_relays: data.start_relays || [],
+        start_duration: data.start_duration || 0,
+        middle_relays: data.middle_relays || [],
+        middle_duration: data.middle_duration || 0,
+        end_relays: data.end_relays || [],
+        end_duration: data.end_duration || 0,
+        format: formatIn.value.trim() || null,
+        team_size: teamSizeIn ? (parseInt(teamSizeIn.value) || null) : null,
+      };
+      if (!profile.name) { showMessage('League name required', 'bad'); return; }
+      const next = editing ? leagues.map((item, i) => i === idx ? profile : item) : leagues.concat([profile]);
+      const result = await api('/api/leagues', { leagues: next });
+      if (!result.ok) { showMessage('Save failed: ' + (result.data.error || 'unknown'), 'bad'); return; }
+      state.leagues = next;
+      showMessage(editing ? 'League saved' : 'League added', 'ok');
+      onSaved();
+    },
+    saveLabel: editing ? 'Save league' : 'Add league',
+    title: editing ? 'Edit league profile' : 'Add league profile',
+    subtitle: 'League settings',
+    description: editing ? 'Edit existing league settings' : 'Create a new league profile',
+    hideQuickPicks: true,
+    allowZeroDuration: true,
+    bottomExtra,
+  });
+
+  // Pre-populate the shared form from editLeague (editing) or defaults (new).
+  const inputs = qf.inputs;
+  inputs.minutes.value = String(editLeague.game_duration_minutes || '');
+  inputs.pregameMin.value = formatMinutes(editLeague.pregame_countdown_seconds || 0);
+  inputs.endCount.value = String(editLeague.end_count || '');
+  inputs.stonesPerEnd.value = String(editLeague.stones_per_end || '');
+  inputs.untimedEnds.value = String(editLeague.untimed_ends || '');
+  inputs.countdownSecondsBefore.value = String(Math.round((editLeague.countdown_seconds_before || 0) / 60));
+  inputs.name.value = editLeague.name || '';
+  inputs.completed.value = editLeague.header_text || '';
+  qf.setToggleState(qf.toggles.paceBtn, !!editLeague.pace_enabled);
+  qf.setToggleState(qf.toggles.showProgressBtn, !!editLeague.show_progress_through_end);
+  qf.setToggleState(qf.toggles.replaceBtn, !!editLeague.replace_conflicts);
+  qf.setToggleState(qf.toggles.untimedTotalBtn, !!editLeague.total_time_includes_untimed_ends);
+  const pregameOn = !!(editLeague.pregame_countdown_seconds || 0);
+  qf.setPregame(pregameOn);
+  // Relay on/off + duration per output group.
+  const allNames = RELAY_NAMES();
+  [[0, 'start_relays', 'start_duration'], [1, 'middle_relays', 'middle_duration'], [2, 'end_relays', 'end_duration']].forEach(([g, relayKey, durKey]) => {
+    const { btns, durs } = qf.relayGroups[g];
+    const names = Array.isArray(editLeague[relayKey]) ? editLeague[relayKey] : [];
+    const duration = editLeague[durKey] || 0;
+    btns.forEach((btn, i) => {
+      const on = names.includes(allNames[i]);
+      btn.className = 'check-toggle ' + (on ? 'on' : 'off');
+      btn.setAttribute('aria-pressed', String(on));
+      btn._durWrap.style.display = on ? '' : 'none';
+      durs[i].value = on && duration != null ? formatSeconds(duration) : '';
+    });
+  });
+  qf.refreshPreview();
+
+  const editCard = el('div', { class: 'card league-edit' },
+    el('div', { class: 'section-title' }, editing ? 'Edit league profile' : 'Add league profile'),
+    el('p', { class: 'muted small', style: 'margin: 0 0 10px' },
+      editing ? 'Edit existing league settings' : 'Create a new league profile'),
+    qf
   );
-  
+
   // Insert/replace the edit card in the leagues tab
   const root = $('tab-leagues');
   const existing = root.querySelector('.league-edit');
   if (existing) existing.replaceWith(editCard);
   else root.appendChild(editCard);
-  
+
   // Focus name field
-  setTimeout(() => game.inputs.name.focus(), 0);
+  setTimeout(() => inputs.name.focus(), 0);
 }
 
 // ---- leagues tab -----------------------------------------------------------
