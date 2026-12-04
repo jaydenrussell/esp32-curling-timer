@@ -148,6 +148,29 @@ main {
   .bottom-nav button { min-height: 48px; }
 }
 
+/* Settings sub-navigation (General / Display / Outputs / Add-ons / Diagnostics) */
+.settings-tabs {
+  display: flex; flex-wrap: wrap; gap: 4px;
+  position: sticky; top: 56px; z-index: 125;
+  margin: 0 0 12px; padding: 6px;
+  border-radius: 14px;
+  background: rgba(7, 24, 42, 0.85);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  box-shadow: var(--shadow);
+}
+.settings-tabs button {
+  flex: 1 1 auto; border-radius: 10px; padding: 7px 12px; min-height: 34px;
+  border: 1px solid transparent; background: transparent; color: var(--muted);
+  font-size: 12px; font-weight: 600; cursor: pointer;
+  transition: all .15s ease; white-space: nowrap;
+}
+.settings-tabs button:hover { background: rgba(255,255,255,0.06); color: var(--text); }
+.settings-tabs button.active { background: var(--primary-soft); color: var(--text-strong); border-color: rgba(34,211,238,0.35); }
+.settings-tabs button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.settings-panel.hidden { display: none; }
+
 .card, .hero, .addon-card {
   border-radius: var(--radius-lg); padding: 16px; margin: 0 0 10px;
   display: flex; flex-direction: column; gap: 10px;
@@ -803,7 +826,7 @@ const TABS = [
   ['config', '⚙️', 'Settings']
 ];
 const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, model: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null,
-                configOriginal: null, configValues: null, configVersion: null, configDirty: false, editingLeagueIdx: null, leagues: null, upcomingOpen: false };
+                configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false };
 
 // HDMI progress geometry: 1224px inner track, fixed band x/width pairs and
 // 4px divider x positions. Shared by the mirror builder and the 1 Hz fill.
@@ -2143,14 +2166,14 @@ function renderStatus() {
   // browser model (scheduling edits) or on the device (quick start), then keep
   // only games that have not finished yet (start in the future or in progress).
   const todayIsoStr = isoOffset(0);
+  if (!state.model) loadSettings();  // model may be null after a config save; reload it
   const deviceToday = (s.today && Array.isArray(s.today.entries)) ? s.today.entries : [];
   const modelToday = entriesForDate(state.model, todayIsoStr);
   const byStart = new Map();
   for (const e of deviceToday) byStart.set(e.start, e);
   for (const e of modelToday) byStart.set(e.start, e); // model wins on conflict
-  const nowSecs2 = secondsNow();
   const todayEntries = [...byStart.values()]
-    .filter((e) => e.buzzer == null || e.buzzer >= nowSecs2)
+    .filter((e) => (e.start != null && e.start >= nowSecs) || (e.buzzer != null && e.buzzer >= nowSecs))
     .sort((a, b) => a.start - b.start);
   const todayRows = todayEntries.map((e) => {
     return el('div', { class: 'log-row' },
@@ -2167,7 +2190,7 @@ function renderStatus() {
       el('span', { class: 'pill' }, todayEntries.length ? `${todayEntries.length} game${todayEntries.length === 1 ? '' : 's'}` : 'none')),
     todayEntries.length
       ? el('div', { class: 'log-list' }, ...todayRows)
-      : el('p', { class: 'muted', style: 'margin:0' }, 'No games scheduled today.'));
+      : el('p', { class: 'muted', style: 'margin:0' }, "No upcoming games today. Add games in Scheduling and Save & apply."));
 
   // ---- History log (today + previous 4 days) — one line per game ----
   const history = [];
@@ -3458,15 +3481,10 @@ async function renderConfig() {
     document.body.append(el('datalist', { id: 'pygame-colors' },
       PYGAME_COLORS.map((color) => el('option', { value: color }))));
   }
-  const nodes = [];
-  let currentGroup = null;
+  const buckets = { 'Global Settings': [], 'Display': [], 'Output Configuration': [] };
   for (const section of CONFIG_SECTIONS) {
     if (section.title === 'Manual trigger (pushbutton)' && !isAddonEnabled('pushbutton'))
       continue;
-    if (section.group !== currentGroup) {
-      currentGroup = section.group;
-       nodes.push(el('div', { class: 'section-title', style: 'margin: 8px 0 0; font-size: 12px' }, currentGroup));
-    }
     let fields = section.fields;
     if (section.title === 'Relays') {
       const count = state.configValues['config.relay_count'] || 0;
@@ -3567,28 +3585,50 @@ async function renderConfig() {
     }
     const noGrid = isPregameSection || section.title === 'Live Display Scaling' ||
       section.group.startsWith('Output Configuration');
-    nodes.push(el('div', { class: 'card' },
-      el('div', { class: 'section-title' }, section.group),
+    const card = el('div', { class: 'card' },
       el('h3', {}, section.title),
       section.hint ? el('p', { class: 'muted small', style: 'margin: 0' }, section.hint) : null,
       el('div', { class: noGrid ? '' : 'grid2' }, fieldNodes),
-      section.group.startsWith('Output Configuration') ? isAddonEnabled('relays') ? el('button', { class: 'btn primary', onclick: (e) => testRelay(section.title, e.target) }, 'Test') : null : null));
+      section.group.startsWith('Output Configuration') ? isAddonEnabled('relays') ? el('button', { class: 'btn primary', onclick: (e) => testRelay(section.title, e.target) }, 'Test') : null : null);
+    (buckets[section.group] || buckets['Global Settings']).push(card);
   }
+  // Settings sub-tabs break the long page into focused sections.
+  const CONFIG_TABS = [
+    ['general', 'General'],
+    ['display', 'Display'],
+    ['outputs', 'Outputs'],
+    ['addons', 'Add-ons'],
+    ['diagnostics', 'Diagnostics']
+  ];
+  if (!CONFIG_TABS.some(([id]) => id === state.configTab)) state.configTab = 'general';
+  const subBar = el('div', { class: 'settings-tabs', role: 'tablist' },
+    ...CONFIG_TABS.map(([id, label]) =>
+      el('button', { type: 'button', role: 'tab', 'aria-selected': String(id === state.configTab),
+        class: id === state.configTab ? 'active' : '',
+        onclick: () => { state.configTab = id; renderConfig(); } }, label)));
+
+  const panel = (id) => el('div', { class: 'settings-panel' + (id === state.configTab ? '' : ' hidden'), role: 'tabpanel' });
+  const generalPanel = panel('general');
+  const displayPanel = panel('display');
+  const outputsPanel = panel('outputs');
+  const addonsPanel = panel('addons');
+  const diagPanel = panel('diagnostics');
+  generalPanel.append(...buckets['Global Settings']);
+  displayPanel.append(...buckets['Display']);
+  outputsPanel.append(...buckets['Output Configuration']);
+  const addonsMount = el('div', { id: 'addons-mount' });
+  addonsPanel.append(addonsMount);
+  const diagMount = el('div', { id: 'diagnostics-mount' });
+  diagPanel.append(diagMount);
+
   $('tab-config').replaceChildren(
     el('div', { class: 'page-head' },
       el('div', {}, el('div', { class: 'section-title' }, 'Settings')),
-      el('span', { class: 'pill' }, 'Device config')));
-  renderAddonMarketplace();
-  $('tab-config').append(...nodes);
-  // Advanced diagnostics (display test, clock, logs, backups) tucked into a
-  // collapsible section so it no longer needs its own top-level menu item.
-  const diagMount = el('div', { id: 'diagnostics-mount' });
-  $('tab-config').append(el('details', { class: 'card fold' },
-    el('summary', {},
-      el('span', { class: 'chevron', 'aria-hidden': 'true' }, '▸'),
-      el('span', { class: 'section-title', style: 'margin:0' }, 'Advanced diagnostics')),
-    el('div', { class: 'fold-body' }, diagMount)));
-  renderDiagnostics();
+      el('span', { class: 'pill' }, 'Device config')),
+    subBar,
+    generalPanel, displayPanel, outputsPanel, addonsPanel, diagPanel);
+  await renderAddonMarketplace();
+  await renderDiagnostics();
 }
 
 async function renderAddonMarketplace() {
@@ -3622,7 +3662,8 @@ async function renderAddonMarketplace() {
         el('span', { class: 'muted small', style: 'margin-left:auto' }, 'Re-detect probes the I2C bus for all add-ons.')),
 
       el('div', { class: 'addon-grid' }));
-    $('tab-config').prepend(market);
+    const mount = document.getElementById('addons-mount');
+    (mount || $('tab-config')).prepend(market);
   }
   const grid = market.querySelector('.addon-grid');
   const det = addonDetection || {};
