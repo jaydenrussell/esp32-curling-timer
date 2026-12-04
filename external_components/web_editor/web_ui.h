@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.025</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.026</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.025</span>
+    <span class="header-version">v2026.12.026</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1521,7 +1521,7 @@ function buildQuickForm(spec = {}) {
     title = 'Quick Game',
     subtitle = 'Ad hoc timer',
     description = 'Click a quick pick to fill the form, then review and press Start game. The preview shows exactly what will be applied.',
-    nameInput,        // external name input (schedule modal shares its league/name field)
+    nameInput,        // external name input (schedule editor shares its league/name field)
     hideQuickPicks = false,
     topExtra = [],    // extra elements inserted after the description (league row, start time, …)
     bottomExtra = [], // extra elements inserted after the preview card (league-specific fields, …)
@@ -2506,8 +2506,8 @@ function newEntry(previous) {
 // Helper: map toggle buttons to relay names by original index (filter reindexes).
 function relayNamesFromToggles(toggles) { return toggles.map((b,i) => b.className.includes('on') ? RELAY_NAMES()[i] : null).filter(Boolean); }
 
-// ---- Open Quick-Game-style modal for adding a scheduled game ----
-function openScheduleGameModal(dayKey, entries, rerender) {
+// ---- Open Quick-Game-style inline editor for adding a scheduled game ----
+function openScheduleGameEditor(dayKey, entries, rerender) {
   // --- timing (schedule-specific) ---
   const startIn = el('input', { type: 'time', step: 60, value: '19:00', placeholder: 'HH:MM' });
 
@@ -2588,7 +2588,7 @@ function openScheduleGameModal(dayKey, entries, rerender) {
     el('div', { class: 'row-actions', style: 'margin: 4px 0; gap: 6px' },
       labelFor('Start time', startIn)));
 
-  let modal;
+  let editorCard;
   const qf = buildQuickForm({
     onSave: (data) => {
       const stSec = parseTime(startIn.value) || 9 * 3600;
@@ -2629,11 +2629,11 @@ function openScheduleGameModal(dayKey, entries, rerender) {
       });
       setDirty(true);
       rerender();
-      document.body.removeChild(modal);
+      if (editorCard) editorCard.remove();
       showMessage('Game added to schedule', 'ok');
     },
     saveLabel: 'Add game',
-    onCancel: () => { if (modal) document.body.removeChild(modal); },
+    onCancel: () => { if (editorCard) editorCard.remove(); },
     title: 'Add new game',
     subtitle: 'Schedule a league game',
     description: 'Pick a league (or enter a custom name), set the start time, then review the settings and press Add game.',
@@ -2647,10 +2647,14 @@ function openScheduleGameModal(dayKey, entries, rerender) {
   qf.applyDefaults();
   qf.refreshPreview();
 
-  const body = el('div', { class: 'modal-card', style: 'max-width:640px;width:100%;padding:20px' }, qf);
-
-  modal = el('div', { class: 'modal show' }, el('div', { class: 'modal-backdrop' }), body);
-  document.body.append(modal);
+  // Inline editor card (same pattern as Quick Game / League) — inserted at the
+  // top of the schedule tab, not a modal overlay. Replaces any existing editor.
+  const root = $('tab-schedule');
+  const existing = root.querySelector('.schedule-game-edit');
+  if (existing) existing.remove();
+  editorCard = el('div', { class: 'card schedule-game-edit' }, qf);
+  root.insertBefore(editorCard, root.firstChild);
+  editorCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 
@@ -2906,7 +2910,7 @@ function renderSchedule() {
       badge: day === todayWeekday ? el('span', { class: 'pill ok' }, 'today') : null,
       body: [entryList(entries, state.leagues, renderSchedule),
         el('div', { class: 'row-actions' },
-          el('button', { class: 'btn', onclick: () => openScheduleGameModal(day, entries, renderSchedule) }, '+ Add game'),
+          el('button', { class: 'btn', onclick: () => openScheduleGameEditor(day, entries, renderSchedule) }, '+ Add game'),
           el('span', { class: 'spacer' }), copyTo)] }));
   }
   const excContainer = el('div', { class: 'stack', style: 'margin-top: 4px' });
@@ -2983,7 +2987,7 @@ function renderExceptions() {
           oninput: (event) => { day.note = event.target.value.trim(); noteText.textContent = day.note; setDirty(true); } }),
         entryList(day.entries, state.leagues, renderExceptions),
         el('div', { class: 'row-actions' },
-          el('button', { class: 'btn', onclick: () => openScheduleGameModal(day.date, day.entries, renderExceptions) }, '+ Add game'),
+          el('button', { class: 'btn', onclick: () => openScheduleGameEditor(day.date, day.entries, renderExceptions) }, '+ Add game'),
           el('span', { class: 'spacer' }),
           el('button', { class: 'btn danger', title: 'Delete this date', onclick: () => {
             if (!confirm(`Delete the exception for ${day.date}? The weekly schedule will apply again.`)) return;
