@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.022</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.023</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.022</span>
+    <span class="header-version">v2026.12.023</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1530,7 +1530,6 @@ function buildQuickForm(spec = {}) {
 
   const minutes = minuteInput({ max: 179, value: '0', 'aria-label': 'Full game time in minutes' });
   const name = nameInput || el('input', { type: 'text', maxlength: 60, placeholder: 'QUICK START', 'aria-label': 'Name shown on display' });
-  const completed = el('input', { type: 'text', maxlength: 120, placeholder: 'Default completion message', 'aria-label': 'Completed message' });
   const pregameMin = minuteInput({ max: 60, value: '5', 'aria-label': 'Pre-game countdown in minutes' });
   const stonesPerEnd = el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric', value: '8', 'aria-label': 'Stones per end' });
   const endCount = el('input', { type: 'number', min: 1, max: 12, step: 1, inputmode: 'numeric', value: '8', 'aria-label': 'Total number of ends' });
@@ -1685,7 +1684,6 @@ function buildQuickForm(spec = {}) {
     preview.replaceChildren(
       el('div', { class: 'section-title', style: 'margin:0 0 10px' }, 'Preview — settings that will be applied'),
       previewLine('Pre-Game Countdown', pregameBtn.className.includes('on') ? (formatMinutes(minutesToSeconds(pregameMin.value) || 0) + ' min') : 'Off'),
-      previewLine('Completed message', completed.value.trim() || 'Default'),
       previewLine('Pace of play', boolIcon(paceBtn.className.includes('on'))),
       previewLine('Progress through end', boolIcon(showProgressBtn.className.includes('on'))),
       previewLine('Replace same-time games', boolIcon(replaceBtn.className.includes('on'))),
@@ -1729,7 +1727,7 @@ function buildQuickForm(spec = {}) {
   };
 
   const wire = (input) => { input.addEventListener('input', refreshPreview); input.addEventListener('change', refreshPreview); };
-  wire(minutes); wire(pregameMin); wire(completed); wire(countdownSecondsBefore);
+  wire(minutes); wire(pregameMin); wire(countdownSecondsBefore);
   minutes.addEventListener('input', syncQuickExpirationLimits);
   countdownSecondsBefore.addEventListener('input', syncQuickExpirationLimits);
   [pregameBtn, paceBtn, showProgressBtn, replaceBtn].forEach(b => { b.addEventListener('click', refreshPreview); });
@@ -1751,7 +1749,6 @@ function buildQuickForm(spec = {}) {
     id,
     label,
     name: name.value.trim() || label,
-    game_completed: completed.value.trim() || null,
     minutes: quickPresetNumber(minutes.value, 0, 0, 179),
     pregame_minutes: quickPresetNumber(pregameMin.value, 0, 0, 60),
     countdown_seconds_before: minutesToSeconds(countdownSecondsBefore.value) || 0,
@@ -1786,7 +1783,6 @@ function buildQuickForm(spec = {}) {
     if (!preset) return;
     minutes.value = String(preset.minutes);
     name.value = preset.name || '';
-    completed.value = preset.game_completed || '';
     pregameMin.value = String(preset.pregame_minutes);
     stonesPerEnd.value = String(preset.stones_per_end);
     endCount.value = String(preset.end_count);
@@ -1927,7 +1923,6 @@ function buildQuickForm(spec = {}) {
       if (!Number.isFinite(minutesVal) || minutesVal < 0) { showMessage('Game time must be a number of minutes (0 or more)'); return; }
       const seconds = Math.round(minutesVal * 60);
       if (!allowZeroDuration && seconds < 1) { showMessage('Enter a game duration greater than 0 minutes'); return; }
-      const completedMessage = completed.value.trim();
       onSave({
         seconds,
         name: name.value.trim() || null,
@@ -1943,12 +1938,16 @@ function buildQuickForm(spec = {}) {
         end_count: Number(endCount.value) || 8,
         stones_per_end: Number(stonesPerEnd.value) || 8,
         untimed_ends: Number(untimedEnds.value) || 0,
-        ...(completedMessage ? { game_completed: completedMessage } : {}),
       });
     } },
     el('div', { class: 'page-head' },
       el('div', {}, el('div', { class: 'section-title' }, title)),
       el('span', { class: 'pill' }, subtitle)),
+    // Name shown on display — top right, directly under the pill (Quick Game / League).
+    // Schedule passes its own nameInput (league dropdown + custom name) via topExtra.
+    !nameInput && el('div', { class: 'row-actions', style: 'margin: 6px 0 12px; justify-content: flex-end' },
+      el('div', { class: 'field', style: 'min-width: 240px; margin: 0' },
+        labelFor('Name shown on display', name, 'name'))),
     el('p', { class: 'muted small', style: 'margin: 0' }, description),
     // Presets section - keep at the very top per requirements
     !hideQuickPicks && el('div', { class: 'card', style: 'margin: 0; padding: 14px' },
@@ -1967,8 +1966,7 @@ function buildQuickForm(spec = {}) {
 
     // Main game settings — field order:
     // Pre-Game Countdown, Full Game Time, Game Countdown Warning,
-    // Total Number of Ends, Stones Per End, Ends after Game Countdown Warning,
-    // Name/Completed Message + Countdown wording hold (last grid2 group)
+    // Total Number of Ends, Stones Per End, Ends after Game Countdown Warning
     el('div', { id: 'pregameField', class: 'field', style: 'margin-bottom: 10px; display:' + (pregameOn ? '' : 'none') },
       labelFor('Pre-Game Countdown (minutes)', pregameMin)),
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
@@ -1982,11 +1980,6 @@ function buildQuickForm(spec = {}) {
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Ends after Game Countdown Warning', untimedEnds),
       el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Number of ends to complete after Game Countdown Warning. Finish the current end and play the number of ends set here — usually 1 end is common.')),
-    !nameInput && el('div', { class: 'grid2', style: 'gap: 12px' },
-      el('div', { class: 'field' },
-        labelFor('Name shown on display', name, 'name')),
-      el('div', { class: 'field' },
-        labelFor('Completed Message (optional)', completed, 'completed'))),
     // Outputs card
     el('div', { class: 'card', style: 'margin: 0; padding: 14px' },
       el('div', { class: 'section-title', style: 'margin-bottom: 4px' }, 'Outputs'),
@@ -2047,7 +2040,7 @@ function buildQuickForm(spec = {}) {
   };
   renderQuickPicks();
   refreshPreview();
-  form.inputs = { minutes, pregameMin, countdownSecondsBefore, stonesPerEnd, endCount, untimedEnds, name, completed };
+  form.inputs = { minutes, pregameMin, countdownSecondsBefore, stonesPerEnd, endCount, untimedEnds, name };
   form.toggles = { pregameBtn, paceBtn, showProgressBtn, untimedTotalBtn, replaceBtn };
   form.relayGroups = [
     { btns: startToggles, durs: startDurs },
@@ -2557,30 +2550,36 @@ function openScheduleGameModal(dayKey, entries, rerender) {
   }
 
   // --- shared game form (same layout as Quick Game) ---
-  // League dropdown from existing leagues
+  // Custom display-name text box — hidden unless "Custom display name…" is picked.
+  const nameIn = el('input', { type: 'text', maxlength: 60, placeholder: 'Name shown on display', 'aria-label': 'Name shown on display' });
+  const customNameWrap = el('div', { style: 'flex:1; min-width:0; display:none' },
+    labelFor('Name shown on display', nameIn));
+
+  // League / display-name dropdown from existing leagues.
   const leagueSelect = el('select', { onchange: (event) => {
     const value = event.target.value;
     if (value === '__custom__') {
       selectedLeague = null;
-      qf.inputs.name.value = '';
+      customNameWrap.style.display = '';
+      nameIn.value = '';
+      nameIn.focus();
     } else {
       const league = (state.leagues || []).find((l) => l.name === value);
       selectedLeague = league || null;
-      if (league) {
-        syncLeagueIntoForm(league);
-      } else {
-        qf.inputs.name.value = '';
-      }
+      customNameWrap.style.display = 'none';
+      nameIn.value = league ? (league.name || '') : '';
+      if (league) syncLeagueIntoForm(league);
     }
+    qf.refreshPreview();
   } });
   leagueSelect.append(el('option', { value: '' }, '—'));
   ;(state.leagues || []).forEach((l) => { leagueSelect.append(el('option', { value: l.name }, l.name)); });
-  leagueSelect.append(el('option', { value: '__custom__' }, 'Custom league…'));
+  leagueSelect.append(el('option', { value: '__custom__' }, 'Custom display name…'));
 
-  // League row: dropdown only — the game name input lives inside the shared form
-  // below, exactly like Quick Game (Name + Completed Message side by side).
+  // League / display name row: dropdown + (conditional) custom name box, same line.
   const leagueRow = el('div', { class: 'row-actions', style: 'margin: 12px 0; gap: 12px; align-items: center' },
-    el('div', { style: 'flex:1' }, labelFor('League', leagueSelect)));
+    el('div', { style: 'flex:1' }, labelFor('League / display name', leagueSelect)),
+    customNameWrap);
 
   // Start time (own row)
   const startTimeRow = el('div', { class: 'row-actions', style: 'margin: 12px 0; gap: 12px' },
@@ -2606,7 +2605,7 @@ function openScheduleGameModal(dayKey, entries, rerender) {
         start: stSec,
         buzzer: buzzerSec,
         name: data.name || (league ? league.name : null),
-        game_completed: data.game_completed || (league ? league.header_text : null),
+        game_completed: league ? league.header_text : null,
         pace_of_play: data.pace_of_play ? true : null,
         pace_unit_duration: null,
         quick: false,
@@ -2637,6 +2636,7 @@ function openScheduleGameModal(dayKey, entries, rerender) {
     subtitle: 'Schedule a league game',
     description: 'Pick a league (or enter a custom name), set the start time, then review the settings and press Add game.',
     hideQuickPicks: true,
+    nameInput: nameIn,
     topExtra: [leagueRow, startTimeRow],
   });
 
@@ -3985,7 +3985,7 @@ function openLeagueModal(league, leagues, onSaved) {
         name: editLeague.name || data.name || '',
         game_duration_minutes: data.gameMinutes || 0,
         pregame_countdown_seconds: data.pregame_countdown || 0,
-        header_text: data.game_completed || null,
+        header_text: editLeague.header_text || null,
         countdown_seconds_before: data.countdown_seconds_before || 0,
         stones_per_end: data.stones_per_end || 8,
         end_count: data.end_count || 8,
@@ -4030,7 +4030,6 @@ function openLeagueModal(league, leagues, onSaved) {
   inputs.untimedEnds.value = String(editLeague.untimed_ends || '');
   inputs.countdownSecondsBefore.value = String(Math.round((editLeague.countdown_seconds_before || 0) / 60));
   inputs.name.value = editLeague.name || '';
-  inputs.completed.value = editLeague.header_text || '';
   qf.setToggleState(qf.toggles.paceBtn, !!editLeague.pace_enabled);
   qf.setToggleState(qf.toggles.showProgressBtn, !!editLeague.show_progress_through_end);
   qf.setToggleState(qf.toggles.replaceBtn, !!editLeague.replace_conflicts);
