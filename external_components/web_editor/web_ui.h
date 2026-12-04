@@ -761,7 +761,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.037</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.038</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -791,7 +791,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.037</span>
+    <span class="header-version">v2026.12.038</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2228,17 +2228,22 @@ function renderStatus() {
             el('button', { class: 'btn icon sm', type: 'button', title: 'Edit in schedule', onclick: () => openScheduleDay(todayIsoStr) }, '✎'))))
         : el('p', { class: 'muted small', style: 'margin:0' }, 'No games scheduled today.')));
 
-  // ---- History log (previous 4 days) — one line per game ----
+  // ---- History log (today + previous 4 days) — one line per game ----
   const history = [];
-  for (let off = -1; off >= -4; off--) {
+  for (let off = 0; off >= -4; off--) {
     const iso = isoOffset(off);
     for (const e of entriesForDate(state.model, iso)) {
       const base = `${iso}/${e.start}`;
       const anyFired = firedSet.has(base + '/start') || firedSet.has(base + '/countdown') || firedSet.has(base + '/buzzer');
       const warnSecs = e.countdown_seconds_before != null ? e.countdown_seconds_before : globalWarn;
       const warnAt = (warnSecs != null && warnSecs > 0) ? e.buzzer - warnSecs : null;
-      const status = anyFired ? 'fired' : 'missed';
-      const icon = anyFired ? '✓' : '✗';
+      const isFuture = off === 0 && e.start > nowSecs;
+      const inProgress = off === 0 && e.start <= nowSecs && nowSecs <= e.buzzer;
+      let status, icon;
+      if (anyFired) { status = 'fired'; icon = '✓'; }
+      else if (inProgress || (off === 0 && cur && cur.start === e.start)) { status = 'live'; icon = '▶'; }
+      else if (isFuture) { status = 'scheduled'; icon = '·'; }
+      else { status = 'missed'; icon = '✗'; }
       history.push({ iso, start: e.start, warnAt, name: e.name || e.league || 'Game', quick: e.quick, status, icon });
     }
   }
@@ -2246,7 +2251,7 @@ function renderStatus() {
   const historyCard = el('div', { class: 'card' },
     el('div', { class: 'page-head' },
       el('div', {}, el('div', { class: 'section-title' }, 'History')),
-      el('span', { class: 'pill' }, 'Previous 4 days')),
+      el('span', { class: 'pill' }, 'Today + previous 4 days')),
     history.length
       ? el('div', { class: 'log-list' }, ...history.map((h) => el('div', { class: 'log-row ' + h.status },
           el('span', { class: 'log-day' }, dayLabel(h.iso)),
