@@ -341,6 +341,10 @@ label.check input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-
 .log-status.missed { color: var(--bad); }
 .log-status.scheduled { color: var(--text-dim); }
 .log-status.live { color: var(--primary); }
+.log-verdict { margin-left: auto; font-size: 12px; color: var(--muted); text-align: right; }
+.log-verdict.ok { color: var(--ok); }
+.log-verdict.warn { color: var(--warn, #f59e0b); }
+.log-verdict.bad { color: var(--bad); }
 .log-actions { display: flex; gap: 6px; }
 .log-actions .btn.icon { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 details.fold.sched-upcoming > summary .section-title { font-size: 14px; }
@@ -2161,10 +2165,11 @@ function renderStatus() {
   const globalWarn = (state.configValues && state.configValues['config.buzzer.countdown.seconds_before'] != null)
     ? Number(state.configValues['config.buzzer.countdown.seconds_before']) : null;
 
-  // ---- Today's games — upcoming (and in-progress) only; past games live in History ----
-  // Merge both sources by start time so a game shows whether it was added in the
-  // browser model (scheduling edits) or on the device (quick start), then keep
-  // only games that have not finished yet (start in the future or in progress).
+  // ---- Today's games — pull the day's schedule, drop games that already happened ----
+  // The device's s.today.entries IS the schedule for today (entries_for(today));
+  // the browser model is merged in so unsaved scheduling edits also appear. A
+  // game is hidden only once it has ended (both start and buzzer in the past),
+  // since finished games belong in the History log.
   const todayIsoStr = isoOffset(0);
   if (!state.model) loadSettings();  // model may be null after a config save; reload it
   const deviceToday = (s.today && Array.isArray(s.today.entries)) ? s.today.entries : [];
@@ -2173,8 +2178,13 @@ function renderStatus() {
   for (const e of deviceToday) byStart.set(e.start, e);
   for (const e of modelToday) byStart.set(e.start, e); // model wins on conflict
   const todayEntries = [...byStart.values()]
-    .filter((e) => (e.start != null && e.start >= nowSecs) || (e.buzzer != null && e.buzzer >= nowSecs))
-    .sort((a, b) => a.start - b.start);
+    .filter((e) => {
+      const start = Number(e.start), buzzer = Number(e.buzzer);
+      if (!Number.isFinite(start)) return false;
+      const end = Number.isFinite(buzzer) ? buzzer : start;
+      return end >= nowSecs; // keep anything that has not finished yet
+    })
+    .sort((a, b) => Number(a.start) - Number(b.start));
   const todayRows = todayEntries.map((e) => {
     return el('div', { class: 'log-row' },
       el('span', { class: 'log-time' }, time12h(e.start)),
@@ -2383,9 +2393,12 @@ function renderQuickstart() {
 }
 function secondsNow() {
   const s = state.status;
-  if (!s) return 0;
-  const [, time] = s.now.split(' ');
-  return parseTime(time) + Math.floor((performance.now() - state.statusAt) / 1000);
+  if (!s || !s.now) return 0;
+  // s.now is "YYYY-MM-DD HH:MM:SS"; tolerate an ISO 'T' separator too.
+  const parts = String(s.now).split(/[ T]/);
+  const secs = parseTime(parts[parts.length - 1]);
+  if (secs == null) return 0;
+  return secs + Math.floor((performance.now() - state.statusAt) / 1000);
 }
 
 function tick() {
@@ -4068,11 +4081,61 @@ async function renderDiagnostics() {
     backups.length ? backupList : el('p', { class: 'muted', style: 'margin:0' }, 'No backups yet.'),
     backupView);
 
+  // ---- Schedule validation: will today's games actually fire? ----
+  const valS = state.status;
+  let section0;
+  if (!valS || !valS.clock_synced) {
+    section0 = el('div', { class: 'card' },
+      el('div', { class: 'section-title' }, 'Schedule validation'),
+      el('p', { class: 'muted small', style: 'margin:0' },
+        'Open the Live tab once so the device status loads, then return here to validate that today\'s games will fire.'));
+  } else {
+    const vNow = secondsNow();
+    const vFired = new Set(Array.isArray(valS.fired) ? valS.fired : []);
+    const vIso = isoOffset(0);
+    if (!state.model) loadSettings();
+    const vByStart = new Map();
+    for (const e of ((valS.today && Array.isArray(valS.today.entries)) ? valS.today.entries : [])) vByStart.set(e.start, e);
+    for (const e of entriesForDate(state.model, vIso)) vByStart.set(e.start, e);
+    const vGames = [...vByStart.values()].sort((a, b) => Number(a.start) - Number(b.start));
+    const vRows = vGames.map((e) => {
+      const start = Number(e.start), buzzer = Number(e.buzzer);
+      const base = `${vIso}/${start}`;
+      const firedStart = vFired.has(base + '/start');
+      const firedBuzzer = vFired.has(base + '/buzzer');
+      const manual = e.manual_trigger === true;
+      let verdict, cls;
+      if (!valS.enabled) { verdict = 'Blocked — timer is disabled'; cls = 'bad'; }
+      else if (firedBuzzer) { verdict = 'Completed (buzzer fired)'; cls = 'ok'; }
+      else if (vNow < start) {
+        const mins = Math.round((start - vNow) / 60);
+        verdict = `Will fire at ${time12h(start)} (in ~${mins} min)${manual ? ' — needs manual start' : ''}`;
+        cls = manual ? 'warn' : '';
+      } else if (vNow <= buzzer) {
+        verdict = `In progress — buzzer at ${time12h(buzzer)}${manual && !firedStart ? ' (start not yet fired)' : ''}`;
+        cls = 'warn';
+      } else { verdict = `Missed — ${time12h(buzzer)} buzzer passed without firing`; cls = 'bad'; }
+      return el('div', { class: 'log-row ' + cls },
+        el('span', { class: 'log-time' }, time12h(start)),
+        el('span', { class: 'log-name' }, e.name || e.league || 'Game',
+          e.quick ? el('span', { class: 'pill quick' }, 'quick') : null,
+          manual ? el('span', { class: 'pill' }, 'manual') : null),
+        el('span', { class: 'log-verdict ' + cls }, verdict));
+    });
+    section0 = el('div', { class: 'card' },
+      el('div', { class: 'section-title' }, 'Schedule validation'),
+      el('p', { class: 'muted small', style: 'margin:0' },
+        `Checking today (${dayLabel(vIso)}) at ${time12h(vNow)} — timer ${valS.enabled ? 'enabled' : 'DISABLED'}, clock synced. Each game below shows whether the engine will ring it.`),
+      vGames.length
+        ? el('div', { class: 'log-list' }, ...vRows)
+        : el('p', { class: 'muted', style: 'margin:0' }, 'No games scheduled for today.'));
+  }
+
   root.replaceChildren(
     el('div', { class: 'page-head' },
       el('div', {}, el('div', { class: 'section-title' }, 'Diagnostics'), el('h3', {}, 'Display, time, and logs')),
       el('span', { class: 'pill' }, 'Troubleshooting')),
-    el('div', { class: 'stack' }, section1, section2, section3, section4));
+    el('div', { class: 'stack' }, section0, section1, section2, section3, section4));
 }
 
 function relayIds(row) { return row.entries.filter(e => e.btn.className.includes('on')).map(e => e.info.id); }
