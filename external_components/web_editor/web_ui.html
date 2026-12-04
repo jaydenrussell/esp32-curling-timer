@@ -2195,51 +2195,47 @@ function renderStatus() {
   const globalWarn = (state.configValues && state.configValues['config.buzzer.countdown.seconds_before'] != null)
     ? Number(state.configValues['config.buzzer.countdown.seconds_before']) : null;
 
-  // ---- Upcoming (next 7 days) — compact accordion with edit backlinks ----
-  const upcoming = [];
-  for (let off = 0; off <= 6; off++) {
-    const iso = isoOffset(off);
-    for (const e of entriesForDate(state.model, iso)) {
-      if (off === 0 && e.start <= nowSecs) continue; // skip today's already-started
-      upcoming.push({ iso, start: e.start, name: e.name || e.league || 'Game', quick: e.quick });
-    }
-  }
-  upcoming.sort((a, b) => (a.iso === b.iso ? a.start - b.start : (a.iso < b.iso ? -1 : 1)));
+  // ---- Today's games — compact accordion with edit backlinks ----
+  const todayIsoStr = isoOffset(0);
+  const todays = entriesForDate(state.model, todayIsoStr).map((e) => {
+    const base = `${todayIsoStr}/${e.start}`;
+    const anyFired = firedSet.has(base + '/start') || firedSet.has(base + '/countdown') || firedSet.has(base + '/buzzer');
+    const isFuture = e.start > nowSecs;
+    const inProgress = e.start <= nowSecs && nowSecs <= e.buzzer;
+    let status, icon;
+    if (anyFired) { status = 'fired'; icon = '✓'; }
+    else if (inProgress || (cur && cur.start === e.start)) { status = 'live'; icon = '▶'; }
+    else if (isFuture) { status = 'scheduled'; icon = '·'; }
+    else { status = 'missed'; icon = '✗'; }
+    return { start: e.start, name: e.name || e.league || 'Game', quick: e.quick, status, icon };
+  }).sort((a, b) => a.start - b.start);
   const upcomingCard = el('details', { class: 'card fold sched-upcoming', open: !!state.upcomingOpen,
       ontoggle: (event) => { state.upcomingOpen = event.target.open; } },
     el('summary', {},
       el('span', { class: 'chevron', 'aria-hidden': 'true' }, '▸'),
-      el('span', { class: 'section-title', style: 'margin:0' }, 'Upcoming'),
+      el('span', { class: 'section-title', style: 'margin:0' }, "Today's games"),
       el('span', { style: 'flex:1' }),
-      el('span', { class: 'fold-count muted' }, upcoming.length ? `${upcoming.length} game${upcoming.length === 1 ? '' : 's'}` : 'none')),
+      el('span', { class: 'fold-count muted' }, todays.length ? `${todays.length} game${todays.length === 1 ? '' : 's'}` : 'none')),
     el('div', { class: 'fold-body' },
-      upcoming.length
-        ? el('div', { class: 'log-list' }, ...upcoming.map((u) => el('div', { class: 'log-row' },
-            el('span', { class: 'log-day' }, dayLabel(u.iso)),
+      todays.length
+        ? el('div', { class: 'log-list' }, ...todays.map((u) => el('div', { class: 'log-row ' + u.status },
             el('span', { class: 'log-time' }, shortTime(u.start)),
             el('span', { class: 'log-name' }, u.name, u.quick ? el('span', { class: 'pill quick' }, 'quick') : null),
-            el('button', { class: 'btn icon sm', type: 'button', title: 'Edit in schedule', onclick: () => openScheduleDay(u.iso) }, '✎'))))
-        : el('p', { class: 'muted small', style: 'margin:0' }, 'No upcoming games in the next 7 days.')));
+            el('span', { class: 'log-status ' + u.status, title: u.status }, u.icon),
+            el('button', { class: 'btn icon sm', type: 'button', title: 'Edit in schedule', onclick: () => openScheduleDay(todayIsoStr) }, '✎'))))
+        : el('p', { class: 'muted small', style: 'margin:0' }, 'No games scheduled today.')));
 
-  // ---- History log (today + previous 4 days) — one line per game ----
+  // ---- History log (previous 4 days) — one line per game ----
   const history = [];
-  for (let off = 0; off >= -4; off--) {
+  for (let off = -1; off >= -4; off--) {
     const iso = isoOffset(off);
     for (const e of entriesForDate(state.model, iso)) {
       const base = `${iso}/${e.start}`;
-      const firedStart = firedSet.has(base + '/start');
-      const firedWarn = firedSet.has(base + '/countdown');
-      const firedBuzzer = firedSet.has(base + '/buzzer');
-      const anyFired = firedStart || firedWarn || firedBuzzer;
+      const anyFired = firedSet.has(base + '/start') || firedSet.has(base + '/countdown') || firedSet.has(base + '/buzzer');
       const warnSecs = e.countdown_seconds_before != null ? e.countdown_seconds_before : globalWarn;
       const warnAt = (warnSecs != null && warnSecs > 0) ? e.buzzer - warnSecs : null;
-      const isFuture = off === 0 && e.start > nowSecs;
-      const inProgress = off === 0 && e.start <= nowSecs && nowSecs <= e.buzzer;
-      let status, icon;
-      if (isFuture) { status = 'scheduled'; icon = '·'; }
-      else if (anyFired) { status = 'fired'; icon = '✓'; }
-      else if (inProgress || (cur && cur.start === e.start)) { status = 'live'; icon = '▶'; }
-      else { status = 'missed'; icon = '✗'; }
+      const status = anyFired ? 'fired' : 'missed';
+      const icon = anyFired ? '✓' : '✗';
       history.push({ iso, start: e.start, warnAt, name: e.name || e.league || 'Game', quick: e.quick, status, icon });
     }
   }
@@ -2247,7 +2243,7 @@ function renderStatus() {
   const historyCard = el('div', { class: 'card' },
     el('div', { class: 'page-head' },
       el('div', {}, el('div', { class: 'section-title' }, 'History')),
-      el('span', { class: 'pill' }, 'Last 5 days')),
+      el('span', { class: 'pill' }, 'Previous 4 days')),
     history.length
       ? el('div', { class: 'log-list' }, ...history.map((h) => el('div', { class: 'log-row ' + h.status },
           el('span', { class: 'log-day' }, dayLabel(h.iso)),
@@ -2255,7 +2251,7 @@ function renderStatus() {
           el('span', { class: 'log-time dim' }, h.warnAt != null ? shortTime(h.warnAt) : '—'),
           el('span', { class: 'log-name' }, h.name, h.quick ? el('span', { class: 'pill quick' }, 'quick') : null),
           el('span', { class: 'log-status ' + h.status, title: h.status }, h.icon))))
-      : el('p', { class: 'muted', style: 'margin:0' }, 'No games in the last 5 days.'));
+      : el('p', { class: 'muted', style: 'margin:0' }, 'No games in the previous 4 days.'));
 
   $('tab-status').querySelector('#status-today').replaceChildren(upcomingCard, historyCard);
    const sm = state.status || {};
