@@ -2240,7 +2240,7 @@ function renderStatus() {
       if (anyFired) { status = 'fired'; icon = '✓'; }
       else if (inProgress || (off === 0 && cur && cur.start === e.start)) { status = 'live'; icon = '▶'; }
       else if (isFuture) { status = 'scheduled'; icon = '·'; }
-      else { status = 'missed'; icon = '✗'; }
+      else { status = ''; icon = ''; }  // past & unfired: a log entry, no alarm needed
       history.push({ iso, start: e.start, warnAt, name: e.name || e.league || 'Game', quick: e.quick, status, icon });
     }
   }

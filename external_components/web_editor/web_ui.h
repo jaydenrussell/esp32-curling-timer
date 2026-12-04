@@ -761,7 +761,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.038</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.039</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -791,7 +791,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.038</span>
+    <span class="header-version">v2026.12.039</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2243,7 +2243,7 @@ function renderStatus() {
       if (anyFired) { status = 'fired'; icon = '✓'; }
       else if (inProgress || (off === 0 && cur && cur.start === e.start)) { status = 'live'; icon = '▶'; }
       else if (isFuture) { status = 'scheduled'; icon = '·'; }
-      else { status = 'missed'; icon = '✗'; }
+      else { status = ''; icon = ''; }  // past & unfired: a log entry, no alarm needed
       history.push({ iso, start: e.start, warnAt, name: e.name || e.league || 'Game', quick: e.quick, status, icon });
     }
   }
