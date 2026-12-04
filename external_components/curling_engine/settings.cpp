@@ -1320,6 +1320,20 @@ static bool parse_schedules_into(const YamlValue &src,
         }
         g.end_relays_override = std::move(relays);
       }
+      if (entry_v.has("middle_relays")) {
+        const YamlValue *v = require_(&entry_v, "middle_relays", YType::Seq, where.c_str(), err);
+        if (v == nullptr)
+          return false;
+        std::vector<std::string> relays;
+        for (const auto &item : v->seq) {
+          if (item.type != YType::Str) {
+            *err = "'middle_relays' entries must be relay names for " + day;
+            return false;
+          }
+          relays.push_back(item.s);
+        }
+        g.middle_relays_override = std::move(relays);
+      }
       if (entry_v.has("start_duration")) {
         const YamlValue *v = require_(&entry_v, "start_duration", YType::Int, where.c_str(), err);
         if (v == nullptr)
@@ -1337,6 +1351,16 @@ static bool parse_schedules_into(const YamlValue &src,
         g.end_duration_override = static_cast<int>(v->i);
         if (*g.end_duration_override < 0) {
           *err = "'end_duration' cannot be negative for " + day;
+          return false;
+        }
+      }
+      if (entry_v.has("middle_duration")) {
+        const YamlValue *v = require_(&entry_v, "middle_duration", YType::Int, where.c_str(), err);
+        if (v == nullptr)
+          return false;
+        g.middle_duration_override = static_cast<int>(v->i);
+        if (*g.middle_duration_override < 0) {
+          *err = "'middle_duration' cannot be negative for " + day;
           return false;
         }
       }
@@ -1923,6 +1947,10 @@ bool PiTimerSettings::parse_settings_text(const std::string &text, const std::st
           parse_relay_seq(*er, "end_relays", "league", &lp.end_relays, err);
         if (const YamlValue *ed = lv.find("end_duration"); ed && ed->type == YType::Int)
           lp.end_duration = static_cast<int>(ed->i);
+        if (const YamlValue *mr = lv.find("middle_relays"); mr && mr->type == YType::Seq)
+          parse_relay_seq(*mr, "middle_relays", "league", &lp.middle_relays, err);
+        if (const YamlValue *md = lv.find("middle_duration"); md && md->type == YType::Int)
+          lp.middle_duration = static_cast<int>(md->i);
         if (const YamlValue *mt = lv.find("manual_trigger"); mt && mt->type == YType::Bool)
           lp.manual_trigger = mt->b;
         if (const YamlValue *rl = lv.find("relays"); rl) {
@@ -1968,6 +1996,10 @@ bool PiTimerSettings::parse_settings_text(const std::string &text, const std::st
                 g.end_relays_override = lp.end_relays;
               if (!g.end_duration_override.has_value() && lp.end_duration > 0)
                 g.end_duration_override = lp.end_duration;
+              if (!g.middle_relays_override.has_value() && !lp.middle_relays.empty())
+                g.middle_relays_override = lp.middle_relays;
+              if (!g.middle_duration_override.has_value() && lp.middle_duration > 0)
+                g.middle_duration_override = lp.middle_duration;
               break;
             }
     for (auto &day_kv : exceptions)
@@ -1999,6 +2031,10 @@ bool PiTimerSettings::parse_settings_text(const std::string &text, const std::st
                 g.end_relays_override = lp.end_relays;
               if (!g.end_duration_override.has_value() && lp.end_duration > 0)
                 g.end_duration_override = lp.end_duration;
+              if (!g.middle_relays_override.has_value() && !lp.middle_relays.empty())
+                g.middle_relays_override = lp.middle_relays;
+              if (!g.middle_duration_override.has_value() && lp.middle_duration > 0)
+                g.middle_duration_override = lp.middle_duration;
               break;
             }
     valid = true;

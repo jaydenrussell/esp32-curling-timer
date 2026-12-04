@@ -1235,6 +1235,9 @@ ApiResponse PiTimerApi::get_leagues() {
     JsonArray ers = o["end_relays"].to<JsonArray>();
     for (const auto &r : lp.end_relays) ers.add(r.c_str());
     o["end_duration"] = lp.end_duration;
+    JsonArray mrs = o["middle_relays"].to<JsonArray>();
+    for (const auto &r : lp.middle_relays) mrs.add(r.c_str());
+    o["middle_duration"] = lp.middle_duration;
   }
   return from_document(doc);
 }
@@ -1302,6 +1305,17 @@ ApiResponse PiTimerApi::post_leagues(JsonObjectConst data) {
       yaml += "]\n";
     }
     yaml += "    end_duration: " + std::to_string(item["end_duration"].as<int>()) + "\n";
+    if (item["middle_relays"].is<JsonArrayConst>()) {
+      yaml += "    middle_relays: [";
+      bool first = true;
+      for (JsonVariantConst r : item["middle_relays"].as<JsonArrayConst>()) {
+        if (!first) yaml += ", ";
+        first = false;
+        yaml += curling_engine::yaml_quote(r.as<const char *>());
+      }
+      yaml += "]\n";
+    }
+    yaml += "    middle_duration: " + std::to_string(item["middle_duration"].as<int>()) + "\n";
     }
   }
 

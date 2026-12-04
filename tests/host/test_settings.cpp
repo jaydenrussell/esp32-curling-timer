@@ -227,6 +227,37 @@ TEST_CASE("entry countdown_seconds_before overrides league") {
   CHECK(*game.countdown_seconds_before == 300);
 }
 
+TEST_CASE("league middle_relays reach entries") {
+  std::string text(CASE_BASE);
+  text += "leagues:\n  - name: MONDAY GAME\n"
+          "    middle_relays: [RELAY1, RELAY2]\n"
+          "    middle_duration: 7\n";
+  auto r = parse_text(text.c_str());
+  REQUIRE(r.ok);
+  const PiTimerGame &game = r.s.schedules.at("Monday").at(0);
+  REQUIRE(game.middle_relays_override.has_value());
+  CHECK(game.middle_relays_override->size() == 2);
+  CHECK((*game.middle_relays_override)[0] == "RELAY1");
+  REQUIRE(game.middle_duration_override.has_value());
+  CHECK(*game.middle_duration_override == 7);
+}
+
+TEST_CASE("entry middle_relays override league") {
+  std::string text(CASE_BASE);
+  const std::string needle = "    name: MONDAY GAME\n";
+  const size_t at = text.find(needle);
+  REQUIRE(at != std::string::npos);
+  text.insert(at + needle.size(), "    middle_relays: [RELAY4]\n");
+  text += "leagues:\n  - name: MONDAY GAME\n"
+          "    middle_relays: [RELAY1, RELAY2]\n";
+  auto r = parse_text(text.c_str());
+  REQUIRE(r.ok);
+  const PiTimerGame &game = r.s.schedules.at("Monday").at(0);
+  REQUIRE(game.middle_relays_override.has_value());
+  CHECK(game.middle_relays_override->size() == 1);
+  CHECK((*game.middle_relays_override)[0] == "RELAY4");
+}
+
 TEST_CASE("header hold defaults to config") {
   auto r = parse_text(CASE_SUN_DEFAULT_HOLD);
   REQUIRE(r.ok);

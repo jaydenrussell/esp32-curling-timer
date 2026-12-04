@@ -162,8 +162,17 @@ bool bell_tick(const PiTimerSettings &settings, const std::optional<PiTimerGame>
             ? (until <= target && until >= target - BUZZER_GRACE_SECONDS)
             : (since_start >= target && since_start <= target + BUZZER_GRACE_SECONDS);
     if (due && fires("countdown")) {
-      mask |= relays_mask(settings.countdown_relays);
-      apply_relay_durations(settings, "countdown", settings.countdown_relays, out);
+      // Per-game middle_relays override (from league) wins over the global
+      // countdown relays; per-game middle_duration overrides the duration.
+      const std::vector<std::string> *warn_relays = &settings.countdown_relays;
+      if (game->middle_relays_override.has_value() && !game->middle_relays_override->empty())
+        warn_relays = &(*game->middle_relays_override);
+      if (!warn_relays->empty()) {
+        mask |= relays_mask(*warn_relays);
+        int override_d = (game->middle_duration_override.has_value() && *game->middle_duration_override > 0)
+                             ? *game->middle_duration_override : 0;
+        apply_relay_durations(settings, "countdown", *warn_relays, out, override_d);
+      }
     }
   }
   // Buzzer (pitimer buzz_if_due). Per-game end_relays/end_duration override wins.

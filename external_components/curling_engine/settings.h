@@ -86,6 +86,9 @@ struct LeagueProfile {
   int start_duration{0};
   std::vector<std::string> end_relays;
   int end_duration{0};
+  // per-league Game Countdown Warning (middle) output override
+  std::vector<std::string> middle_relays;
+  int middle_duration{0};
   // manual push-button trigger required for games in this league
   bool manual_trigger{false};
 };
@@ -102,8 +105,11 @@ struct PiTimerGame {
   // for how many seconds (absent = use the settings file's buzzer config)
   std::optional<std::vector<std::string>> start_relays_override;
   std::optional<std::vector<std::string>> end_relays_override;
+  // per-entry Game Countdown Warning (middle) output override
+  std::optional<std::vector<std::string>> middle_relays_override;
   std::optional<int> start_duration_override;
   std::optional<int> end_duration_override;
+  std::optional<int> middle_duration_override;
   // quick-start game details
   std::optional<int> end_count;
   std::optional<int> stones_per_end;
