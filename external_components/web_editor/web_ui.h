@@ -754,7 +754,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.050</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.051</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -784,7 +784,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.050</span>
+    <span class="header-version">v2026.12.051</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2635,9 +2635,12 @@ function newEntry(previous) {
 function relayNamesFromToggles(toggles) { return toggles.map((b,i) => b.className.includes('on') ? RELAY_NAMES()[i] : null).filter(Boolean); }
 
 // ---- Open Quick-Game-style inline editor for adding a scheduled game ----
-function openScheduleGameEditor(dayKey, entries, rerender) {
+function openScheduleGameEditor(dayKey, entries, rerender, editIndex) {
+  const editing = Number.isInteger(editIndex);
+  const existing = editing ? entries[editIndex] : null;
   // --- timing (schedule-specific) ---
-  const startIn = el('input', { type: 'time', step: 60, value: '19:00', placeholder: 'HH:MM' });
+  const startIn = el('input', { type: 'time', step: 60,
+    value: existing && existing.start != null ? hms(existing.start).slice(0, 5) : '19:00', placeholder: 'HH:MM' });
 
   let selectedLeague = null;
 
@@ -2676,6 +2679,31 @@ function openScheduleGameEditor(dayKey, entries, rerender) {
     syncRelayGroup(0, league.start_relays, league.start_duration);
     syncRelayGroup(1, league.middle_relays, league.middle_duration);
     syncRelayGroup(2, league.end_relays, league.end_duration);
+    qf.refreshPreview();
+  }
+
+  // Sync an existing schedule entry's values into the quick form (edit mode).
+  function syncEntryIntoForm(entry) {
+    const q = qf.inputs;
+    q.name.value = entry.name || '';
+    if (entry.start != null && entry.buzzer != null && entry.buzzer > entry.start)
+      q.minutes.value = String(Math.round((entry.buzzer - entry.start) / 60));
+    if (entry.pregame_countdown != null) q.pregameMin.value = formatMinutes(entry.pregame_countdown);
+    if (entry.end_count != null) q.endCount.value = String(entry.end_count);
+    if (entry.stones_per_end != null) q.stonesPerEnd.value = String(entry.stones_per_end);
+    if (entry.untimed_ends != null) q.untimedEnds.value = String(entry.untimed_ends);
+    if (entry.countdown_seconds_before != null) q.countdownSecondsBefore.value = String(Math.round(entry.countdown_seconds_before / 60));
+    qf.setToggleState(qf.toggles.paceBtn, !!entry.pace_of_play);
+    qf.setToggleState(qf.toggles.untimedTotalBtn, !!entry.total_time_includes_untimed_ends);
+    qf.setToggleState(qf.toggles.replaceBtn, !!entry.replace_conflicts);
+    qf.setToggleState(qf.toggles.showProgressBtn, entry.show_progress_through_end !== false);
+    const pregameOn = entry.pregame_countdown != null && entry.pregame_countdown > 0;
+    qf.setToggleState(qf.toggles.pregameBtn, pregameOn);
+    const pgField = document.getElementById('pregameField');
+    if (pgField) pgField.style.display = pregameOn ? '' : 'none';
+    syncRelayGroup(0, entry.start_relays, entry.start_duration);
+    syncRelayGroup(1, entry.middle_relays, entry.middle_duration);
+    syncRelayGroup(2, entry.end_relays, entry.end_duration);
     qf.refreshPreview();
   }
 
@@ -2731,7 +2759,7 @@ function openScheduleGameEditor(dayKey, entries, rerender) {
         return;
       }
       const league = selectedLeague || null;
-      entries.push({
+      const entryObj = {
         start: stSec,
         buzzer: buzzerSec,
         name: data.name || (league ? league.name : null),
@@ -2754,17 +2782,19 @@ function openScheduleGameEditor(dayKey, entries, rerender) {
         middle_duration: data.middle_duration || (league ? league.middle_duration : null),
         end_relays: data.end_relays || (league ? league.end_relays : null),
         end_duration: data.end_duration || (league ? league.end_duration : null),
-      });
+      };
+      if (editing) entries[editIndex] = entryObj;
+      else entries.push(entryObj);
       setDirty(true);
       rerender();
       if (editorCard) editorCard.remove();
-      showMessage('Game added to schedule', 'ok');
+      showMessage(editing ? 'Game updated' : 'Game added to schedule', 'ok');
     },
-    saveLabel: 'Add game',
+    saveLabel: editing ? 'Save game' : 'Add game',
     onCancel: () => { if (editorCard) editorCard.remove(); },
-    title: 'Add new game',
+    title: editing ? 'Edit game' : 'Add new game',
     subtitle: 'Schedule a league game',
-    description: 'Pick a league (or enter a custom name), set the start time, then review the settings and press Add game.',
+    description: editing ? 'Update the game settings, then press Save game.' : 'Pick a league (or enter a custom name), set the start time, then review the settings and press Add game.',
     hideQuickPicks: true,
     nameInput: nameIn,
     topExtra: [leagueRow, startTimeRow],
@@ -2773,13 +2803,21 @@ function openScheduleGameEditor(dayKey, entries, rerender) {
   // Pull defaults from global Settings, then apply a sensible default duration.
   qf.inputs.minutes.value = '105';
   qf.applyDefaults();
+  // Edit mode: pre-fill the form from the existing entry and select its league.
+  if (existing) {
+    syncEntryIntoForm(existing);
+    const lg = (state.leagues || []).find((l) => l.name === existing.league);
+    selectedLeague = lg || null;
+    if (lg) leagueSelect.value = lg.name;
+    else if (existing.name) { leagueSelect.value = '__custom__'; customNameWrap.style.display = ''; nameIn.value = existing.name; }
+  }
   qf.refreshPreview();
 
   // Inline editor card (same pattern as Quick Game / League) — inserted at the
   // top of the schedule tab, not a modal overlay. Replaces any existing editor.
   const root = $('tab-schedule');
-  const existing = root.querySelector('.schedule-game-edit');
-  if (existing) existing.remove();
+  const existingCard = root.querySelector('.schedule-game-edit');
+  if (existingCard) existingCard.remove();
   editorCard = el('div', { class: 'card schedule-game-edit' }, qf);
   root.insertBefore(editorCard, root.firstChild);
   editorCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2972,27 +3010,23 @@ function entryEditor(entries, index, leagues, rerender) {
       outputsCard));
 }
 
-// entrySummary: compact calendar-style row for a scheduled game. Shows only
-// the start time and league name (organised by time). Expanding the row — or
-// tapping the edit (✎) button — reveals the full inline editor (entryEditor).
+// entrySummary: compact calendar-style row for a scheduled game. Shows the
+// start time and league name (organised by time). The edit (✎) button opens the
+// standard inline editor (openScheduleGameEditor) pre-filled from this entry.
 function entrySummary(entries, index, leagues, rerender) {
   const entry = entries[index];
   const time = entry.start != null ? time12h(entry.start) : '—';
   const name = entry.league || entry.name || '(no league)';
-  const details = el('details', { class: 'card fold sched-entry' });
-  const summary = el('summary', {},
-    el('span', { class: 'chevron', 'aria-hidden': 'true' }, '▸'),
-    el('span', { class: 'sched-time' }, time),
-    el('span', { class: 'sched-name' }, name),
-    entry.quick ? el('span', { class: 'pill quick' }, 'quick') : null,
-    el('span', { style: 'flex:1' }),
-    el('button', { class: 'btn icon', type: 'button', title: 'Edit game',
-      onclick: (event) => { event.preventDefault(); event.stopPropagation(); details.open = true; } }, '✎'),
-    el('button', { class: 'btn icon danger', type: 'button', title: 'Delete game',
-      onclick: (event) => { event.preventDefault(); event.stopPropagation(); entries.splice(index, 1); setDirty(true); rerender(); } }, '✕'));
-  details.append(summary);
-  details.append(el('div', { class: 'fold-body' }, entryEditor(entries, index, leagues, rerender)));
-  return details;
+  return el('div', { class: 'card fold sched-entry' },
+    el('div', { class: 'row-actions', style: 'margin:0; gap:10px; align-items:center' },
+      el('span', { class: 'sched-time' }, time),
+      el('span', { class: 'sched-name' }, name),
+      entry.quick ? el('span', { class: 'pill quick' }, 'quick') : null,
+      el('span', { style: 'flex:1' }),
+      el('button', { class: 'btn icon', type: 'button', title: 'Edit game',
+        onclick: () => openScheduleGameEditor('', entries, rerender, index) }, '✎'),
+      el('button', { class: 'btn icon danger', type: 'button', title: 'Delete game',
+        onclick: () => { entries.splice(index, 1); setDirty(true); rerender(); } }, '✕')));
 }
 
 function entryList(entries, leagues, rerender) {
