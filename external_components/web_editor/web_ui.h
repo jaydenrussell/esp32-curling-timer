@@ -368,6 +368,13 @@ details.fold[open] .chevron { transform: rotate(90deg); }
 details.fold .fold-note { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted); font-weight: 500; }
 details.fold .fold-count, details.fold .fold-date { font-size: 12px; color: var(--muted); white-space: nowrap; }
 details.fold .fold-body { padding: 12px 16px 16px; background: transparent; }
+/* Compact calendar-style scheduled-game rows (schedule + exceptions). */
+.sched-list { display: flex; flex-direction: column; gap: 8px; }
+details.fold.sched-entry { margin: 0; }
+details.fold.sched-entry > summary { padding: 12px 14px; }
+.sched-time { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 15px; color: var(--text-strong); white-space: nowrap; }
+.sched-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--text); font-weight: 600; }
+details.fold.sched-entry .fold-body { padding: 8px 14px 14px; border-top: 1px solid rgba(255,255,255,0.08); }
 .savebar {
   position: fixed; left: 12px; right: 12px; bottom: 12px; border-radius: 16px;
   padding: 10px 14px; display: none; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; z-index: 140;
@@ -740,7 +747,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.034</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.035</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +777,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.034</span>
+    <span class="header-version">v2026.12.035</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2881,10 +2888,36 @@ function entryEditor(entries, index, leagues, rerender) {
       outputsCard));
 }
 
+// entrySummary: compact calendar-style row for a scheduled game. Shows only
+// the start time and league name (organised by time). Expanding the row — or
+// tapping the edit (✎) button — reveals the full inline editor (entryEditor).
+function entrySummary(entries, index, leagues, rerender) {
+  const entry = entries[index];
+  const time = entry.start != null ? hms(entry.start).slice(0, 5) : '—';
+  const name = entry.league || entry.name || '(no league)';
+  const details = el('details', { class: 'card fold sched-entry' });
+  const summary = el('summary', {},
+    el('span', { class: 'chevron', 'aria-hidden': 'true' }, '▸'),
+    el('span', { class: 'sched-time' }, time),
+    el('span', { class: 'sched-name' }, name),
+    entry.quick ? el('span', { class: 'pill quick' }, 'quick') : null,
+    el('span', { style: 'flex:1' }),
+    el('button', { class: 'btn icon', type: 'button', title: 'Edit game',
+      onclick: (event) => { event.preventDefault(); event.stopPropagation(); details.open = true; } }, '✎'),
+    el('button', { class: 'btn icon danger', type: 'button', title: 'Delete game',
+      onclick: (event) => { event.preventDefault(); event.stopPropagation(); entries.splice(index, 1); setDirty(true); rerender(); } }, '✕'));
+  details.append(summary);
+  details.append(el('div', { class: 'fold-body' }, entryEditor(entries, index, leagues, rerender)));
+  return details;
+}
+
 function entryList(entries, leagues, rerender) {
-  const box = el('div', {});
-  if (!entries.length) box.append(el('p', { class: 'muted small' }, 'No buzzers this day.'));
-  entries.forEach((_, index) => box.append(entryEditor(entries, index, leagues, rerender)));
+  const box = el('div', { class: 'sched-list' });
+  if (!entries.length) { box.append(el('p', { class: 'muted small' }, 'No buzzers this day.')); return box; }
+  // Display in start-time order while keeping each entry's original index so
+  // delete/splice in entryEditor stays correct.
+  const order = entries.map((e, i) => i).sort((a, b) => (entries[a].start ?? 0) - (entries[b].start ?? 0));
+  order.forEach((index) => box.append(entrySummary(entries, index, leagues, rerender)));
   return box;
 }
 
