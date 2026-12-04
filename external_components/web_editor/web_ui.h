@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.030</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.031</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.030</span>
+    <span class="header-version">v2026.12.031</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2228,7 +2228,7 @@ function renderStatus() {
   // Countdown layer: the centre area ABOVE the pace strip. The countdown is
   // centred here and capped to this layer's height, so it stays large and its
   // glyphs never reach the pace line or the progress-bar overlay below.
-  const cdLayer = el('div', { style: `position:absolute; left:${px(12)}px; right:${px(12)}px; top:${centerTop}px; bottom:${centerBottom + paceStrip}px; display:flex; align-items:center; justify-content:center;` });
+  const cdLayer = el('div', { style: `position:absolute; left:${px(4)}px; right:${px(4)}px; top:${centerTop}px; bottom:${centerBottom + paceStrip}px; display:flex; align-items:center; justify-content:center;` });
   if (sm.show_countdown) {
      let cd;
      if (pregame && pregameBlink) {
@@ -2269,7 +2269,7 @@ function renderStatus() {
     // inner track, a white background, and bands that grow from their left
     // edges. No dark overlay and no per-end bar stack.
     const pct = (v) => v / PROGRESS_TRACK_PX * 100;
-    const progWrap = el('div', { id: 'mirror-progress', style: `position:absolute; left:${px(20)}px; right:${px(20)}px; bottom:${px(89)}px;` });
+    const progWrap = el('div', { id: 'mirror-progress', style: `position:absolute; left:${px(20)}px; right:${px(20)}px; bottom:${px(99)}px;` });
     const bar = el('div', { id: 'mirror-progress-bar', class: 'progress-end-bar', style: `width:100%; height:${px(130)}px; border-width:${px(8)}px; border-radius:${px(24)}px;` });
     const bandNames = ['lead', 'second', 'vice', 'skip'];
     for (let i = 0; i < 4; i++) {
@@ -2448,9 +2448,11 @@ function fitMirrorText() {
   mc.style.fontSize = maxFont + 'px';
   const measuredW = mc.scrollWidth || 1;
   const sizeW = maxFont * (availW / measuredW);
-  // Cap by height: text height ≈ font-size (line-height:1). Leave ~8% margin.
-  const sizeH = availH * 0.92;
-  const scaled = Math.max(24, Math.min(sizeW, sizeH, maxFont * 3));
+  // Width is the primary driver (the real HDMI countdown spans the full screen
+  // width). The height cap is a loose safety so glyphs never clip; 0.98 of the
+  // layer height still allows near-full-width sizing.
+  const sizeH = availH * 0.98;
+  const scaled = Math.max(24, Math.min(sizeW, sizeH, maxFont * 4));
   mc.style.fontSize = scaled + 'px';
 }
 
