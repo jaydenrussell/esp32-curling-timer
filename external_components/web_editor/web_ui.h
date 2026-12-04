@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.027</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.029</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.027</span>
+    <span class="header-version">v2026.12.029</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2440,9 +2440,15 @@ function fitMirrorText() {
 
 // fitText: clamp an element's font size so its text never overflows the
 // container width, mirroring how the HDMI output clips at screen edges.
+// Accounts for the element's own horizontal padding (e.g. the header's
+// 12px inset) so text sized to the parent width isn't clipped by the
+// element's narrower content box + overflow:hidden.
 function fitText(el, maxFont) {
   if (!el || !maxFont) return;
-  const avail = Math.max(1, el.parentElement ? el.parentElement.clientWidth : el.clientWidth);
+  const cs = getComputedStyle(el);
+  const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+  const parentW = el.parentElement ? el.parentElement.clientWidth : el.clientWidth;
+  const avail = Math.max(1, parentW - padX);
   el.style.fontSize = maxFont + 'px';
   const measured = el.scrollWidth || 1;
   const size = Math.max(12, Math.min(maxFont * (avail / measured), maxFont));

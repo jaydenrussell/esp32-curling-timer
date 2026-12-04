@@ -2437,9 +2437,15 @@ function fitMirrorText() {
 
 // fitText: clamp an element's font size so its text never overflows the
 // container width, mirroring how the HDMI output clips at screen edges.
+// Accounts for the element's own horizontal padding (e.g. the header's
+// 12px inset) so text sized to the parent width isn't clipped by the
+// element's narrower content box + overflow:hidden.
 function fitText(el, maxFont) {
   if (!el || !maxFont) return;
-  const avail = Math.max(1, el.parentElement ? el.parentElement.clientWidth : el.clientWidth);
+  const cs = getComputedStyle(el);
+  const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+  const parentW = el.parentElement ? el.parentElement.clientWidth : el.clientWidth;
+  const avail = Math.max(1, parentW - padX);
   el.style.fontSize = maxFont + 'px';
   const measured = el.scrollWidth || 1;
   const size = Math.max(12, Math.min(maxFont * (avail / measured), maxFont));

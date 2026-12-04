@@ -295,7 +295,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.027
+      ref: v2026.12.029
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b]
@@ -394,7 +394,14 @@ lvgl:
   displays:
     - hdmi
   bg_color: 0x000000
-  buffer_size: 5%
+  # Full-frame buffer (100% = ~1.8 MB RGB565 at 1280x720) so each 1 Hz update
+  # is pushed to the HDMI panel as a single atomic bitmap transfer. A small
+  # buffer (was 5%) made LVGL split every redraw into ~20 tiles, each pushed
+  # with its own draw_bitmap call — the visible "scan line" crawling down the
+  # screen, plus all-digits flicker because the whole label was invalidated.
+  # The board has 32 MB PSRAM and the display updates at 1 Hz, so the larger
+  # PSRAM buffer is a non-issue for performance here.
+  buffer_size: 100%
   scrollbar_mode: "OFF"
   widgets:
     - obj:
