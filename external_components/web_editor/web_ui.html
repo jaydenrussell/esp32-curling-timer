@@ -2203,19 +2203,9 @@ function renderStatus() {
   const todayOrder = todayEntries.map((e, i) => i).sort((a, b) => todayEntries[a].start - todayEntries[b].start);
   const todayRows = todayOrder.map((idx) => {
     const e = todayEntries[idx];
-    const base = `${todayIsoStr}/${e.start}`;
-    const anyFired = firedSet.has(base + '/start') || firedSet.has(base + '/countdown') || firedSet.has(base + '/buzzer');
-    const isFuture = e.start > nowSecs;
-    const inProgress = e.start <= nowSecs && nowSecs <= e.buzzer;
-    let status, icon;
-    if (anyFired) { status = 'fired'; icon = '✓'; }
-    else if (inProgress || (cur && cur.start === e.start)) { status = 'live'; icon = '▶'; }
-    else if (isFuture) { status = 'scheduled'; icon = '·'; }
-    else { status = 'missed'; icon = '✗'; }
-    return el('div', { class: 'log-row ' + status },
+    return el('div', { class: 'log-row' },
       el('span', { class: 'log-time' }, shortTime(e.start)),
       el('span', { class: 'log-name' }, e.name || e.league || 'Game', e.quick ? el('span', { class: 'pill quick' }, 'quick') : null),
-      el('span', { class: 'log-status ' + status, title: status }, icon),
       el('div', { class: 'log-actions' },
         el('button', { class: 'btn icon sm', type: 'button', title: 'Edit in schedule', onclick: () => openScheduleDay(todayIsoStr) }, '✎'),
         el('button', { class: 'btn icon sm danger', type: 'button', title: 'Delete game',

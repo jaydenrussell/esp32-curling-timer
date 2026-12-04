@@ -763,7 +763,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.040</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.041</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -793,7 +793,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.040</span>
+    <span class="header-version">v2026.12.041</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2206,19 +2206,9 @@ function renderStatus() {
   const todayOrder = todayEntries.map((e, i) => i).sort((a, b) => todayEntries[a].start - todayEntries[b].start);
   const todayRows = todayOrder.map((idx) => {
     const e = todayEntries[idx];
-    const base = `${todayIsoStr}/${e.start}`;
-    const anyFired = firedSet.has(base + '/start') || firedSet.has(base + '/countdown') || firedSet.has(base + '/buzzer');
-    const isFuture = e.start > nowSecs;
-    const inProgress = e.start <= nowSecs && nowSecs <= e.buzzer;
-    let status, icon;
-    if (anyFired) { status = 'fired'; icon = '✓'; }
-    else if (inProgress || (cur && cur.start === e.start)) { status = 'live'; icon = '▶'; }
-    else if (isFuture) { status = 'scheduled'; icon = '·'; }
-    else { status = 'missed'; icon = '✗'; }
-    return el('div', { class: 'log-row ' + status },
+    return el('div', { class: 'log-row' },
       el('span', { class: 'log-time' }, shortTime(e.start)),
       el('span', { class: 'log-name' }, e.name || e.league || 'Game', e.quick ? el('span', { class: 'pill quick' }, 'quick') : null),
-      el('span', { class: 'log-status ' + status, title: status }, icon),
       el('div', { class: 'log-actions' },
         el('button', { class: 'btn icon sm', type: 'button', title: 'Edit in schedule', onclick: () => openScheduleDay(todayIsoStr) }, '✎'),
         el('button', { class: 'btn icon sm danger', type: 'button', title: 'Delete game',
