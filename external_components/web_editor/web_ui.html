@@ -2429,20 +2429,22 @@ function countdownText(total) {
 // Respects the configured HDMI font size (set inline as font-size:${fcd}px
 // and stored in dataset.maxFont) and scales the size so the countdown text
 // fills the available width (grow or shrink proportionally). The height cap
-// is based on the FULL mirror height (not the narrow centre band between the
-// header and footer), matching the real HDMI output where the countdown font
+// uses the FULL mirror height (not the narrow cdLayer between header and
+// footer), matching the real HDMI output where the pregame countdown font
 // spans ~62% of the screen height. Without this the pregame clock rendered
-// tiny because the centre band is far shorter than the full display.
+// tiny because cdLayer is far shorter than the full display.
 function fitMirrorText() {
   const mc = $('mirror-countdown');
   if (!mc) return;
   const maxFont = Number(mc.dataset.maxFont) || 0;
   if (!maxFont) return;
   const availW = Math.max(1, mc.clientWidth || 0);
-  // Cap height by the countdown's own layer (cdLayer), which already excludes
-  // the pace strip and the progress-bar/footer area. This keeps the countdown
-  // large but never lets its glyphs reach the overlays below.
-  const availH = Math.max(1, mc.parentElement ? mc.parentElement.clientHeight : mc.clientHeight);
+  // Cap height by the FULL mirror (display-mirror), not the cdLayer. The real
+  // HDMI pregame countdown spans ~62% of screen height; the mirror's cdLayer
+  // is much shorter, so using it made the pregame clock tiny.
+  const mirrorEl = document.getElementById('display-mirror');
+  const mirrorH = mirrorEl ? mirrorEl.clientHeight : (mc.parentElement ? mc.parentElement.clientHeight : mc.clientHeight);
+  const availH = Math.max(1, mirrorH);
   const text = (mc.textContent || '').trim();
   if (!text) return;
   // Measure at the configured size and scale to fill the available width.
@@ -2450,10 +2452,10 @@ function fitMirrorText() {
   const measuredW = mc.scrollWidth || 1;
   const sizeW = maxFont * (availW / measuredW);
   // Width is the primary driver (the real HDMI countdown spans the full screen
-  // width). The height cap is a loose safety so glyphs never clip; 0.98 of the
-  // layer height still allows near-full-width sizing.
+  // width). The height cap is a loose safety using the full mirror height;
+  // 0.98 still allows near-full-width sizing and ~200% larger pregame clock.
   const sizeH = availH * 0.98;
-  const scaled = Math.max(24, Math.min(sizeW, sizeH, maxFont * 4));
+  const scaled = Math.max(24, Math.min(sizeW, sizeH, maxFont * 8));
   mc.style.fontSize = scaled + 'px';
 }
 
