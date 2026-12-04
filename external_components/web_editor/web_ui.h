@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.032</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.033</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.032</span>
+    <span class="header-version">v2026.12.033</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2224,11 +2224,15 @@ function renderStatus() {
   // large without the pace line or progress bar overlay covering its bottom.
   // (Moved down 10px per request.)
   const paceStrip = showPace ? px(basePace + 24 + 10) : 0;
+  // Upward nudge applied to the countdown, pace line, and progress indicator
+  // so they sit higher, matching the real HDMI output.
+  const lift = px(10);
 
   // Countdown layer: the centre area ABOVE the pace strip. The countdown is
   // centred here and capped to this layer's height, so it stays large and its
   // glyphs never reach the pace line or the progress-bar overlay below.
-  const cdLayer = el('div', { style: `position:absolute; left:${px(4)}px; right:${px(4)}px; top:${centerTop}px; bottom:${centerBottom + paceStrip}px; display:flex; align-items:center; justify-content:center;` });
+  // Lifted up 10px.
+  const cdLayer = el('div', { style: `position:absolute; left:${px(4)}px; right:${px(4)}px; top:${centerTop - lift}px; bottom:${centerBottom + paceStrip}px; display:flex; align-items:center; justify-content:center;` });
   if (sm.show_countdown) {
      let cd;
      if (pregame && pregameBlink) {
@@ -2250,7 +2254,7 @@ function renderStatus() {
 
   // Lower layer: status line + pace line, bottom-aligned just above the
   // progress bar / footer. Separate from the countdown so nothing overlays it.
-  const lowerLayer = el('div', { style: `position:absolute; left:${px(12)}px; right:${px(12)}px; top:${centerTop}px; bottom:${centerBottom}px; display:flex; flex-direction:column; justify-content:flex-end; align-items:center;` });
+  const lowerLayer = el('div', { style: `position:absolute; left:${px(12)}px; right:${px(12)}px; top:${centerTop}px; bottom:${centerBottom + lift}px; display:flex; flex-direction:column; justify-content:flex-end; align-items:center;` });
   if (sm.show_status && sm.status_text) {
     const st = el('div', { id: 'mirror-status-text', style: `color:${unswap(sm.status_color) || '#fff'}; font-size:${px(Math.round(basePace*0.8))}px; text-align:center; margin:${px(8)}px 0 0; width:100%; white-space:nowrap; overflow:hidden;` }, sm.status_text);
     st.dataset.maxFont = String(px(Math.round(basePace*0.8)));
@@ -2269,7 +2273,7 @@ function renderStatus() {
     // inner track, a white background, and bands that grow from their left
     // edges. No dark overlay and no per-end bar stack.
     const pct = (v) => v / PROGRESS_TRACK_PX * 100;
-    const progWrap = el('div', { id: 'mirror-progress', style: `position:absolute; left:${px(20)}px; right:${px(20)}px; bottom:${px(104)}px;` });
+    const progWrap = el('div', { id: 'mirror-progress', style: `position:absolute; left:${px(20)}px; right:${px(20)}px; bottom:${px(114)}px;` });
     const bar = el('div', { id: 'mirror-progress-bar', class: 'progress-end-bar', style: `width:100%; height:${px(130)}px; border-width:${px(8)}px; border-radius:${px(24)}px;` });
     const bandNames = ['lead', 'second', 'vice', 'skip'];
     for (let i = 0; i < 4; i++) {
