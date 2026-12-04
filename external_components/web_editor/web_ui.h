@@ -754,7 +754,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.048</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.049</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -784,7 +784,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.048</span>
+    <span class="header-version">v2026.12.049</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2170,9 +2170,11 @@ function renderStatus() {
 
   // ---- Today's games — pull the day's schedule, drop games that already happened ----
   // The device's s.today.entries IS the schedule for today (entries_for(today));
-  // the browser model is merged in so unsaved scheduling edits also appear. A
-  // game is hidden only once it has ended (both start and buzzer in the past),
-  // since finished games belong in the History log.
+  // the browser model is merged in so scheduling edits also appear. A game is
+  // hidden only once it has ended (start and buzzer both in the past). If the
+  // "not ended" set is empty but games DO exist today (e.g. a clock skew makes
+  // everything look finished), fall back to showing the full day so the card is
+  // never blank while games are scheduled.
   const todayIsoStr = isoOffset(0);
   if (!state.model) loadSettings();  // model may be null after a config save; reload it
   const deviceToday = (s.today && Array.isArray(s.today.entries)) ? s.today.entries : [];
@@ -2180,14 +2182,14 @@ function renderStatus() {
   const byStart = new Map();
   for (const e of deviceToday) byStart.set(e.start, e);
   for (const e of modelToday) byStart.set(e.start, e); // model wins on conflict
-  const todayEntries = [...byStart.values()]
-    .filter((e) => {
-      const start = Number(e.start), buzzer = Number(e.buzzer);
-      if (!Number.isFinite(start)) return false;
-      const end = Number.isFinite(buzzer) ? buzzer : start;
-      return end >= nowSecs; // keep anything that has not finished yet
-    })
-    .sort((a, b) => Number(a.start) - Number(b.start));
+  const todayAll = [...byStart.values()].sort((a, b) => Number(a.start) - Number(b.start));
+  const notEnded = todayAll.filter((e) => {
+    const start = Number(e.start), buzzer = Number(e.buzzer);
+    if (!Number.isFinite(start)) return true; // unknown start: don't hide
+    const end = Number.isFinite(buzzer) ? buzzer : start;
+    return end >= nowSecs;
+  });
+  const todayEntries = notEnded.length ? notEnded : todayAll;
   const todayRows = todayEntries.map((e) => {
     return el('div', { class: 'log-row' },
       el('span', { class: 'log-time' }, time12h(e.start)),
@@ -2197,13 +2199,18 @@ function renderStatus() {
         el('button', { class: 'btn icon sm danger', type: 'button', title: 'Delete game',
           onclick: () => deleteTodayGame(e.start) }, '✕')));
   });
+  const todayCount = todayAll.length
+    ? (notEnded.length === todayAll.length
+        ? `${todayAll.length} game${todayAll.length === 1 ? '' : 's'}`
+        : `${notEnded.length} upcoming · ${todayAll.length} today`)
+    : 'none';
   const todayCard = el('div', { class: 'card' },
     el('div', { class: 'page-head' },
       el('div', {}, el('div', { class: 'section-title' }, "Today's games")),
-      el('span', { class: 'pill' }, todayEntries.length ? `${todayEntries.length} game${todayEntries.length === 1 ? '' : 's'}` : 'none')),
+      el('span', { class: 'pill' }, todayCount)),
     todayEntries.length
       ? el('div', { class: 'log-list' }, ...todayRows)
-      : el('p', { class: 'muted', style: 'margin:0' }, "No upcoming games today. Add games in Scheduling and Save & apply."));
+      : el('p', { class: 'muted', style: 'margin:0' }, "No games scheduled today."));
 
   // ---- History log (today + previous 4 days) — one line per game ----
   const history = [];
