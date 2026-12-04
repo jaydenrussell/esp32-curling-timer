@@ -754,7 +754,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.049</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.050</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -784,7 +784,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.049</span>
+    <span class="header-version">v2026.12.050</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -4104,9 +4104,21 @@ async function renderDiagnostics() {
     const vFired = new Set(Array.isArray(valS.fired) ? valS.fired : []);
     const vIso = isoOffset(0);
     if (!state.model) loadSettings();
+    // Schedule-state summary so an empty device schedule is unmistakable.
+    const m = state.model;
+    const weeklyTotal = m ? DAYS.reduce((n, d) => n + ((m.schedule && m.schedule[d]) ? m.schedule[d].length : 0), 0) : 0;
+    const excTotal = m ? (m.exceptions || []).length : 0;
+    const devTodayN = (valS.today && Array.isArray(valS.today.entries)) ? valS.today.entries.length : 0;
+    const modelTodayN = entriesForDate(m, vIso).length;
+    const summary = el('div', { class: 'row-actions', style: 'flex-wrap:wrap; gap:8px; margin-top:8px' },
+      el('span', { class: 'pill' }, `settings valid: ${valS.valid !== false ? 'yes' : 'NO'}`),
+      el('span', { class: 'pill' }, `model loaded: ${m ? 'yes' : 'NO'}`),
+      el('span', { class: 'pill' }, `weekly games: ${weeklyTotal}`),
+      el('span', { class: 'pill' }, `exceptions: ${excTotal}`),
+      el('span', { class: 'pill' }, `today device/model: ${devTodayN}/${modelTodayN}`));
     const vByStart = new Map();
     for (const e of ((valS.today && Array.isArray(valS.today.entries)) ? valS.today.entries : [])) vByStart.set(e.start, e);
-    for (const e of entriesForDate(state.model, vIso)) vByStart.set(e.start, e);
+    for (const e of entriesForDate(m, vIso)) vByStart.set(e.start, e);
     const vGames = [...vByStart.values()].sort((a, b) => Number(a.start) - Number(b.start));
     const vRows = vGames.map((e) => {
       const start = Number(e.start), buzzer = Number(e.buzzer);
@@ -4132,10 +4144,16 @@ async function renderDiagnostics() {
           manual ? el('span', { class: 'pill' }, 'manual') : null),
         el('span', { class: 'log-verdict ' + cls }, verdict));
     });
+    const emptyNote = (weeklyTotal === 0 && excTotal === 0)
+      ? el('p', { class: 'banner bad', style: 'margin:8px 0 0' },
+        'The device has NO schedule stored. Add games in Scheduling and press Save & apply — if the save fails, the error is shown there. Quick games work because they do not use the schedule.')
+      : null;
     section0 = el('div', { class: 'card' },
       el('div', { class: 'section-title' }, 'Schedule validation'),
       el('p', { class: 'muted small', style: 'margin:0' },
         `Checking today (${dayLabel(vIso)}) at ${time12h(vNow)} — timer ${valS.enabled ? 'enabled' : 'DISABLED'}, clock synced. Each game below shows whether the engine will ring it.`),
+      summary,
+      emptyNote,
       vGames.length
         ? el('div', { class: 'log-list' }, ...vRows)
         : el('p', { class: 'muted', style: 'margin:0' }, 'No games scheduled for today.'));
