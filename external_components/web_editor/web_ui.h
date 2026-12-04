@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.029</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.030</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.029</span>
+    <span class="header-version">v2026.12.030</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2220,8 +2220,15 @@ function renderStatus() {
   // HDMI pill: y=-79, height 95. Reserve that block plus a small gap so the
   // centre content never overlaps the single progress bar.
   const centerBottom = showProgress ? px(89 + 130 + 13) : px(20 + baseFooter * 1.4);
-  const centerWrap = el('div', { style: `position:absolute; left:${px(12)}px; right:${px(12)}px; top:${centerTop}px; bottom:${centerBottom}px; display:flex; flex-direction:column; align-items:center; justify-content:center;` });
+  // Pace strip is pulled out of the countdown layer so the countdown can grow
+  // large without the pace line or progress bar overlay covering its bottom.
+  // (Moved down 10px per request.)
+  const paceStrip = showPace ? px(basePace + 24 + 10) : 0;
 
+  // Countdown layer: the centre area ABOVE the pace strip. The countdown is
+  // centred here and capped to this layer's height, so it stays large and its
+  // glyphs never reach the pace line or the progress-bar overlay below.
+  const cdLayer = el('div', { style: `position:absolute; left:${px(12)}px; right:${px(12)}px; top:${centerTop}px; bottom:${centerBottom + paceStrip}px; display:flex; align-items:center; justify-content:center;` });
   if (sm.show_countdown) {
      let cd;
      if (pregame && pregameBlink) {
@@ -2235,22 +2242,27 @@ function renderStatus() {
        cd.dataset.maxFont = String(fcd);
      }
      if (window._mirrorPregameBlinkIv) { clearInterval(window._mirrorPregameBlinkIv); window._mirrorPregameBlinkIv = null; }
-     centerWrap.append(cd);
+     cdLayer.append(cd);
    } else if (window._mirrorPregameBlinkIv) {
      clearInterval(window._mirrorPregameBlinkIv); window._mirrorPregameBlinkIv = null;
    }
+  stage.append(cdLayer);
+
+  // Lower layer: status line + pace line, bottom-aligned just above the
+  // progress bar / footer. Separate from the countdown so nothing overlays it.
+  const lowerLayer = el('div', { style: `position:absolute; left:${px(12)}px; right:${px(12)}px; top:${centerTop}px; bottom:${centerBottom}px; display:flex; flex-direction:column; justify-content:flex-end; align-items:center;` });
   if (sm.show_status && sm.status_text) {
     const st = el('div', { id: 'mirror-status-text', style: `color:${unswap(sm.status_color) || '#fff'}; font-size:${px(Math.round(basePace*0.8))}px; text-align:center; margin:${px(8)}px 0 0; width:100%; white-space:nowrap; overflow:hidden;` }, sm.status_text);
     st.dataset.maxFont = String(px(Math.round(basePace*0.8)));
     fitText(st, px(Math.round(basePace*0.8)));
-    centerWrap.append(st);
+    lowerLayer.append(st);
   }
   if (showPace) {
-    const paceEl = el('div', { style: `color:${unswap(sm.pace_color) || '#fff'}; font-size:${fp}px; text-align:center; margin-top:${px(63)}px;` }, sm.pace_text);
+    const paceEl = el('div', { style: `color:${unswap(sm.pace_color) || '#fff'}; font-size:${fp}px; text-align:center; margin-top:${px(10)}px;` }, sm.pace_text);
     fitText(paceEl, fp);
-    centerWrap.append(paceEl);
+    lowerLayer.append(paceEl);
   }
-  stage.append(centerWrap);
+  stage.append(lowerLayer);
 
   if (showProgress && progressEndCount > 0 && progressGameDuration > 0) {
     // One pill, exactly like HDMI: fixed slot geometry inside the 1224px
@@ -2415,16 +2427,20 @@ function countdownText(total) {
 // fitMirrorText: adjusts mirror countdown font size to fit container.
 // Respects the configured HDMI font size (set inline as font-size:${fcd}px
 // and stored in dataset.maxFont) and scales the size so the countdown text
-// fills the available width (grow or shrink proportionally). Also caps by
-// available height so the countdown is never vertically clipped on narrow
-// (e.g. mobile) mirrors. This keeps the full H:MM:SS countdown spanning the
-// mirror width like the real HDMI output.
+// fills the available width (grow or shrink proportionally). The height cap
+// is based on the FULL mirror height (not the narrow centre band between the
+// header and footer), matching the real HDMI output where the countdown font
+// spans ~62% of the screen height. Without this the pregame clock rendered
+// tiny because the centre band is far shorter than the full display.
 function fitMirrorText() {
   const mc = $('mirror-countdown');
   if (!mc) return;
   const maxFont = Number(mc.dataset.maxFont) || 0;
   if (!maxFont) return;
   const availW = Math.max(1, mc.clientWidth || 0);
+  // Cap height by the countdown's own layer (cdLayer), which already excludes
+  // the pace strip and the progress-bar/footer area. This keeps the countdown
+  // large but never lets its glyphs reach the overlays below.
   const availH = Math.max(1, mc.parentElement ? mc.parentElement.clientHeight : mc.clientHeight);
   const text = (mc.textContent || '').trim();
   if (!text) return;
@@ -2432,8 +2448,8 @@ function fitMirrorText() {
   mc.style.fontSize = maxFont + 'px';
   const measuredW = mc.scrollWidth || 1;
   const sizeW = maxFont * (availW / measuredW);
-  // Cap by height: text height ≈ font-size (line-height:1). Leave ~10% margin.
-  const sizeH = availH * 0.9;
+  // Cap by height: text height ≈ font-size (line-height:1). Leave ~8% margin.
+  const sizeH = availH * 0.92;
   const scaled = Math.max(24, Math.min(sizeW, sizeH, maxFont * 3));
   mc.style.fontSize = scaled + 'px';
 }
