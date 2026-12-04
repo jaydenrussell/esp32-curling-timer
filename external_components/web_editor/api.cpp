@@ -334,6 +334,15 @@ ApiResponse PiTimerApi::status() {
   for (const Entry &entry : entries) {
     add_entry_json(today_entries, entry);
   }
+  // Recent fired-event log (date/start/event keys) so the web UI can render a
+  // compact "did it fire?" history. In-memory tail, pruned to the most recent
+  // events; empty until the first game fires.
+  JsonArray fired = doc["fired"].to<JsonArray>();
+  if (engine_ != nullptr) {
+    for (const std::string &key : engine_->get_fired_keys()) {
+      fired.add(key);
+    }
+  }
   if (clock_ok && live.valid && live.model_ok) {
     const DisplaySnapshot snap = curling_engine::render_snapshot(live.settings, clock_ok, weekday, sec, date_iso);
     doc["header_text"] = snap.header_text;

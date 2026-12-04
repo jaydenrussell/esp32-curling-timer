@@ -341,6 +341,20 @@ label.check input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-
 .today li.now { background: var(--primary-soft); border-left: 3px solid var(--primary); }
 .today li.past { color: var(--text-dim); opacity: 0.75; }
 .today .name { overflow-wrap: anywhere; }
+/* Compact single-line log rows (upcoming + history in the live display). */
+.log-list { display: flex; flex-direction: column; border-radius: var(--radius-md); overflow: hidden; }
+.log-row { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 12px; font-variant-numeric: tabular-nums; }
+.log-row:last-child { border-bottom: 0; }
+.log-day { color: var(--muted); white-space: nowrap; font-weight: 600; min-width: 54px; }
+.log-time { color: var(--text); white-space: nowrap; min-width: 34px; }
+.log-time.dim { color: var(--text-dim); }
+.log-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.log-status { white-space: nowrap; font-weight: 800; }
+.log-status.fired { color: var(--ok); }
+.log-status.missed { color: var(--bad); }
+.log-status.scheduled { color: var(--text-dim); }
+.log-status.live { color: var(--primary); }
+details.fold.sched-upcoming > summary .section-title { font-size: 14px; }
 .league-list { border-radius: var(--radius-md); overflow: hidden; }
 .league-row { display: grid; grid-template-columns: 28px 1fr auto auto auto; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 13px; background: transparent; box-shadow: none; }
 .league-row:last-child { border-bottom: 0; }
@@ -828,7 +842,7 @@ const TABS = [
   ['diagnostics', '🔧', 'Diagnostics']
 ];
 const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, model: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null,
-                configOriginal: null, configValues: null, configVersion: null, configDirty: false, editingLeagueIdx: null, leagues: null };
+                configOriginal: null, configValues: null, configVersion: null, configDirty: false, editingLeagueIdx: null, leagues: null, upcomingOpen: false };
 
 // HDMI progress geometry: 1224px inner track, fixed band x/width pairs and
 // 4px divider x positions. Shared by the mirror builder and the 1 Hz fill.
@@ -1076,6 +1090,36 @@ function todayIso() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 function weekdayOf(iso) { return DAYS[(new Date(iso + 'T12:00:00').getDay() + 6) % 7]; }
+// ISO date string (YYYY-MM-DD) offset from today by `offset` days.
+function isoOffset(offset) {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+// Entries for a given ISO date: the date exception if present, else the weekly
+// schedule for that weekday. Mirrors ScheduleModel::entries_for on the device.
+function entriesForDate(model, iso) {
+  if (!model) return [];
+  const ex = (model.exceptions || []).find((d) => d.date === iso);
+  if (ex) return ex.entries || [];
+  return model.schedule[weekdayOf(iso)] || [];
+}
+// Jump to the Scheduling tab and expand the day (weekly or exception) for `iso`.
+function openScheduleDay(iso) {
+  const m = state.model;
+  const isException = !!(m && (m.exceptions || []).some((d) => d.date === iso));
+  if (isException) state.openDates.add(iso);
+  else state.openDays.add(weekdayOf(iso));
+  state.subTab = 'schedule';
+  selectTab('schedule');
+}
+// Compact day label for log rows: Today / Yest. / Tmrw. or "Mon 12/08".
+function dayLabel(iso) {
+  if (iso === todayIso()) return 'Today';
+  if (iso === isoOffset(-1)) return 'Yest.';
+  if (iso === isoOffset(1)) return 'Tmrw.';
+  return `${weekdayOf(iso)} ${iso.slice(5).replace('-', '/')}`;
+}
 
 let messageTimer = 0;
 function showMessage(text, kind = 'bad') {
@@ -2146,22 +2190,74 @@ function renderStatus() {
     $('status-today').replaceChildren();
     return;
   }
-  const today = el('div', { class: 'card' },
-    el('div', { class: 'page-head' },
-      el('div', {}, el('div', { class: 'section-title' }, 'Today')),
-      s.today.source === 'exception' ? el('span', { class: 'pill warn', style: 'max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: s.today.note ? s.today.note : '' }, `Exception${s.today.note ? ': ' + s.today.note : ''}`)
-                                     : el('span', { class: 'pill' }, 'Weekly schedule')));
   const nowSecs = secondsNow();
-  if (!s.today.entries.length) today.append(el('p', { class: 'muted' }, 'No buzzers today.'));
-  else today.append(el('ul', { class: 'today' },
-    el('li', { class: 'head' }, el('span', {}, 'Start'), el('span', {}, 'Bell/Buzzer'), el('span', { class: 'name' }, 'Entry Name')),
-    [...s.today.entries].sort((a, b) => a.start - b.start).map((e) => el('li', {
-      class: cur && cur.start === e.start ? 'now' : (e.buzzer + (e.header_hold != null ? e.header_hold : s.header_hold) < nowSecs ? 'past' : '') },
-    el('span', {}, shortTime(e.start)),
-    el('span', {}, shortTime(e.buzzer)),
-    el('span', { class: 'name' }, e.name ? e.name : '',
-       e.quick ? el('span', { class: 'pill quick' }, 'quick') : null)))));
-  $('tab-status').querySelector('#status-today').replaceChildren(today);
+  const firedSet = new Set(Array.isArray(s.fired) ? s.fired : []);
+  const globalWarn = (state.configValues && state.configValues['config.buzzer.countdown.seconds_before'] != null)
+    ? Number(state.configValues['config.buzzer.countdown.seconds_before']) : null;
+
+  // ---- Upcoming (next 7 days) — compact accordion with edit backlinks ----
+  const upcoming = [];
+  for (let off = 0; off <= 6; off++) {
+    const iso = isoOffset(off);
+    for (const e of entriesForDate(state.model, iso)) {
+      if (off === 0 && e.start <= nowSecs) continue; // skip today's already-started
+      upcoming.push({ iso, start: e.start, name: e.name || e.league || 'Game', quick: e.quick });
+    }
+  }
+  upcoming.sort((a, b) => (a.iso === b.iso ? a.start - b.start : (a.iso < b.iso ? -1 : 1)));
+  const upcomingCard = el('details', { class: 'card fold sched-upcoming', open: !!state.upcomingOpen,
+      ontoggle: (event) => { state.upcomingOpen = event.target.open; } },
+    el('summary', {},
+      el('span', { class: 'chevron', 'aria-hidden': 'true' }, '▸'),
+      el('span', { class: 'section-title', style: 'margin:0' }, 'Upcoming'),
+      el('span', { style: 'flex:1' }),
+      el('span', { class: 'fold-count muted' }, upcoming.length ? `${upcoming.length} game${upcoming.length === 1 ? '' : 's'}` : 'none')),
+    el('div', { class: 'fold-body' },
+      upcoming.length
+        ? el('div', { class: 'log-list' }, ...upcoming.map((u) => el('div', { class: 'log-row' },
+            el('span', { class: 'log-day' }, dayLabel(u.iso)),
+            el('span', { class: 'log-time' }, shortTime(u.start)),
+            el('span', { class: 'log-name' }, u.name, u.quick ? el('span', { class: 'pill quick' }, 'quick') : null),
+            el('button', { class: 'btn icon sm', type: 'button', title: 'Edit in schedule', onclick: () => openScheduleDay(u.iso) }, '✎'))))
+        : el('p', { class: 'muted small', style: 'margin:0' }, 'No upcoming games in the next 7 days.')));
+
+  // ---- History log (today + previous 4 days) — one line per game ----
+  const history = [];
+  for (let off = 0; off >= -4; off--) {
+    const iso = isoOffset(off);
+    for (const e of entriesForDate(state.model, iso)) {
+      const base = `${iso}/${e.start}`;
+      const firedStart = firedSet.has(base + '/start');
+      const firedWarn = firedSet.has(base + '/countdown');
+      const firedBuzzer = firedSet.has(base + '/buzzer');
+      const anyFired = firedStart || firedWarn || firedBuzzer;
+      const warnSecs = e.countdown_seconds_before != null ? e.countdown_seconds_before : globalWarn;
+      const warnAt = (warnSecs != null && warnSecs > 0) ? e.buzzer - warnSecs : null;
+      const isFuture = off === 0 && e.start > nowSecs;
+      const inProgress = off === 0 && e.start <= nowSecs && nowSecs <= e.buzzer;
+      let status, icon;
+      if (isFuture) { status = 'scheduled'; icon = '·'; }
+      else if (anyFired) { status = 'fired'; icon = '✓'; }
+      else if (inProgress || (cur && cur.start === e.start)) { status = 'live'; icon = '▶'; }
+      else { status = 'missed'; icon = '✗'; }
+      history.push({ iso, start: e.start, warnAt, name: e.name || e.league || 'Game', quick: e.quick, status, icon });
+    }
+  }
+  history.sort((a, b) => (a.iso === b.iso ? a.start - b.start : (a.iso < b.iso ? 1 : -1)));
+  const historyCard = el('div', { class: 'card' },
+    el('div', { class: 'page-head' },
+      el('div', {}, el('div', { class: 'section-title' }, 'History')),
+      el('span', { class: 'pill' }, 'Last 5 days')),
+    history.length
+      ? el('div', { class: 'log-list' }, ...history.map((h) => el('div', { class: 'log-row ' + h.status },
+          el('span', { class: 'log-day' }, dayLabel(h.iso)),
+          el('span', { class: 'log-time' }, shortTime(h.start)),
+          el('span', { class: 'log-time dim' }, h.warnAt != null ? shortTime(h.warnAt) : '—'),
+          el('span', { class: 'log-name' }, h.name, h.quick ? el('span', { class: 'pill quick' }, 'quick') : null),
+          el('span', { class: 'log-status ' + h.status, title: h.status }, h.icon))))
+      : el('p', { class: 'muted', style: 'margin:0' }, 'No games in the last 5 days.'));
+
+  $('tab-status').querySelector('#status-today').replaceChildren(upcomingCard, historyCard);
    const sm = state.status || {};
    function unswap(c) { if (!c || typeof c !== 'string' || c.length < 7) return c || ''; return '#' + c.slice(5,7) + c.slice(3,5) + c.slice(1,3); }
   const userScale = ((sm.mirror_scale != null ? Number(sm.mirror_scale)
@@ -4259,6 +4355,7 @@ async function start() {
   // the empty shell first, then fill it in.
   setTimeout(async () => {
     await loadConfig();
+    if (!state.model) await loadSettings();  // model powers the Upcoming/History cards
     selectTab(state.tab);
     loadStatus();
   }, 0);

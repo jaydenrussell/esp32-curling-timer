@@ -73,6 +73,12 @@ class CurlingEngineComponent : public Component {
   void set_log_level(uint8_t level);
   static void log_callback(void *instance, uint8_t level, const char *tag, const char *message, size_t message_size);
 
+  // Recent fired-event log (the running tail of "date/start/event" keys, e.g.
+  // "2026-12-04/43200/start", ".../countdown", ".../buzzer"). Exposed so the
+  // web UI can render a compact "did it fire?" history. In-memory only and
+  // pruned to the most recent MAX_FIRED_KEYS events.
+  const std::set<std::string> &get_fired_keys() const { return fired_keys_; }
+
   // Local wall-clock snapshot: weekday Mon=0, seconds since midnight,
   // YYYY-MM-DD. False until the RTC has a sane time (login + quick-start gate).
   bool local_now(int *weekday_mon0, int *seconds_of_day, std::string *date_iso) const;
