@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.023</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.024</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.023</span>
+    <span class="header-version">v2026.12.024</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1525,6 +1525,7 @@ function buildQuickForm(spec = {}) {
     hideQuickPicks = false,
     topExtra = [],    // extra elements inserted after the description (league row, start time, …)
     bottomExtra = [], // extra elements inserted after the preview card (league-specific fields, …)
+    extraToggles = [], // extra toggle buttons appended to the game-options pill row (e.g. manual trigger)
     allowZeroDuration = false, // league profiles may have 0 duration; quick/schedule require > 0
   } = spec;
 
@@ -1943,11 +1944,6 @@ function buildQuickForm(spec = {}) {
     el('div', { class: 'page-head' },
       el('div', {}, el('div', { class: 'section-title' }, title)),
       el('span', { class: 'pill' }, subtitle)),
-    // Name shown on display — top right, directly under the pill (Quick Game / League).
-    // Schedule passes its own nameInput (league dropdown + custom name) via topExtra.
-    !nameInput && el('div', { class: 'row-actions', style: 'margin: 6px 0 12px; justify-content: flex-end' },
-      el('div', { class: 'field', style: 'min-width: 240px; margin: 0' },
-        labelFor('Name shown on display', name, 'name'))),
     el('p', { class: 'muted small', style: 'margin: 0' }, description),
     // Presets section - keep at the very top per requirements
     !hideQuickPicks && el('div', { class: 'card', style: 'margin: 0; padding: 14px' },
@@ -1955,14 +1951,20 @@ function buildQuickForm(spec = {}) {
       el('p', { class: 'muted small', style: 'margin: 0 0 10px' }, 'Quick picks fill the form below — nothing starts until you press Start game.'),
       presetRow,
       el('div', { class: 'row-actions', style: 'margin: 0; gap: 8px' }, savePresetButton, resetPresetButton)),
+    // Name shown on display — directly underneath the quick picks (Quick Game / League).
+    // Schedule passes its own nameInput (league dropdown + custom name) via topExtra.
+    !nameInput && el('div', { class: 'row-actions', style: 'margin: 6px 0 12px' },
+      el('div', { class: 'field', style: 'min-width: 240px; margin: 0' },
+        labelFor('Name shown on display', name, 'name'))),
     ...topExtra,
     // Game options toggles row (above fields so pregame toggle controls its field)
-    el('div', { class: 'row-actions', style: 'margin: 0; gap: 10px; align-items: center' },
+    el('div', { class: 'row-actions', style: 'margin: 0; gap: 10px; align-items: center; flex-wrap: wrap' },
       pregameBtn,
       paceBtn,
       showProgressBtn,
       untimedTotalBtn,
-      replaceBtn),
+      replaceBtn,
+      ...extraToggles),
 
     // Main game settings — field order:
     // Pre-Game Countdown, Full Game Time, Game Countdown Warning,
@@ -3949,6 +3951,7 @@ function openLeagueModal(league, leagues, onSaved) {
 
   // League-specific fields rendered after the preview card (via bottomExtra),
   // keeping the same standardized layout as Quick Game / schedule add-game.
+  // The manual-trigger toggle is a pillbox alongside the other game options.
   const manualBtn = toggleBtn(editLeague.manual_trigger, 'Manual trigger (pushbutton)');
   manualBtn.onclick = (e) => { editLeague.manual_trigger = !editLeague.manual_trigger; e.target.className = 'check-toggle ' + (editLeague.manual_trigger ? 'on' : 'off'); };
 
@@ -3969,10 +3972,10 @@ function openLeagueModal(league, leagues, onSaved) {
     oninput: (event) => { editLeague.team_size = parseInt(event.target.value) || null; }
   });
 
-  const bottomExtra = [
-    el('div', { class: 'field', style: 'margin-bottom: 10px' },
-      labelFor('Manual trigger (pushbutton)', manualBtn)),
-    el('div', { class: 'grid2' },
+  // League-specific configuration (Format, Team size) shown near the top,
+  // above the shared game form — not buried under the preview card.
+  const topExtra = [
+    el('div', { class: 'grid2', style: 'margin: 12px 0' },
       el('div', { class: 'field' },
         labelFor('Format', formatIn)),
       el('div', { class: 'field' },
@@ -4018,7 +4021,8 @@ function openLeagueModal(league, leagues, onSaved) {
     description: editing ? 'Edit existing league settings' : 'Create a new league profile',
     hideQuickPicks: true,
     allowZeroDuration: true,
-    bottomExtra,
+    extraToggles: [manualBtn],
+    topExtra,
   });
 
   // Pre-populate the shared form from editLeague (editing) or defaults (new).
