@@ -763,7 +763,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.044</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.045</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -793,7 +793,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.044</span>
+    <span class="header-version">v2026.12.045</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2215,17 +2215,21 @@ function renderStatus() {
   const globalWarn = (state.configValues && state.configValues['config.buzzer.countdown.seconds_before'] != null)
     ? Number(state.configValues['config.buzzer.countdown.seconds_before']) : null;
 
-  // ---- Today's games — always visible (no accordion), editable ----
-  // Prefer the in-memory model (reflects schedule edits immediately and is
-  // refreshed from the device on save); fall back to the device's fresh list
-  // (s.today.entries) when the model has no entries for today.
+  // ---- Today's games — upcoming (and in-progress) only; past games live in History ----
+  // Merge both sources by start time so a game shows whether it was added in the
+  // browser model (scheduling edits) or on the device (quick start), then keep
+  // only games that have not finished yet (start in the future or in progress).
   const todayIsoStr = isoOffset(0);
   const deviceToday = (s.today && Array.isArray(s.today.entries)) ? s.today.entries : [];
   const modelToday = entriesForDate(state.model, todayIsoStr);
-  const todayEntries = modelToday.length ? modelToday : deviceToday;
-  const todayOrder = todayEntries.map((e, i) => i).sort((a, b) => todayEntries[a].start - todayEntries[b].start);
-  const todayRows = todayOrder.map((idx) => {
-    const e = todayEntries[idx];
+  const byStart = new Map();
+  for (const e of deviceToday) byStart.set(e.start, e);
+  for (const e of modelToday) byStart.set(e.start, e); // model wins on conflict
+  const nowSecs2 = secondsNow();
+  const todayEntries = [...byStart.values()]
+    .filter((e) => e.buzzer == null || e.buzzer >= nowSecs2)
+    .sort((a, b) => a.start - b.start);
+  const todayRows = todayEntries.map((e) => {
     return el('div', { class: 'log-row' },
       el('span', { class: 'log-time' }, time12h(e.start)),
       el('span', { class: 'log-name' }, e.name || e.league || 'Game', e.quick ? el('span', { class: 'pill quick' }, 'quick') : null),
