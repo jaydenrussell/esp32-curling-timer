@@ -357,6 +357,8 @@ label.check input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-
 .log-status.missed { color: var(--bad); }
 .log-status.scheduled { color: var(--text-dim); }
 .log-status.live { color: var(--primary); }
+.log-actions { display: flex; gap: 6px; }
+.log-actions .btn.icon { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 details.fold.sched-upcoming > summary .section-title { font-size: 14px; }
 .league-list { border-radius: var(--radius-md); overflow: hidden; }
 .league-row { display: grid; grid-template-columns: 28px 1fr auto auto auto; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 13px; background: transparent; box-shadow: none; }
@@ -761,7 +763,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.039</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.040</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -791,7 +793,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.039</span>
+    <span class="header-version">v2026.12.040</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2198,9 +2200,12 @@ function renderStatus() {
   const globalWarn = (state.configValues && state.configValues['config.buzzer.countdown.seconds_before'] != null)
     ? Number(state.configValues['config.buzzer.countdown.seconds_before']) : null;
 
-  // ---- Today's games — compact accordion with edit backlinks ----
+  // ---- Today's games — always visible (no accordion), editable ----
   const todayIsoStr = isoOffset(0);
-  const todays = entriesForDate(state.model, todayIsoStr).map((e) => {
+  const todayEntries = entriesForDate(state.model, todayIsoStr); // live ref into the model
+  const todayOrder = todayEntries.map((e, i) => i).sort((a, b) => todayEntries[a].start - todayEntries[b].start);
+  const todayRows = todayOrder.map((idx) => {
+    const e = todayEntries[idx];
     const base = `${todayIsoStr}/${e.start}`;
     const anyFired = firedSet.has(base + '/start') || firedSet.has(base + '/countdown') || firedSet.has(base + '/buzzer');
     const isFuture = e.start > nowSecs;
@@ -2210,23 +2215,22 @@ function renderStatus() {
     else if (inProgress || (cur && cur.start === e.start)) { status = 'live'; icon = '▶'; }
     else if (isFuture) { status = 'scheduled'; icon = '·'; }
     else { status = 'missed'; icon = '✗'; }
-    return { start: e.start, name: e.name || e.league || 'Game', quick: e.quick, status, icon };
-  }).sort((a, b) => a.start - b.start);
-  const upcomingCard = el('details', { class: 'card fold sched-upcoming', open: !!state.upcomingOpen,
-      ontoggle: (event) => { state.upcomingOpen = event.target.open; } },
-    el('summary', {},
-      el('span', { class: 'chevron', 'aria-hidden': 'true' }, '▸'),
-      el('span', { class: 'section-title', style: 'margin:0' }, "Today's games"),
-      el('span', { style: 'flex:1' }),
-      el('span', { class: 'fold-count muted' }, todays.length ? `${todays.length} game${todays.length === 1 ? '' : 's'}` : 'none')),
-    el('div', { class: 'fold-body' },
-      todays.length
-        ? el('div', { class: 'log-list' }, ...todays.map((u) => el('div', { class: 'log-row ' + u.status },
-            el('span', { class: 'log-time' }, shortTime(u.start)),
-            el('span', { class: 'log-name' }, u.name, u.quick ? el('span', { class: 'pill quick' }, 'quick') : null),
-            el('span', { class: 'log-status ' + u.status, title: u.status }, u.icon),
-            el('button', { class: 'btn icon sm', type: 'button', title: 'Edit in schedule', onclick: () => openScheduleDay(todayIsoStr) }, '✎'))))
-        : el('p', { class: 'muted small', style: 'margin:0' }, 'No games scheduled today.')));
+    return el('div', { class: 'log-row ' + status },
+      el('span', { class: 'log-time' }, shortTime(e.start)),
+      el('span', { class: 'log-name' }, e.name || e.league || 'Game', e.quick ? el('span', { class: 'pill quick' }, 'quick') : null),
+      el('span', { class: 'log-status ' + status, title: status }, icon),
+      el('div', { class: 'log-actions' },
+        el('button', { class: 'btn icon sm', type: 'button', title: 'Edit in schedule', onclick: () => openScheduleDay(todayIsoStr) }, '✎'),
+        el('button', { class: 'btn icon sm danger', type: 'button', title: 'Delete game',
+          onclick: () => { todayEntries.splice(idx, 1); setDirty(true); renderStatus(); } }, '✕')));
+  });
+  const todayCard = el('div', { class: 'card' },
+    el('div', { class: 'page-head' },
+      el('div', {}, el('div', { class: 'section-title' }, "Today's games")),
+      el('span', { class: 'pill' }, todayEntries.length ? `${todayEntries.length} game${todayEntries.length === 1 ? '' : 's'}` : 'none')),
+    todayEntries.length
+      ? el('div', { class: 'log-list' }, ...todayRows)
+      : el('p', { class: 'muted', style: 'margin:0' }, 'No games scheduled today.'));
 
   // ---- History log (today + previous 4 days) — one line per game ----
   const history = [];
@@ -2261,7 +2265,7 @@ function renderStatus() {
           el('span', { class: 'log-status ' + h.status, title: h.status }, h.icon))))
       : el('p', { class: 'muted', style: 'margin:0' }, 'No games in the previous 4 days.'));
 
-  $('tab-status').querySelector('#status-today').replaceChildren(upcomingCard, historyCard);
+  $('tab-status').querySelector('#status-today').replaceChildren(todayCard, historyCard);
    const sm = state.status || {};
    function unswap(c) { if (!c || typeof c !== 'string' || c.length < 7) return c || ''; return '#' + c.slice(5,7) + c.slice(3,5) + c.slice(1,3); }
   const userScale = ((sm.mirror_scale != null ? Number(sm.mirror_scale)
