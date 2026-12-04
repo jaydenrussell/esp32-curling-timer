@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.026</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.027</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.026</span>
+    <span class="header-version">v2026.12.027</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1641,10 +1641,10 @@ function buildQuickForm(spec = {}) {
 
     // Dynamic label/hint based on countdown mode
     if (countdownMode === COUNTDOWN_MODE_BUZZER) {
-      countdownLabel.textContent = 'Game Countdown Warning (minutes before game end)';
+      countdownText.textContent = 'Game Countdown Warning (minutes before game end)';
       countdownHint.textContent = 'Minutes before game end when Game Countdown Warning fires. 0 disables.';
     } else {
-      countdownLabel.textContent = 'Game Countdown Warning (minutes)';
+      countdownText.textContent = 'Game Countdown Warning (minutes)';
       countdownHint.textContent = 'Total elapsed game time until Game Countdown Warning fires. 0 disables.';
     }
 
@@ -1911,7 +1911,14 @@ function buildQuickForm(spec = {}) {
   const quickExpirationLimitHint = el('div', { class: 'warn small', style: 'margin-top: 2px; display:none' },
     'Game Countdown Warning cannot exceed Full Game Time — it is clamped to the game duration.');
 
-  const countdownLabel = labelFor('Game Countdown Warning (minutes)', countdownSecondsBefore);
+  // The label text lives in its own span so refreshPreview() can rewrite the
+  // wording without destroying the input nested inside the label (setting
+  // label.textContent would remove the input element).
+  const countdownId = fieldId('inp');
+  countdownSecondsBefore.id = countdownId;
+  if (countdownSecondsBefore._stepWrap) countdownSecondsBefore._stepWrap.id = countdownId + '-wrap';
+  const countdownText = el('span', {}, 'Game Countdown Warning (minutes)');
+  const countdownLabel = el('label', { for: countdownId }, countdownText, countdownSecondsBefore);
   const countdownHint = el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Sets Game Countdown Warning. 0 disables.');
   const countdownExpirationField = el('div', { class: 'field', style: 'margin-bottom: 10px' },
     countdownLabel,
