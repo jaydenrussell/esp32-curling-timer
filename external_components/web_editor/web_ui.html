@@ -1115,6 +1115,21 @@ function openScheduleDay(iso) {
   state.subTab = 'schedule';
   selectTab('schedule');
 }
+// Remove a game from today's schedule by start time and persist immediately.
+async function deleteTodayGame(startSecs) {
+  if (!state.model) await loadSettings();
+  const arr = entriesForDate(state.model, isoOffset(0));
+  const di = arr.findIndex((x) => x.start === startSecs);
+  if (di < 0) { showMessage('Game not found in schedule', 'bad'); return; }
+  arr.splice(di, 1);
+  const m = state.model;
+  const res = await api('/api/settings', { version: m.version, schedule: m.schedule, exceptions: m.exceptions });
+  if (!res.ok) { showMessage('Delete failed: ' + (res.data.error || 'unknown'), 'bad'); loadSettings(); return; }
+  setDirty(false);
+  showMessage('Game deleted', 'ok');
+  await loadSettings();
+  renderStatus();
+}
 // Compact day label for log rows: Today / Yest. / Tmrw. or "Mon 12/08".
 function dayLabel(iso) {
   if (iso === todayIso()) return 'Today';
@@ -2198,18 +2213,21 @@ function renderStatus() {
     ? Number(state.configValues['config.buzzer.countdown.seconds_before']) : null;
 
   // ---- Today's games — always visible (no accordion), editable ----
+  // Display from the device's fresh list (s.today.entries, refreshed every 1s)
+  // so games added/changed on the device always show; fall back to the model.
   const todayIsoStr = isoOffset(0);
-  const todayEntries = entriesForDate(state.model, todayIsoStr); // live ref into the model
+  const deviceToday = (s.today && Array.isArray(s.today.entries)) ? s.today.entries : [];
+  const todayEntries = deviceToday.length ? deviceToday : entriesForDate(state.model, todayIsoStr);
   const todayOrder = todayEntries.map((e, i) => i).sort((a, b) => todayEntries[a].start - todayEntries[b].start);
   const todayRows = todayOrder.map((idx) => {
     const e = todayEntries[idx];
     return el('div', { class: 'log-row' },
-      el('span', { class: 'log-time' }, shortTime(e.start)),
+      el('span', { class: 'log-time' }, time12h(e.start)),
       el('span', { class: 'log-name' }, e.name || e.league || 'Game', e.quick ? el('span', { class: 'pill quick' }, 'quick') : null),
       el('div', { class: 'log-actions' },
         el('button', { class: 'btn icon sm', type: 'button', title: 'Edit in schedule', onclick: () => openScheduleDay(todayIsoStr) }, '✎'),
         el('button', { class: 'btn icon sm danger', type: 'button', title: 'Delete game',
-          onclick: () => { todayEntries.splice(idx, 1); setDirty(true); renderStatus(); } }, '✕')));
+          onclick: () => deleteTodayGame(e.start) }, '✕')));
   });
   const todayCard = el('div', { class: 'card' },
     el('div', { class: 'page-head' },
@@ -2246,8 +2264,8 @@ function renderStatus() {
     history.length
       ? el('div', { class: 'log-list' }, ...history.map((h) => el('div', { class: 'log-row ' + h.status },
           el('span', { class: 'log-day' }, dayLabel(h.iso)),
-          el('span', { class: 'log-time' }, shortTime(h.start)),
-          el('span', { class: 'log-time dim' }, h.warnAt != null ? shortTime(h.warnAt) : '—'),
+          el('span', { class: 'log-time' }, time12h(h.start)),
+          el('span', { class: 'log-time dim' }, h.warnAt != null ? time12h(h.warnAt) : '—'),
           el('span', { class: 'log-name' }, h.name, h.quick ? el('span', { class: 'pill quick' }, 'quick') : null),
           el('span', { class: 'log-status ' + h.status, title: h.status }, h.icon))))
       : el('p', { class: 'muted', style: 'margin:0' }, 'No games in the previous 4 days.'));
@@ -2922,7 +2940,7 @@ function entryEditor(entries, index, leagues, rerender) {
     if (entry.start != null) {
       const durSec = minutesToSeconds(durMin.value) || 0;
       entry.buzzer = entry.start + durSec;
-      buzzerEndDisplay.textContent = hms(entry.buzzer).slice(0, 5) + (durSec <= 0 ? '  ⚠ must be after start' : '');
+      buzzerEndDisplay.textContent = time12h(entry.buzzer) + (durSec <= 0 ? '  ⚠ must be after start' : '');
       buzzerEndDisplay.style.color = durSec <= 0 ? 'var(--warn)' : 'var(--text)';
     } else {
       buzzerEndDisplay.textContent = '—';
@@ -2981,7 +2999,7 @@ function entryEditor(entries, index, leagues, rerender) {
 // tapping the edit (✎) button — reveals the full inline editor (entryEditor).
 function entrySummary(entries, index, leagues, rerender) {
   const entry = entries[index];
-  const time = entry.start != null ? hms(entry.start).slice(0, 5) : '—';
+  const time = entry.start != null ? time12h(entry.start) : '—';
   const name = entry.league || entry.name || '(no league)';
   const details = el('details', { class: 'card fold sched-entry' });
   const summary = el('summary', {},
@@ -3799,7 +3817,7 @@ function checkModel(m) {
   for (const [where, entries] of lists) {
     entries.sort((a, b) => a.start - b.start);
     for (const e of entries) {
-      if (e.buzzer <= e.start) return `${where}: buzzer ${shortTime(e.buzzer)} is not after start ${shortTime(e.start)}`;
+      if (e.buzzer <= e.start) return `${where}: buzzer ${time12h(e.buzzer)} is not after start ${time12h(e.start)}`;
     }
   }
   return null;
