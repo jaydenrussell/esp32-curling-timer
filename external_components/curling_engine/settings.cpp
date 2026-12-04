@@ -2018,7 +2018,8 @@ int untimed_end_seconds(const PiTimerGame &game) {
 
 std::optional<PiTimerGame> PiTimerSettings::find_current_game(int weekday,
                                                                int seconds_since_midnight,
-                                                               const std::string &date_iso) const {
+                                                               const std::string &date_iso,
+                                                               const ManualStartOverride *override) const {
   if (weekday < 0 || weekday > 6)
     return std::nullopt;
   const std::vector<PiTimerGame> *list = nullptr;
@@ -2031,6 +2032,24 @@ std::optional<PiTimerGame> PiTimerSettings::find_current_game(int weekday,
     list = &eit->second;
   if (list == nullptr)
     return std::nullopt;
+  // Early-start override (manual push button): if active for today, return the
+  // override game as current before its scheduled start so the countdown runs
+  // early. Ignored once the next scheduled game's start arrives (next game
+  // always wins) or the override game is no longer in the list.
+  if (override != nullptr && override->active && override->date_iso == date_iso) {
+    int next_start = 100000;  // > any seconds-of-day (max 86399)
+    const PiTimerGame *ovr_game = nullptr;
+    for (const PiTimerGame &g : *list) {
+      if (g.start == override->start) ovr_game = &g;
+      if (g.start > override->start && g.start < next_start) next_start = g.start;
+    }
+    if (ovr_game != nullptr && seconds_since_midnight < next_start) {
+      PiTimerGame copy = *ovr_game;
+      copy.seconds_until_buzzer = copy.buzzer - seconds_since_midnight;
+      copy.seconds_since_start = seconds_since_midnight - copy.start;
+      return copy;
+    }
+  }
   // Check if any entry is in progress based on current time; the window takes
   // into account extra buzzer header hold time and returns a negative
   // seconds_until_buzzer while inside that hold time

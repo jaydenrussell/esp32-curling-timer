@@ -600,7 +600,11 @@ bool CurlingEngineComponent::display_snapshot(DisplaySnapshot *out) {
   this->rtc_enabled_ = settings.addons.rtc;  // manual enable works without detection; detection is informational
 
   bool clock_known = this->local_now(&weekday_mon0, &seconds_of_day, &date_iso);
-  *out = render_snapshot(settings, clock_known, weekday_mon0, seconds_of_day, date_iso);
+  // Drop an early-start override that belongs to a different day.
+  if (manual_override_.active && manual_override_.date_iso != date_iso)
+    manual_override_.active = false;
+  *out = render_snapshot(settings, clock_known, weekday_mon0, seconds_of_day, date_iso,
+                         &manual_override_);
   if (this->display_test_mode_ != "normal") {
     out->header_text = "TEST " + this->display_test_mode_;
     out->header_color = color_to_hex("red");
@@ -664,9 +668,11 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
     return false;
   }
   // Manual push-button trigger: the GPIO button asked for the next scheduled
-  // game with manual_trigger == true to be started. Find the first game today
-  // whose start is in the future and which needs manual input, ring its start
-  // relays once, and remember it so it won't ring again. Gated on the
+  // game with manual_trigger == true to be started early. Find the first game
+  // today whose start is in the future and which needs manual input, ring its
+  // start relays once, and install an early-start override so the game becomes
+  // current immediately (its countdown runs until its buzzer or the next
+  // scheduled game's start — the next game always wins). Gated on the
   // pushbutton add-on flag — if off, GPIO presses are ignored.
   if (!settings.addons.pushbutton)
     return false;
@@ -686,6 +692,13 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
           const std::string key = date_iso + "/" + std::to_string(g.start) + "/manual";
           if (this->fired_keys_.count(key)) continue;
           this->fired_keys_.insert(key);
+          // Mark the normal start event as already rung so bell_tick() does not
+          // ring the start relays a second time when the real start time passes.
+          this->fired_keys_.insert(date_iso + "/" + std::to_string(g.start) + "/start");
+          // Install the early-start override: the game is now current.
+          manual_override_.active = true;
+          manual_override_.date_iso = date_iso;
+          manual_override_.start = g.start;
           int mask = 0;
           if (settings.ring_at_start.has_value()) {
             for (const auto &r : *settings.ring_at_start) {
@@ -707,18 +720,23 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
               if (i == 2) out->duration_ms_2 = ms;
               if (ms > out->duration_ms) out->duration_ms = ms;
             }
-            ESP_LOGI(TAG, "manual trigger: game %s start %d, mask %d r1=%ums r2=%ums",
+            ESP_LOGI(TAG, "manual trigger: early-start game %s start %d, mask %d r1=%ums r2=%ums",
                      g.message.value_or("None").c_str(), g.start, out->mask,
                      static_cast<unsigned>(out->duration_ms_1), static_cast<unsigned>(out->duration_ms_2));
             return true;
           }
+          // No start relays configured: still install the override and report
+          // the early start so the countdown runs.
+          ESP_LOGI(TAG, "manual trigger: early-start game %s start %d (no start relays)",
+                   g.message.value_or("None").c_str(), g.start);
+          return true;
         }
       }
     }
     return false;
   }
   // Qualified: the member bell_tick() would otherwise hide the free function.
-  auto game = settings.find_current_game(weekday_mon0, seconds_of_day, date_iso);
+  auto game = settings.find_current_game(weekday_mon0, seconds_of_day, date_iso, &manual_override_);
   if (!::esphome::curling_engine::bell_tick(settings, game, date_iso, &this->fired_keys_, out))
     return false;
   ESP_LOGI(TAG, "bell: relays mask %d, %u ms", out->mask, static_cast<unsigned>(out->duration_ms));
@@ -771,7 +789,7 @@ void CurlingEngineComponent::uart_status() {
   std::string err;
   if (!this->read_parsed(&settings, nullptr, nullptr, &err))
     return;
-  auto game = settings.find_current_game(weekday_mon0, seconds_of_day, date_iso);
+  auto game = settings.find_current_game(weekday_mon0, seconds_of_day, date_iso, &manual_override_);
   std::string line = date_iso + " ";
   if (game.has_value()) {
     line += "start=" + std::to_string(game->start) + " buzzer=" + std::to_string(game->buzzer);

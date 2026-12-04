@@ -114,6 +114,8 @@ class CurlingEngineComponent : public Component {
   void request_manual_trigger() { manual_trigger_pending_ = true; }
   bool manual_trigger_pending() const { return manual_trigger_pending_; }
   void clear_manual_trigger() { manual_trigger_pending_ = false; }
+  // Early-start override installed by the push button (read-only for the web API).
+  const ManualStartOverride &get_manual_override() const { return manual_override_; }
 
   // Write a one-line status to the Hat2-Bus UART add-on when enabled.
   void uart_status();
@@ -142,6 +144,7 @@ class CurlingEngineComponent : public Component {
   bool test_relay_pending_{false};  // bell events already rung this game
                                       // ("date/start/buzzer|start|countdown")
   bool manual_trigger_pending_{false};  // GPIO button asked for next manual-trigger game
+  ManualStartOverride manual_override_;  // early-start override (manual push button)
   std::string display_test_mode_{"normal"};
   bool ntp_sync_requested_{false};
   int64_t ntp_last_sync_{0};

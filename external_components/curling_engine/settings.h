@@ -127,6 +127,16 @@ struct PiTimerGame {
   bool manual_trigger{false};
 };
 
+// Early-start override set by the manual push button: makes a specific
+// scheduled game "current" before its scheduled start time so its countdown
+// runs early. Expires (is ignored) once the next scheduled game's start
+// arrives — the next game always wins — or when the date no longer matches.
+struct ManualStartOverride {
+  bool active{false};
+  std::string date_iso;  // YYYY-MM-DD the override applies to
+  int start{-1};         // scheduled start (seconds of day) of the game
+};
+
 class PiTimerSettings {
  public:
   PiTimerSettings() { reset(); }
@@ -258,9 +268,13 @@ class PiTimerSettings {
 
   // Python: find_current_game — the game in progress at the given local time,
   // including header hold. weekday: 0 = Monday. date_iso: YYYY-MM-DD.
+  // When override is non-null and active for date_iso, the override game is
+  // returned as current before its start (early start), unless the next
+  // scheduled game has already begun.
   std::optional<PiTimerGame> find_current_game(int weekday,
                                                int seconds_since_midnight,
-                                               const std::string &date_iso) const;
+                                               const std::string &date_iso,
+                                               const ManualStartOverride *override = nullptr) const;
 };
 
 // Filename rule from settings.py (both parsers/stores rely on it).

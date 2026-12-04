@@ -11,6 +11,7 @@
 #include "../../external_components/curling_engine/settings.h"
 #include "generated_fixtures.h"
 
+using esphome::curling_engine::ManualStartOverride;
 using esphome::curling_engine::PiTimerGame;
 using esphome::curling_engine::PiTimerSettings;
 using esphome::curling_engine::settings_filename_ok;
@@ -361,6 +362,66 @@ TEST_CASE("returned game is a copy") {
   REQUIRE(stored.message.has_value());
   CHECK(*stored.message == "MONDAY GAME");
   CHECK(stored.seconds_until_buzzer == std::nullopt);
+}
+
+TEST_CASE("manual early-start override makes a future game current") {
+  PiTimerSettings s = base_settings();
+  // Monday game starts 36000 (10:00), buzzer 39600 (11:00). At 09:00 no game
+  // is current yet; the override should make it current early.
+  CHECK(s.find_current_game(0, 32400, "2026-09-28") == std::nullopt);
+  ManualStartOverride ovr;
+  ovr.active = true;
+  ovr.date_iso = "2026-09-28";
+  ovr.start = 36000;
+  auto game = s.find_current_game(0, 32400, "2026-09-28", &ovr);
+  REQUIRE(game.has_value());
+  REQUIRE(game->message.has_value());
+  CHECK(*game->message == "MONDAY GAME");
+  REQUIRE(game->seconds_since_start.has_value());
+  CHECK(*game->seconds_since_start == 32400 - 36000);
+  REQUIRE(game->seconds_until_buzzer.has_value());
+  CHECK(*game->seconds_until_buzzer == 39600 - 32400);
+}
+
+TEST_CASE("manual early-start override ignored on a different day") {
+  PiTimerSettings s = base_settings();
+  ManualStartOverride ovr;
+  ovr.active = true;
+  ovr.date_iso = "2026-09-28";
+  ovr.start = 36000;
+  // Tuesday: override date does not match, so it is ignored.
+  CHECK(s.find_current_game(1, 32400, "2026-09-29", &ovr) == std::nullopt);
+}
+
+TEST_CASE("manual early-start override yields to the next scheduled game") {
+  // Two Monday games: 10:00-11:00 and 11:05:01-12:00. An early-start override
+  // on the first must stop applying once the second game's start (39901) arrives.
+  std::string text = CASE_BASE;
+  const std::string needle = "    name: MONDAY GAME\n";
+  const size_t at = text.find(needle);
+  REQUIRE(at != std::string::npos);
+  const std::string second_entry =
+      "    name: MONDAY GAME\n"
+      "  - start: 39901\n"
+      "    buzzer: 43200\n"
+      "    name: MONDAY GAME 2\n";
+  text.replace(at, needle.size(), second_entry);
+  auto r = parse_text(text.c_str());
+  REQUIRE(r.ok);
+  ManualStartOverride ovr;
+  ovr.active = true;
+  ovr.date_iso = "2026-09-28";
+  ovr.start = 36000;
+  // Before the second start: override applies.
+  auto early = r.s.find_current_game(0, 39000, "2026-09-28", &ovr);
+  REQUIRE(early.has_value());
+  REQUIRE(early->message.has_value());
+  CHECK(*early->message == "MONDAY GAME");
+  // At/after the second start: override is ignored, the second game wins.
+  auto second_game = r.s.find_current_game(0, 39901, "2026-09-28", &ovr);
+  REQUIRE(second_game.has_value());
+  REQUIRE(second_game->message.has_value());
+  CHECK(*second_game->message == "MONDAY GAME 2");
 }
 
 TEST_CASE ("first-boot default example parses") {

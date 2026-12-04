@@ -201,7 +201,8 @@ std::string recolor(const std::string &hex, const std::string &text) {
 
 DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_known,
                                 int weekday_mon0, int seconds_of_day,
-                                const std::string &date_iso) {
+                                const std::string &date_iso,
+                                const ManualStartOverride *override) {
   DisplaySnapshot out;
   out.valid = settings.valid;
   out.background_color = settings.background_color;
@@ -211,7 +212,7 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
 
   std::optional<PiTimerGame> game;
   if (clock_known)
-    game = settings.find_current_game(weekday_mon0, seconds_of_day, date_iso);
+    game = settings.find_current_game(weekday_mon0, seconds_of_day, date_iso, override);
 
   // draw_header(): event text/colour, with the game's game_completed override.
   const std::string event = header_event(settings, game);

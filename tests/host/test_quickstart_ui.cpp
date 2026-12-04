@@ -52,10 +52,11 @@ TEST_CASE("quick game: the manual form's payload reaches the quickstart API") {
   CHECK(body.find("{ ...payload") != std::string::npos);
   CHECK(body.find("api('/api/quickstart', request)") != std::string::npos);
 
-  // The manual submit still supplies the per-game pre-game countdown.
+  // The manual submit still supplies the per-game pre-game countdown: the
+  // shared form's onSave builds the payload (including pregame_countdown) and
+  // the Quick Game call forwards it to launchQuick.
   const size_t pregame = html.find("pregame_countdown:");
   REQUIRE(pregame != std::string::npos);
-  const size_t submit = html.rfind("launchQuick({", pregame);
-  REQUIRE(submit != std::string::npos);
-  CHECK(pregame - submit < 600);
+  const size_t wiring = html.find("onSave: (data) => launchQuick(data)");
+  REQUIRE(wiring != std::string::npos);
 }

@@ -88,7 +88,8 @@ struct DisplaySnapshot {
 // and asks for a status line instead of the countdown/clock.
 DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_known,
                                 int weekday_mon0, int seconds_of_day,
-                                const std::string &date_iso);
+                                const std::string &date_iso,
+                                const ManualStartOverride *override = nullptr);
 
 }  // namespace curling_engine
 }  // namespace esphome
