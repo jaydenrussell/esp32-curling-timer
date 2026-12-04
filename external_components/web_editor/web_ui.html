@@ -148,42 +148,6 @@ main {
   .bottom-nav button { min-height: 48px; }
 }
 
-/* Scheduling sub-tabs — shown when tab === 'schedule' */
-.sub-tabs {
-  display: none;
-  position: sticky;
-  top: 56px;
-  z-index: 125;
-  margin: 0 10px;
-  border-radius: 0 0 14px 14px;
-  padding: 4px 6px;
-  background: rgba(7, 24, 42, 0.85);
-  border: 1px solid var(--border);
-  border-top: 0;
-  backdrop-filter: blur(12px) saturate(140%);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
-  box-shadow: var(--shadow);
-}
-.sub-tabs.visible {
-  display: flex;
-  flex-direction: row;
-  gap: 2px;
-}
-.sub-tabs button {
-  flex: 1; border-radius: 12px; padding: 6px 12px; min-height: 32px;
-  border: 1px solid transparent; background: transparent; color: var(--muted);
-  font-size: 11px; font-weight: 600; cursor: pointer;
-  transition: all .15s ease;
-  white-space: nowrap;
-}
-.sub-tabs button:hover { background: rgba(255,255,255,0.06); color: var(--text); }
-.sub-tabs button.active { background: var(--primary-soft); color: var(--text-strong); border-color: rgba(34,211,238,0.35); }
-.sub-tabs button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-
-@media (max-width: 480px) {
-  .sub-tabs button { padding: 4px 8px; font-size: 10px; }
-}
-
 .card, .hero, .addon-card {
   border-radius: var(--radius-lg); padding: 16px; margin: 0 0 10px;
   display: flex; flex-direction: column; gap: 10px;
@@ -800,10 +764,6 @@ button.addon-redetect[hidden] { display: none !important; }
 </header>
 <nav id="tabs" aria-label="Primary"></nav>
 <nav class="bottom-nav" id="bottom-nav" aria-label="Mobile"></nav>
-<nav class="sub-tabs" id="sub-tabs" aria-label="Scheduling sub-navigation">
-  <button data-subtab="schedule" class="active">📅 Schedule</button>
-  <button data-subtab="leagues">🏆 Leagues</button>
-</nav>
 <main>
   <section id="tab-status"></section>
   <section id="tab-quickstart" class="hidden"></section>
@@ -811,7 +771,6 @@ button.addon-redetect[hidden] { display: none !important; }
   <section id="tab-exceptions" class="hidden"></section>
   <section id="tab-raw" class="hidden"></section>
   <section id="tab-config" class="hidden"></section>
-  <section id="tab-diagnostics" class="hidden"></section>
   <section id="tab-leagues" class="hidden"></section>
 </main>
 <div class="savebar" id="savebar"><span>Unsaved schedule changes</span>
@@ -826,22 +785,22 @@ const NAV_LABELS = {
   status: 'Live',
   quickstart: 'Quick',
   schedule: 'Scheduling',
-  config: 'Settings',
-  diagnostics: 'Diagnostics'
+  leagues: 'Leagues',
+  config: 'Settings'
 };
 const NAV_ICONS = {
   status: '⏱️',
   quickstart: '⚡',
   schedule: '📅',
-  config: '⚙️',
-  diagnostics: '🔧'
+  leagues: '🏆',
+  config: '⚙️'
 };
 const TABS = [
   ['status', '⏱️', 'Live'],
   ['quickstart', '⚡', 'Quick'],
   ['schedule', '📅', 'Scheduling'],
-  ['config', '⚙️', 'Settings'],
-  ['diagnostics', '🔧', 'Diagnostics']
+  ['leagues', '🏆', 'Leagues'],
+  ['config', '⚙️', 'Settings']
 ];
 const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, model: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null,
                 configOriginal: null, configValues: null, configVersion: null, configDirty: false, editingLeagueIdx: null, leagues: null, upcomingOpen: false };
@@ -1112,7 +1071,6 @@ function openScheduleDay(iso) {
   const isException = !!(m && (m.exceptions || []).some((d) => d.date === iso));
   if (isException) state.openDates.add(iso);
   else state.openDays.add(weekdayOf(iso));
-  state.subTab = 'schedule';
   selectTab('schedule');
 }
 // Remove a game from today's schedule by start time and persist immediately.
@@ -1227,39 +1185,8 @@ function renderTabs() {
     el('button', { class: id === state.tab ? 'active' : '', title, onclick: () => selectTab(id) },
        el('span', { class: 'icon' }, icon),
        el('span', { class: 'label' }, title))));
-  // Scheduling sub-tabs (Schedule | Leagues)
-  const subNav = $('sub-tabs');
-  if (state.tab === 'schedule') {
-    subNav.classList.add('visible');
-    subNav.querySelectorAll('button').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.subtab === state.subTab);
-      btn.onclick = () => selectSubTab(btn.dataset.subtab);
-    });
-  } else {
-    subNav.classList.remove('visible');
-  }
 }
 
-function selectSubTab(id) {
-  state.subTab = id;
-  renderTabs();
-  clearMessage();
-  for (const [tab] of TABS) $(`tab-${tab}`).classList.toggle('hidden', tab !== state.tab);
-  // When on Scheduling tab, toggle between Schedule and Leagues sub-views
-  if (state.tab === 'schedule') {
-    const sched = $('tab-schedule');
-    const leagues = $('tab-leagues');
-    if (id === 'schedule') {
-      sched.classList.remove('hidden');
-      leagues.classList.add('hidden');
-    } else if (id === 'leagues') {
-      sched.classList.add('hidden');
-      leagues.classList.remove('hidden');
-    }
-  }
-  if (id === 'schedule') renderSchedule();
-  if (id === 'leagues') renderLeagues();
-}
 window.addEventListener('resize', renderTabs);
 async function selectTab(id) {
   state.tab = id;
@@ -1270,7 +1197,7 @@ async function selectTab(id) {
   if (id === 'quickstart') { if (!state.configValues) loadConfig(); await loadStatus(); renderQuickstart(); }
   if (id === 'schedule') {
     if (!state.model) await loadSettings();
-    selectSubTab(state.subTab);
+    renderSchedule();
   }
   if (id === 'leagues') { renderLeagues(); }
   if (id === 'config') {
@@ -1278,7 +1205,6 @@ async function selectTab(id) {
     else await renderConfig();
     await loadRaw();
   }
-  if (id === 'diagnostics') renderDiagnostics();
 }
 
 // ---- status tab -----------------------------------------------------------
@@ -3654,6 +3580,15 @@ async function renderConfig() {
       el('span', { class: 'pill' }, 'Device config')));
   renderAddonMarketplace();
   $('tab-config').append(...nodes);
+  // Advanced diagnostics (display test, clock, logs, backups) tucked into a
+  // collapsible section so it no longer needs its own top-level menu item.
+  const diagMount = el('div', { id: 'diagnostics-mount' });
+  $('tab-config').append(el('details', { class: 'card fold' },
+    el('summary', {},
+      el('span', { class: 'chevron', 'aria-hidden': 'true' }, '▸'),
+      el('span', { class: 'section-title', style: 'margin:0' }, 'Advanced diagnostics')),
+    el('div', { class: 'fold-body' }, diagMount)));
+  renderDiagnostics();
 }
 
 async function renderAddonMarketplace() {
@@ -3897,7 +3832,8 @@ function formatBackupText(text) {
 // ---- history --------------------------------------------------------------
 // ---- diagnostics tab -------------------------------------------------------
 async function renderDiagnostics() {
-  const root = $('tab-diagnostics');
+  const root = $('diagnostics-mount');
+  if (!root) return; // Settings tab not rendered yet
   const mode = el('select', { id: 'disp-mode', name: 'disp-mode', onchange: async () => {
     const r = await api('/api/display_test_mode', { mode: mode.value });
     if (r.ok) {
