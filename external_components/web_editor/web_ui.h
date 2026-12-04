@@ -763,7 +763,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.042</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.043</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -793,7 +793,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.042</span>
+    <span class="header-version">v2026.12.043</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2216,11 +2216,13 @@ function renderStatus() {
     ? Number(state.configValues['config.buzzer.countdown.seconds_before']) : null;
 
   // ---- Today's games — always visible (no accordion), editable ----
-  // Display from the device's fresh list (s.today.entries, refreshed every 1s)
-  // so games added/changed on the device always show; fall back to the model.
+  // Prefer the in-memory model (reflects schedule edits immediately and is
+  // refreshed from the device on save); fall back to the device's fresh list
+  // (s.today.entries) when the model has no entries for today.
   const todayIsoStr = isoOffset(0);
   const deviceToday = (s.today && Array.isArray(s.today.entries)) ? s.today.entries : [];
-  const todayEntries = deviceToday.length ? deviceToday : entriesForDate(state.model, todayIsoStr);
+  const modelToday = entriesForDate(state.model, todayIsoStr);
+  const todayEntries = modelToday.length ? modelToday : deviceToday;
   const todayOrder = todayEntries.map((e, i) => i).sort((a, b) => todayEntries[a].start - todayEntries[b].start);
   const todayRows = todayOrder.map((idx) => {
     const e = todayEntries[idx];
@@ -3050,7 +3052,7 @@ function foldButtons(openSet, getKeys, rerender) {
 function renderSchedule() {
   const m = state.model;
   if (!m) return;
-  const todayWeekday = m.exceptions.some((d) => d.date === todayIso()) ? null : weekdayOf(todayIso());
+  const todayWeekday = weekdayOf(todayIso());
   const cards = [
     el('div', { class: 'page-head' },
       el('div', {}, el('div', { class: 'section-title' }, 'Schedule')),
@@ -4382,6 +4384,9 @@ async function start() {
     statusInterval = setInterval(() => { if (state.tab === 'status' && !document.hidden) loadStatus(); }, document.hidden ? 5000 : 1000);
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && state.tab === 'status') loadStatus(); });
+  // Refresh when the window/tab regains focus so the Today's games list is
+  // current the moment it is viewed (page load already calls loadStatus()).
+  window.addEventListener('focus', () => { if (state.tab === 'status') loadStatus(); });
 }
 start();
 </script>
