@@ -740,7 +740,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.021</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.022</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -770,7 +770,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.021</span>
+    <span class="header-version">v2026.12.022</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2636,6 +2636,7 @@ function openScheduleGameModal(dayKey, entries, rerender) {
     title: 'Add new game',
     subtitle: 'Schedule a league game',
     description: 'Pick a league (or enter a custom name), set the start time, then review the settings and press Add game.',
+    hideQuickPicks: true,
     topExtra: [leagueRow, startTimeRow],
   });
 
