@@ -277,6 +277,17 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
     if (pregame && !settings.pregame_header_text.empty())
       out.header_text = settings.pregame_header_text;
 
+    // Countdown warning reached (or buzzer): the countdown clock hitting zero is
+    // the "time's up" signal, so the header switches to the game_completed
+    // message even when the buzzer is still in the future (Time before buzzer
+    // mode). The pace and progress banners stop at the same moment (below).
+    if (out.game_completed) {
+      out.header_text = headers_get(settings, "text", "game_completed", out.header_text.c_str());
+      if (g.game_completed_override.has_value())
+        out.header_text = *g.game_completed_override;
+      out.header_color = color_to_hex(headers_get(settings, "color", "game_completed", "yellow"));
+    }
+
     bool show_pace = settings.pace_of_play;
     if (g.pace_of_play_override.has_value())
       show_pace = *g.pace_of_play_override;
@@ -288,7 +299,7 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
       if (game_dur > 0)
         pace_unit_duration = game_dur / g.end_count.value();
     }
-    if (!pregame && show_pace && pace_unit_duration > 0 && g.seconds_since_start.has_value()) {
+    if (!pregame && !out.game_completed && show_pace && pace_unit_duration > 0 && g.seconds_since_start.has_value()) {
       int unit_number = 1;
       std::string position = pace_position(*g.seconds_since_start, pace_unit_duration, &unit_number);
       out.show_pace = true;
@@ -303,8 +314,9 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
     }
 
     const bool progress_on = g.show_progress_through_end.value_or(false);
-    // Do not show progress during pre-game countdown or game start.
-    if (progress_on && !pregame && g.end_count.has_value() && *g.end_count > 0 && g.buzzer > g.start) {
+    // Do not show progress during pre-game countdown, game start, or after the
+    // countdown warning has fired (game_completed).
+    if (progress_on && !pregame && !out.game_completed && g.end_count.has_value() && *g.end_count > 0 && g.buzzer > g.start) {
       out.show_progress = true;
       out.progress_end_count = *g.end_count;
       out.progress_seconds_since_start = g.seconds_since_start.value_or(0);

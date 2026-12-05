@@ -359,3 +359,46 @@ TEST_CASE("render_snapshot: countdown expiration modes") {
   CHECK(off_zero.countdown == std::string("00") + COLON + "00");
   CHECK(off_zero.game_completed);
 }
+
+TEST_CASE("render_snapshot: warning fires header change and stops pace/progress") {
+  PiTimerSettings s;
+  s.valid = true;
+  s.enabled = true;
+  s.headers["text"]["when_idle"] = "IDLE";
+  s.headers["text"]["counting_down"] = "COUNTING";
+  s.headers["text"]["game_completed"] = "TIME UP";
+  s.headers["color"]["when_idle"] = "white";
+  s.headers["color"]["counting_down"] = "yellow";
+  s.headers["color"]["game_completed"] = "red";
+  s.countdown_colors["counting_down"] = "green";
+  s.countdown_colors["game_completed"] = "red";
+  s.pace_of_play = true;
+  s.pace_unit_name = "END";
+  s.pace_unit_duration = 450;
+  s.countdown_mode = COUNTDOWN_MODE_DURATION;
+  PiTimerGame g;
+  g.start = 36000;
+  g.buzzer = 39600;                 // 60 min regulation
+  g.end_count = 8;
+  g.show_progress_through_end = true;
+  g.countdown_seconds_before = 900;  // warning fires 15 min into the game
+  s.schedules["Monday"] = {g};
+
+  // Before the warning (10 min in): counting, pace + progress both visible.
+  auto early = render_snapshot(s, true, 0, 36600, "2026-09-28");
+  CHECK(early.header_text == "COUNTING");
+  CHECK_FALSE(early.game_completed);
+  CHECK(early.show_pace);
+  CHECK(early.show_progress);
+
+  // At the warning (15 min in): the countdown hits 00:00, the header changes,
+  // and pace + progress stop — even though 45 min remain until the buzzer.
+  auto warn = render_snapshot(s, true, 0, 36900, "2026-09-28");
+  CHECK(warn.game_completed);
+  CHECK(warn.seconds_until_buzzer == 2700);
+  CHECK(warn.header_text == "TIME UP");
+  CHECK(warn.header_color == "#0000FF");  // red (R/B swapped for LVGL)
+  CHECK_FALSE(warn.show_pace);
+  CHECK_FALSE(warn.show_progress);
+  CHECK(warn.show_countdown);
+}
