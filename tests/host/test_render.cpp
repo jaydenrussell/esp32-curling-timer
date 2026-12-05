@@ -366,10 +366,12 @@ TEST_CASE("render_snapshot: warning fires header change and stops pace/progress"
   s.enabled = true;
   s.headers["text"]["when_idle"] = "IDLE";
   s.headers["text"]["counting_down"] = "COUNTING";
+  s.headers["text"]["countdown_warning"] = "WARNING";
   s.headers["text"]["game_completed"] = "TIME UP";
   s.headers["color"]["when_idle"] = "white";
   s.headers["color"]["counting_down"] = "yellow";
-  s.headers["color"]["game_completed"] = "red";
+  s.headers["color"]["countdown_warning"] = "red";
+  s.headers["color"]["game_completed"] = "yellow";
   s.countdown_colors["counting_down"] = "green";
   s.countdown_colors["game_completed"] = "red";
   s.pace_of_play = true;
@@ -391,14 +393,21 @@ TEST_CASE("render_snapshot: warning fires header change and stops pace/progress"
   CHECK(early.show_pace);
   CHECK(early.show_progress);
 
-  // At the warning (15 min in): the countdown hits 00:00, the header changes,
-  // and pace + progress stop — even though 45 min remain until the buzzer.
+  // At the warning (15 min in): the countdown hits 00:00, the header shows the
+  // WARNING text, and pace + progress stop — even though 45 min remain until the
+  // buzzer (full game time).
   auto warn = render_snapshot(s, true, 0, 36900, "2026-09-28");
   CHECK(warn.game_completed);
   CHECK(warn.seconds_until_buzzer == 2700);
-  CHECK(warn.header_text == "TIME UP");
+  CHECK(warn.header_text == "WARNING");
   CHECK(warn.header_color == "#0000FF");  // red (R/B swapped for LVGL)
   CHECK_FALSE(warn.show_pace);
   CHECK_FALSE(warn.show_progress);
   CHECK(warn.show_countdown);
+
+  // At the buzzer (full game time): the header switches to game completed.
+  auto over = render_snapshot(s, true, 0, 39600, "2026-09-28");
+  CHECK(over.game_completed);
+  CHECK(over.seconds_until_buzzer == 0);
+  CHECK(over.header_text == "TIME UP");
 }

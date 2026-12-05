@@ -27,6 +27,7 @@ config:
             when_disabled: '**** TIMER DISABLED ****'
             when_idle: 'YOUR CLUB NAME'
             counting_down: 'TIME UNTIL BELL/BUZZER'
+            countdown_warning: "TIME'S UP"
             game_completed: 'GAME OVER'
             game_ended: 'GAME ENDED'
         # color - Color of message displayed at top of screen depending on status
@@ -35,6 +36,7 @@ config:
             when_disabled: red
             when_idle: white
             counting_down: yellow
+            countdown_warning: red
             game_completed: yellow
             game_ended: yellow
     # countdown - Subsection for controlling countdown timer displayed in middle of screen

@@ -1523,7 +1523,7 @@ void PiTimerSettings::reset() {
   headers.clear();
   for (const char *attr : {"text", "color"}) {
     std::map<std::string, std::string> evs;
-    for (const char *ev : {"when_disabled", "when_idle", "counting_down", "game_completed"})
+    for (const char *ev : {"when_disabled", "when_idle", "counting_down", "countdown_warning", "game_completed"})
       evs[ev] = "";
     headers[attr] = evs;
   }
@@ -1634,9 +1634,16 @@ bool PiTimerSettings::parse_settings_text(const std::string &text, const std::st
       return false;
     std::string where = std::string("config header ") + attribute;
     for (const char *event :
-         {"when_disabled", "when_idle", "counting_down", "game_completed", "game_ended"}) {
+         {"when_disabled", "when_idle", "counting_down", "countdown_warning", "game_completed", "game_ended"}) {
       const YamlValue *val = values->find(event);
       if (val == nullptr) {
+        if (std::string(event) == "countdown_warning") {
+          // The warning is a distinct event from game over; fall back to a
+          // clear default so existing settings files (which predate this
+          // event) still show a warning when the countdown clock expires.
+          headers[attribute][event] = (attribute == std::string("text")) ? "TIME'S UP" : "red";
+          continue;
+        }
         if (std::string(event) == "game_completed" || std::string(event) == "game_ended") {
           headers[attribute][event] =
               (attribute == std::string("text"))

@@ -277,15 +277,14 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
     if (pregame && !settings.pregame_header_text.empty())
       out.header_text = settings.pregame_header_text;
 
-    // Countdown warning reached (or buzzer): the countdown clock hitting zero is
-    // the "time's up" signal, so the header switches to the game_completed
-    // message even when the buzzer is still in the future (Time before buzzer
-    // mode). The pace and progress banners stop at the same moment (below).
-    if (out.game_completed) {
-      out.header_text = headers_get(settings, "text", "game_completed", out.header_text.c_str());
-      if (g.game_completed_override.has_value())
-        out.header_text = *g.game_completed_override;
-      out.header_color = color_to_hex(headers_get(settings, "color", "game_completed", "yellow"));
+    // The countdown clock hitting zero is the WARNING, not game over: the game
+    // is only completed at the buzzer (full game time). header_event() keeps the
+    // header on counting_down until the buzzer, so switch to the dedicated
+    // warning header here while the buzzer is still in the future. The pace and
+    // progress banners stop at the same moment (below).
+    if (out.game_completed && g.seconds_until_buzzer.value_or(0) > 0) {
+      out.header_text = headers_get(settings, "text", "countdown_warning", out.header_text.c_str());
+      out.header_color = color_to_hex(headers_get(settings, "color", "countdown_warning", "red"));
     }
 
     bool show_pace = settings.pace_of_play;
