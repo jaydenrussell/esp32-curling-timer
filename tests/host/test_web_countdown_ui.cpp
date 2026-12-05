@@ -142,3 +142,26 @@ TEST_CASE("generated web UI header is release-stamped and browser-safe") {
   CHECK(embedded.find("mc.textContent = browserCountdown(s.countdown);") != std::string::npos);
   CHECK(embedded.find("\xCB\xB8") == std::string::npos);
 }
+
+TEST_CASE("manual trigger pushbutton test is wired in diagnostics") {
+  const std::string root = repo_root();
+  const std::string html = strip_cr(read_file(root + "/external_components/web_editor/web_ui.html"));
+  REQUIRE(!html.empty());
+  // Diagnostics card, live state pill, simulate button, and endpoint call.
+  CHECK(html.find("Manual trigger (pushbutton)") != std::string::npos);
+  CHECK(html.find("id: 'manual-btn-state'") != std::string::npos);
+  CHECK(html.find("api('/api/test_manual_trigger'") != std::string::npos);
+  CHECK(html.find("r.data.manual_button") != std::string::npos);
+
+  const std::string api_src = strip_cr(read_file(root + "/external_components/web_editor/api.cpp"));
+  REQUIRE(!api_src.empty());
+  CHECK(api_src.find("/api/test_manual_trigger") != std::string::npos);
+  CHECK(api_src.find("PiTimerApi::test_manual_trigger") != std::string::npos);
+  CHECK(api_src.find("doc[\"manual_button\"]") != std::string::npos);
+  CHECK(api_src.find("request_manual_trigger()") != std::string::npos);
+
+  // The YAML button reports press + release to the engine for the live readout.
+  const std::string yaml = strip_cr(read_file(root + "/esphome/curling-timer.yaml"));
+  CHECK(yaml.find("set_manual_button_pressed(true)") != std::string::npos);
+  CHECK(yaml.find("set_manual_button_pressed(false)") != std::string::npos);
+}

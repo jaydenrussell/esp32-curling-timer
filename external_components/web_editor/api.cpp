@@ -254,6 +254,7 @@ ApiResponse PiTimerApi::status() {
   doc["valid"] = live.valid;
   doc["error"] = live.error;
   doc["display_test_mode"] = engine_ != nullptr ? engine_->get_display_test_mode() : std::string("normal");
+  doc["manual_button"] = engine_ != nullptr ? engine_->manual_button_pressed() : false;
   int weekday = -1, sec = -1;
   std::string date_iso;
   const bool clock_ok = now_ok(&weekday, &sec, &date_iso);
@@ -261,6 +262,7 @@ ApiResponse PiTimerApi::status() {
   if (live.valid) {
     doc["enabled"] = live.settings.enabled;
     doc["header_hold"] = live.settings.relay_msg_time;
+    doc["manual_trigger_enabled"] = live.settings.addons.pushbutton;
   }
   if (!clock_ok || !live.valid || !live.model_ok)
     return from_document(doc);
@@ -748,6 +750,25 @@ ApiResponse PiTimerApi::test_relay(JsonObjectConst data) {
   else if (event == "Game End")
     duration = s.relay_end_duration;
   doc["duration"] = duration;
+  return from_document(doc);
+}
+
+ApiResponse PiTimerApi::test_manual_trigger(JsonObjectConst /*data*/) {
+  ParsedLive live;
+  parsed_live(&live);
+  JsonDocument doc;
+  const bool enabled = live.valid && live.settings.addons.pushbutton;
+  doc["ok"] = true;
+  doc["enabled"] = enabled;
+  if (!enabled) {
+    doc["message"] = live.valid
+        ? "Manual trigger add-on is disabled — enable it in Settings → Add-ons first"
+        : "Settings are not valid — fix them before testing the manual trigger";
+    return from_document(doc);
+  }
+  if (engine_ != nullptr)
+    engine_->request_manual_trigger();
+  doc["message"] = "Manual trigger sent — the next manual-trigger game's start relays will ring";
   return from_document(doc);
 }
 
@@ -1726,6 +1747,8 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
     return cancel_quick_start(data);
   if (p == "/api/test_relay")
     return test_relay(data);
+   if (p == "/api/test_manual_trigger")
+     return test_manual_trigger(data);
    if (p == "/api/display_test_mode")
      return display_test_mode(data);
    if (p == "/api/ntp_sync")

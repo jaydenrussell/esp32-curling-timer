@@ -156,7 +156,10 @@ binary_sensor:
     name: "Manual Trigger Button"
     id: manual_trigger_btn
     on_press:
+      - lambda: id(engine).set_manual_button_pressed(true);
       - lambda: id(engine).request_manual_trigger();
+    on_release:
+      - lambda: id(engine).set_manual_button_pressed(false);
 
 # ---------------------------------------------------------------------
 # Services
@@ -295,7 +298,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.054
+      ref: v2026.12.055
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b]

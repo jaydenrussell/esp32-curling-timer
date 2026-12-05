@@ -120,6 +120,11 @@ class CurlingEngineComponent : public Component {
   void request_manual_trigger() { manual_trigger_pending_ = true; }
   bool manual_trigger_pending() const { return manual_trigger_pending_; }
   void clear_manual_trigger() { manual_trigger_pending_ = false; }
+  // Live pushbutton GPIO state, set from the YAML binary_sensor on_press /
+  // on_release lambdas. Read by the Diagnostics manual-trigger test readout so
+  // a physical press can be observed flipping Released -> Pressed.
+  void set_manual_button_pressed(bool p) { manual_button_pressed_ = p; }
+  bool manual_button_pressed() const { return manual_button_pressed_; }
   // Early-start override installed by the push button (read-only for the web API).
   const ManualStartOverride &get_manual_override() const { return manual_override_; }
 
@@ -150,6 +155,7 @@ class CurlingEngineComponent : public Component {
   bool test_relay_pending_{false};  // bell events already rung this game
                                       // ("date/start/buzzer|start|countdown")
   bool manual_trigger_pending_{false};  // GPIO button asked for next manual-trigger game
+  bool manual_button_pressed_{false};   // live pushbutton GPIO level (Diagnostics test)
   ManualStartOverride manual_override_;  // early-start override (manual push button)
   std::string display_test_mode_{"normal"};
   bool ntp_sync_requested_{false};

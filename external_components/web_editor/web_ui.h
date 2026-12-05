@@ -754,7 +754,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.054</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.055</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -784,7 +784,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.054</span>
+    <span class="header-version">v2026.12.055</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -4218,11 +4218,45 @@ async function renderDiagnostics() {
         : el('p', { class: 'muted', style: 'margin:0' }, 'No games scheduled for today.'));
   }
 
+  // ---- Manual trigger (pushbutton) test ----
+  const mtEnabled = !!(valS && valS.manual_trigger_enabled);
+  const mtPressed = !!(valS && valS.manual_button);
+  const mtPill = el('span', { id: 'manual-btn-state', class: 'pill ' + (mtPressed ? 'ok' : '') },
+    mtPressed ? 'Pressed' : 'Released');
+  const sectionMT = el('div', { class: 'card' },
+    el('div', { class: 'section-title' }, 'Manual trigger (pushbutton)'),
+    el('p', { class: 'muted small', style: 'margin:0' },
+      'Press the physical pushbutton to watch the state flip to "Pressed". "Simulate press" tests the trigger path without the button — it rings the next manual-trigger game\'s start relays.'),
+    el('div', { class: 'row-actions', style: 'flex-wrap:wrap; gap:8px; margin-top:8px' },
+      el('span', { class: 'pill ' + (mtEnabled ? 'ok' : 'bad') }, mtEnabled ? 'add-on enabled' : 'add-on DISABLED'),
+      mtPill),
+    mtEnabled
+      ? el('div', { class: 'row-actions', style: 'margin-top:8px' },
+          el('button', { class: 'btn primary', onclick: async () => {
+            const r = await api('/api/test_manual_trigger', {});
+            if (r.ok && r.data && r.data.ok) showMessage(r.data.message || 'Manual trigger sent', 'ok');
+            else showMessage((r.data && r.data.error) || 'Failed', 'bad');
+          } }, 'Simulate press'))
+      : el('p', { class: 'banner warn', style: 'margin:8px 0 0' },
+          'Enable the pushbutton add-on in Settings → Add-ons and set the GPIO, then Save & apply.'));
+  // Live-update the state pill while this card is on screen (self-cleaning).
+  if (window.__manualBtnPoll) { clearInterval(window.__manualBtnPoll); window.__manualBtnPoll = null; }
+  window.__manualBtnPoll = setInterval(async () => {
+    const pill = document.getElementById('manual-btn-state');
+    if (!pill) { clearInterval(window.__manualBtnPoll); window.__manualBtnPoll = null; return; }
+    const r = await api('/api/status').catch(() => null);
+    if (r && r.ok && r.data) {
+      const p = !!r.data.manual_button;
+      pill.textContent = p ? 'Pressed' : 'Released';
+      pill.className = 'pill ' + (p ? 'ok' : '');
+    }
+  }, 1000);
+
   root.replaceChildren(
     el('div', { class: 'page-head' },
       el('div', {}, el('div', { class: 'section-title' }, 'Diagnostics'), el('h3', {}, 'Display, time, and logs')),
       el('span', { class: 'pill' }, 'Troubleshooting')),
-    el('div', { class: 'stack' }, section0, section1, section2, section3, section4));
+    el('div', { class: 'stack' }, section0, sectionMT, section1, section2, section3, section4));
 }
 
 function relayIds(row) { return row.entries.filter(e => e.btn.className.includes('on')).map(e => e.info.id); }
