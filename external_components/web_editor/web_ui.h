@@ -754,7 +754,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.051</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.052</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -784,7 +784,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.051</span>
+    <span class="header-version">v2026.12.052</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2191,9 +2191,11 @@ function renderStatus() {
   });
   const todayEntries = notEnded.length ? notEnded : todayAll;
   const todayRows = todayEntries.map((e) => {
+    const pg = pregameLabel(e);
     return el('div', { class: 'log-row' },
       el('span', { class: 'log-time' }, time12h(e.start)),
-      el('span', { class: 'log-name' }, e.name || e.league || 'Game', e.quick ? el('span', { class: 'pill quick' }, 'quick') : null),
+      el('span', { class: 'log-name' }, e.name || e.league || 'Game', e.quick ? el('span', { class: 'pill quick' }, 'quick') : null,
+        pg ? el('span', { class: 'pill', title: 'The game starts at the scheduled time; the pre-game countdown runs before it' }, pg) : null),
       el('div', { class: 'log-actions' },
         el('button', { class: 'btn icon sm', type: 'button', title: 'Edit in schedule', onclick: () => openScheduleDay(todayIsoStr) }, '✎'),
         el('button', { class: 'btn icon sm danger', type: 'button', title: 'Delete game',
@@ -3010,6 +3012,16 @@ function entryEditor(entries, index, leagues, rerender) {
       outputsCard));
 }
 
+// pregameLabel: human-readable pre-game window for an entry, or null when no
+// pre-game countdown is set. The scheduled time is the GAME start; the pre-game
+// countdown runs before it (e.g. game 5:30 PM, 5 min pre-game -> 5:25-5:30 PM).
+function pregameLabel(entry) {
+  const pg = Number(entry && entry.pregame_countdown);
+  if (!Number.isFinite(pg) || pg <= 0 || entry.start == null) return null;
+  const from = Math.max(0, Number(entry.start) - pg);
+  return `pre-game ${time12h(from)}–${time12h(entry.start)}`;
+}
+
 // entrySummary: compact calendar-style row for a scheduled game. Shows the
 // start time and league name (organised by time). The edit (✎) button opens the
 // standard inline editor (openScheduleGameEditor) pre-filled from this entry.
@@ -3017,10 +3029,12 @@ function entrySummary(entries, index, leagues, rerender) {
   const entry = entries[index];
   const time = entry.start != null ? time12h(entry.start) : '—';
   const name = entry.league || entry.name || '(no league)';
+  const pg = pregameLabel(entry);
   return el('div', { class: 'card fold sched-entry' },
     el('div', { class: 'row-actions', style: 'margin:0; gap:10px; align-items:center' },
       el('span', { class: 'sched-time' }, time),
       el('span', { class: 'sched-name' }, name),
+      pg ? el('span', { class: 'pill', title: 'The game starts at the scheduled time; the pre-game countdown runs before it' }, pg) : null,
       entry.quick ? el('span', { class: 'pill quick' }, 'quick') : null,
       el('span', { style: 'flex:1' }),
       el('button', { class: 'btn icon', type: 'button', title: 'Edit game',
@@ -4160,13 +4174,22 @@ async function renderDiagnostics() {
       const firedStart = vFired.has(base + '/start');
       const firedBuzzer = vFired.has(base + '/buzzer');
       const manual = e.manual_trigger === true;
+      const pgSec = Number(e.pregame_countdown);
+      const hasPg = Number.isFinite(pgSec) && pgSec > 0;
+      const pgFrom = hasPg ? Math.max(0, start - pgSec) : null;
+      const pgNote = hasPg ? `, pre-game ${time12h(pgFrom)}–${time12h(start)}` : '';
       let verdict, cls;
       if (!valS.enabled) { verdict = 'Blocked — timer is disabled'; cls = 'bad'; }
       else if (firedBuzzer) { verdict = 'Completed (buzzer fired)'; cls = 'ok'; }
       else if (vNow < start) {
         const mins = Math.round((start - vNow) / 60);
-        verdict = `Will fire at ${time12h(start)} (in ~${mins} min)${manual ? ' — needs manual start' : ''}`;
-        cls = manual ? 'warn' : '';
+        if (hasPg && vNow >= pgFrom) {
+          verdict = `Pre-game in progress — game at ${time12h(start)}${manual ? ' (needs manual start)' : ''}`;
+          cls = 'warn';
+        } else {
+          verdict = `Will fire at ${time12h(start)} (in ~${mins} min)${pgNote}${manual ? ' — needs manual start' : ''}`;
+          cls = manual ? 'warn' : '';
+        }
       } else if (vNow <= buzzer) {
         verdict = `In progress — buzzer at ${time12h(buzzer)}${manual && !firedStart ? ' (start not yet fired)' : ''}`;
         cls = 'warn';
