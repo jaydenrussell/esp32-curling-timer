@@ -754,7 +754,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.055</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.056</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -784,7 +784,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.055</span>
+    <span class="header-version">v2026.12.056</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -4218,25 +4218,26 @@ async function renderDiagnostics() {
         : el('p', { class: 'muted', style: 'margin:0' }, 'No games scheduled for today.'));
   }
 
-  // ---- Manual trigger (pushbutton) test ----
+  // ---- Manual trigger (pushbutton) detector ----
   const mtEnabled = !!(valS && valS.manual_trigger_enabled);
   const mtPressed = !!(valS && valS.manual_button);
+  const mtState = window.__manualBtnState || (window.__manualBtnState = { count: 0, last: 0, prev: mtPressed });
+  mtState.prev = mtPressed;
   const mtPill = el('span', { id: 'manual-btn-state', class: 'pill ' + (mtPressed ? 'ok' : '') },
     mtPressed ? 'Pressed' : 'Released');
   const sectionMT = el('div', { class: 'card' },
     el('div', { class: 'section-title' }, 'Manual trigger (pushbutton)'),
     el('p', { class: 'muted small', style: 'margin:0' },
-      'Press the physical pushbutton to watch the state flip to "Pressed". "Simulate press" tests the trigger path without the button — it rings the next manual-trigger game\'s start relays.'),
+      'Press the physical pushbutton. The indicator flips to "Pressed" and the press counter increments — this confirms the button is wired and being detected.'),
     el('div', { class: 'row-actions', style: 'flex-wrap:wrap; gap:8px; margin-top:8px' },
       el('span', { class: 'pill ' + (mtEnabled ? 'ok' : 'bad') }, mtEnabled ? 'add-on enabled' : 'add-on DISABLED'),
       mtPill),
+    el('p', { id: 'manual-btn-count', class: 'muted small', style: 'margin:8px 0 0' },
+      mtState.count
+        ? `${mtState.count} press${mtState.count === 1 ? '' : 'es'} detected · last ${new Date(mtState.last).toLocaleTimeString()}`
+        : 'No presses detected yet — press the button'),
     mtEnabled
-      ? el('div', { class: 'row-actions', style: 'margin-top:8px' },
-          el('button', { class: 'btn primary', onclick: async () => {
-            const r = await api('/api/test_manual_trigger', {});
-            if (r.ok && r.data && r.data.ok) showMessage(r.data.message || 'Manual trigger sent', 'ok');
-            else showMessage((r.data && r.data.error) || 'Failed', 'bad');
-          } }, 'Simulate press'))
+      ? null
       : el('p', { class: 'banner warn', style: 'margin:8px 0 0' },
           'Enable the pushbutton add-on in Settings → Add-ons and set the GPIO, then Save & apply.'));
   // Live-update the state pill while this card is on screen (self-cleaning).
@@ -4247,8 +4248,14 @@ async function renderDiagnostics() {
     const r = await api('/api/status').catch(() => null);
     if (r && r.ok && r.data) {
       const p = !!r.data.manual_button;
+      if (p && !mtState.prev) { mtState.count++; mtState.last = Date.now(); }
+      mtState.prev = p;
       pill.textContent = p ? 'Pressed' : 'Released';
       pill.className = 'pill ' + (p ? 'ok' : '');
+      const cnt = document.getElementById('manual-btn-count');
+      if (cnt) cnt.textContent = mtState.count
+        ? `${mtState.count} press${mtState.count === 1 ? '' : 'es'} detected · last ${new Date(mtState.last).toLocaleTimeString()}`
+        : 'No presses detected yet — press the button';
     }
   }, 1000);
 

@@ -753,25 +753,6 @@ ApiResponse PiTimerApi::test_relay(JsonObjectConst data) {
   return from_document(doc);
 }
 
-ApiResponse PiTimerApi::test_manual_trigger(JsonObjectConst /*data*/) {
-  ParsedLive live;
-  parsed_live(&live);
-  JsonDocument doc;
-  const bool enabled = live.valid && live.settings.addons.pushbutton;
-  doc["ok"] = true;
-  doc["enabled"] = enabled;
-  if (!enabled) {
-    doc["message"] = live.valid
-        ? "Manual trigger add-on is disabled — enable it in Settings → Add-ons first"
-        : "Settings are not valid — fix them before testing the manual trigger";
-    return from_document(doc);
-  }
-  if (engine_ != nullptr)
-    engine_->request_manual_trigger();
-  doc["message"] = "Manual trigger sent — the next manual-trigger game's start relays will ring";
-  return from_document(doc);
-}
-
 ApiResponse PiTimerApi::display_test_mode(JsonObjectConst data) {
   JsonVariantConst mode_v = data["mode"];
   if (!mode_v.is<const char *>())
@@ -1747,8 +1728,6 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
     return cancel_quick_start(data);
   if (p == "/api/test_relay")
     return test_relay(data);
-   if (p == "/api/test_manual_trigger")
-     return test_manual_trigger(data);
    if (p == "/api/display_test_mode")
      return display_test_mode(data);
    if (p == "/api/ntp_sync")

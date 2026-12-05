@@ -79,7 +79,6 @@ class PiTimerApi {
   ApiResponse quick_start(JsonObjectConst data);
   ApiResponse cancel_quick_start(JsonObjectConst data);
   ApiResponse test_relay(JsonObjectConst data);
-  ApiResponse test_manual_trigger(JsonObjectConst data);
   ApiResponse display_test_mode(JsonObjectConst data);
   ApiResponse ntp_status();
   ApiResponse ntp_sync();
