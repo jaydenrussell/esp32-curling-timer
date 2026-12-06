@@ -404,8 +404,9 @@ struct Parser {
           out->push_back('\r');
           break;
         case '0':
-          out->push_back('\0');
-          break;
+          // L5: an embedded NUL truncates later .c_str() consumers (logging,
+          // JSON). Reject it rather than planting a NUL in the value.
+          return false;
         case '\\':
           out->push_back('\\');
           break;

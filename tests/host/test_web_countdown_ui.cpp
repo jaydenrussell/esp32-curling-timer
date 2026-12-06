@@ -210,4 +210,46 @@ TEST_CASE("fuzzy-display fixes are applied (audit C1/C3)") {
   CHECK(lt.find(".use_dma2d = true") != std::string::npos);
   // C3: HDMI re-detect reset is serialized against the in-flight DMA.
   CHECK(lt.find("xSemaphoreTake(this->io_lock_, pdMS_TO_TICKS(200))") != std::string::npos);
+  // L1: the unused 2.76 MB framebuffer is not pre-allocated under LVGL.
+  CHECK(lt.find("#if !defined(USE_LVGL)") != std::string::npos);
+}
+
+TEST_CASE("remaining audit findings are addressed (N2-N5, L2-L5)") {
+  const std::string root = repo_root();
+
+  const std::string api = strip_cr(read_file(root + "/external_components/web_editor/api.cpp"));
+  REQUIRE(!api.empty());
+  // N2: bounded fetch timeout.
+  CHECK(api.find("cfg.timeout_ms = 8000") != std::string::npos);
+  // N5: DNS hostnames are resolved and private results rejected (SSRF).
+  CHECK(api.find("host_resolves_public") != std::string::npos);
+  CHECK(api.find("getaddrinfo") != std::string::npos);
+  // L3: /api/logs requires a session.
+  CHECK(api.find("if (!logged_in(req.cookie))\n        return error_json(401") != std::string::npos);
+
+  const std::string http = strip_cr(read_file(root + "/external_components/web_editor/http.cpp"));
+  REQUIRE(!http.empty());
+  // L4: larger cookie buffer.
+  CHECK(http.find("COOKIE_BUF = 2048") != std::string::npos);
+
+  const std::string engine = strip_cr(read_file(root + "/external_components/curling_engine/curling_engine.cpp"));
+  REQUIRE(!engine.empty());
+  // N4: detection locks per channel, not across the whole scan.
+  CHECK(engine.find("hold i2c_mutex_ only for THIS channel") != std::string::npos);
+
+  const std::string cal = strip_cr(read_file(root + "/external_components/calendar_import/calendar_import.cpp"));
+  REQUIRE(!cal.empty());
+  // L2: non-throwing integer parse instead of std::stoi.
+  CHECK(cal.find("parse_uint_field") != std::string::npos);
+  CHECK(cal.find("std::stoi") == std::string::npos);
+
+  const std::string settings = strip_cr(read_file(root + "/external_components/curling_engine/settings.cpp"));
+  REQUIRE(!settings.empty());
+  // L5: embedded NUL is rejected, not stored.
+  CHECK(settings.find("an embedded NUL truncates") != std::string::npos);
+
+  const std::string store = strip_cr(read_file(root + "/external_components/curling_engine/store.cpp"));
+  REQUIRE(!store.empty());
+  // N3: read retries the remove-then-rename window.
+  CHECK(store.find("for (int attempt = 0; !got && attempt < 3; attempt++)") != std::string::npos);
 }

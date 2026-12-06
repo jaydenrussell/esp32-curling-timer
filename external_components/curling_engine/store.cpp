@@ -223,7 +223,14 @@ StoreStatus SettingsStore::read_unlocked(std::string *text, std::string *version
                                          std::string *err) {
   ESP_LOGD(TAG, "read %s", path_.c_str());
   std::string raw;
-  if (!fs_->read_bytes(path_, &raw)) {
+  // N3: the FATFS save path does remove-then-rename, so a lock-free reader can
+  // briefly observe a missing file mid-save. Retry a few times immediately (the
+  // window is microseconds) so the 1 Hz display does not flip to the error
+  // screen. Portable: no RTOS delay (store.cpp is also built for host tests).
+  bool got = fs_->read_bytes(path_, &raw);
+  for (int attempt = 0; !got && attempt < 3; attempt++)
+    got = fs_->read_bytes(path_, &raw);
+  if (!got) {
     if (err)
       *err = "cannot read settings file " + path_;
     return StoreStatus::IO;

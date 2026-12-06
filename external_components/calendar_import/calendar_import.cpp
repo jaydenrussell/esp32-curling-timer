@@ -11,6 +11,21 @@ namespace calendar_import {
 
 static const char *const TAG = "calendar_import";
 
+// L2: non-throwing fixed-width integer parse. The throwing std::sto* helpers
+// abort the loop task under -fno-exceptions; untrusted ICS data must never be
+// able to do that. Returns 0 on any non-digit/short field.
+static int parse_uint_field(const std::string &v, size_t off, size_t len) {
+  if (off + len > v.size())
+    return 0;
+  int n = 0;
+  for (size_t i = off; i < off + len; i++) {
+    if (v[i] < '0' || v[i] > '9')
+      return 0;
+    n = n * 10 + (v[i] - '0');
+  }
+  return n;
+}
+
 void CalendarImport::setup() {}
 
 void CalendarImport::dump_config() {
@@ -85,16 +100,16 @@ std::time_t CalendarImport::parse_dt_(const std::string &value) {
   std::tm tm = {};
   if (v.size() >= 15 && v[8] == 'T') {
     // YYYYMMDDTHHMMSS
-    tm.tm_year = std::stoi(v.substr(0, 4)) - 1900;
-    tm.tm_mon = std::stoi(v.substr(4, 2)) - 1;
-    tm.tm_mday = std::stoi(v.substr(6, 2));
-    tm.tm_hour = std::stoi(v.substr(9, 2));
-    tm.tm_min = std::stoi(v.substr(11, 2));
-    tm.tm_sec = std::stoi(v.substr(13, 2));
+    tm.tm_year = parse_uint_field(v, 0, 4) - 1900;
+    tm.tm_mon = parse_uint_field(v, 4, 2) - 1;
+    tm.tm_mday = parse_uint_field(v, 6, 2);
+    tm.tm_hour = parse_uint_field(v, 9, 2);
+    tm.tm_min = parse_uint_field(v, 11, 2);
+    tm.tm_sec = parse_uint_field(v, 13, 2);
   } else if (v.size() >= 8) {
-    tm.tm_year = std::stoi(v.substr(0, 4)) - 1900;
-    tm.tm_mon = std::stoi(v.substr(4, 2)) - 1;
-    tm.tm_mday = std::stoi(v.substr(6, 2));
+    tm.tm_year = parse_uint_field(v, 0, 4) - 1900;
+    tm.tm_mon = parse_uint_field(v, 4, 2) - 1;
+    tm.tm_mday = parse_uint_field(v, 6, 2);
   }
   std::time_t t = std::mktime(&tm);
   if (!v.empty() && v.back() == 'Z') {

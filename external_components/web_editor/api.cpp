@@ -6,6 +6,9 @@
 #include <cstring>
 #include <ctime>
 
+#include <netdb.h>
+#include <arpa/inet.h>
+
 #include "esphome/components/curling_engine/config_edit.h"
 #include "esphome/components/curling_engine/model.h"
 #include "esphome/components/curling_engine/render.h"
@@ -1371,10 +1374,38 @@ static esp_err_t http_event_handler(esp_http_client_event_t *evt) {
   return ESP_OK;
 }
 
+// N5: resolve a DNS hostname and reject if any resolved IPv4 is private/
+// reserved (RFC 1918, loopback, link-local, multicast/reserved). getaddrinfo
+// runs briefly on the httpd task; a resolution failure rejects the URL. This
+// closes the SSRF hole where a hostname resolves to an internal address.
+static bool host_resolves_public(const std::string &host) {
+  struct addrinfo hints = {};
+  hints.ai_family = AF_INET;
+  hints.ai_socktype = SOCK_STREAM;
+  struct addrinfo *res = nullptr;
+  if (getaddrinfo(host.c_str(), nullptr, &hints, &res) != 0 || res == nullptr)
+    return false;
+  bool all_public = true;
+  for (struct addrinfo *ai = res; ai != nullptr; ai = ai->ai_next) {
+    const struct sockaddr_in *sin = reinterpret_cast<const struct sockaddr_in *>(ai->ai_addr);
+    const uint32_t a = ntohl(sin->sin_addr.s_addr);
+    const int p0 = static_cast<int>((a >> 24) & 0xFF);
+    const int p1 = static_cast<int>((a >> 16) & 0xFF);
+    if (p0 == 0 || p0 == 127 || p0 == 10 ||
+        (p0 == 172 && p1 >= 16 && p1 <= 31) ||
+        (p0 == 192 && p1 == 168) ||
+        (p0 == 169 && p1 == 254) || p0 >= 224) {
+      all_public = false;
+      break;
+    }
+  }
+  freeaddrinfo(res);
+  return all_public;
+}
+
 // Validate that a URL is safe to fetch server-side: only http/https schemes,
-// no localhost, and no literal private/reserved IPv4 addresses (RFC 1918,
-// loopback, link-local, multicast). DNS hostnames are allowed — esp_http_client
-// resolves them at connect time, which we cannot pre-check on this platform.
+// no localhost, and no private/reserved addresses — including DNS hostnames
+// that resolve to internal IPs (N5).
 static bool fetch_url_allowed(const std::string &url) {
   // Scheme must be http:// or https://
   size_t scheme_end = url.find("://");
@@ -1418,7 +1449,7 @@ static bool fetch_url_allowed(const std::string &url) {
       dot = host.size();
     std::string num_str = host.substr(p, dot - p);
     if (num_str.empty() || num_str.size() > 3)
-      return true;  // not an IPv4 literal — allow DNS hostnames
+      return host_resolves_public(host);  // not an IPv4 literal — resolve DNS
     bool all_digits = true;
     for (char c : num_str)
       if (c < '0' || c > '9') {
@@ -1426,21 +1457,21 @@ static bool fetch_url_allowed(const std::string &url) {
         break;
       }
     if (!all_digits)
-      return true;  // not an IPv4 literal — allow DNS hostnames
+      return host_resolves_public(host);  // not an IPv4 literal — resolve DNS
     int num = 0;
     for (char c : num_str)
       num = num * 10 + (c - '0');
     if (num > 255)
-      return true;  // not a valid IPv4 — allow DNS hostnames
+      return host_resolves_public(host);  // not a valid IPv4 — resolve DNS
     parts[part_count++] = num;
     if (dot == host.size())
       break;
     p = dot + 1;
     if (part_count > 4)
-      return true;  // not an IPv4 — allow DNS hostnames
+      return host_resolves_public(host);  // not an IPv4 — resolve DNS
   }
   if (part_count != 4)
-    return true;  // not an IPv4 literal — allow DNS hostnames
+    return host_resolves_public(host);  // not an IPv4 literal — resolve DNS
 
   int a = parts[0], b = parts[1];
   // 0.0.0.0/8 (this network), 127.0.0.0/8 (loopback)
@@ -1474,7 +1505,10 @@ static std::optional<std::string> server_fetch(const std::string &url) {
   cfg.url = url.c_str();
   cfg.event_handler = http_event_handler;
   cfg.user_data = &fetch;
-  cfg.timeout_ms = 15000;
+  cfg.timeout_ms = 8000;  // N2: bounded so a slow import can't hold the httpd
+                          // worker for 15s. The 60s task WDT is the backstop;
+                          // this keeps a single import from starving the 2
+                          // worker sockets for as long.
   cfg.buffer_size = 4096;
   cfg.buffer_size_tx = 1024;
   cfg.crt_bundle_attach = esp_crt_bundle_attach;
@@ -1665,11 +1699,17 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
   if (get) {
     if (p.rfind("/api/", 0) != 0)
       return error_json(404, "not found");
-    // Logs and status are publicly accessible for debugging; all other /api/* endpoints require login
-    if (p == "/api/logs")
-      return get_logs();
+    // /api/status stays public: the browser display mirror polls it before the
+    // operator logs in and it exposes no secrets (version, clock, countdown,
+    // today's public schedule). /api/logs is gated: the captured log ring can
+    // contain internal paths and activity, so it requires a session (L3).
     if (p == "/api/status")
       return status();
+    if (p == "/api/logs") {
+      if (!logged_in(req.cookie))
+        return error_json(401, "please log in");
+      return get_logs();
+    }
     if (!logged_in(req.cookie))
       return error_json(401, "please log in");
     if (p == "/api/settings")

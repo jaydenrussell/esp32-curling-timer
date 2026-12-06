@@ -100,15 +100,28 @@ void CurlingEngineComponent::detect_addons() {
   this->relay_initialized_ = false;
 
 #if defined(ESP_PLATFORM)
-  std::lock_guard<std::mutex> lock(this->i2c_mutex_);
-  if (!this->i2c_begin_()) {
-    ESP_LOGW(TAG, "addon detect: I2C bus unavailable");
-    return;
+  {
+    std::lock_guard<std::mutex> lock(this->i2c_mutex_);
+    if (!this->i2c_begin_()) {
+      ESP_LOGW(TAG, "addon detect: I2C bus unavailable");
+      return;
+    }
   }
 
-  if (this->i2c_probe_(PAHUB_ADDR)) {
+  bool pahub = false;
+  {
+    std::lock_guard<std::mutex> lock(this->i2c_mutex_);
+    pahub = this->i2c_probe_(PAHUB_ADDR);
+  }
+  if (pahub) {
     det.pahub = true;
     for (int ch = 0; ch < PAHUB_CHANNELS; ch++) {
+      // N4: hold i2c_mutex_ only for THIS channel's select+probes (~200ms),
+      // not the whole scan. A full-scan hold (~2s) blocked the loop task's
+      // relay path (set_relay_output needs the same mutex), freezing the 1 Hz
+      // display. The bus is left idle between channels, so per-channel locking
+      // stays correct (select+probe is atomic within the hold).
+      std::lock_guard<std::mutex> lock(this->i2c_mutex_);
       if (!this->i2c_select_(ch))
         continue;
       if (this->i2c_probe_(RTC_ADDR)) {
@@ -136,9 +149,13 @@ void CurlingEngineComponent::detect_addons() {
         }
       }
     }
-    this->i2c_select_(-1);  // idle: no channel selected
+    {
+      std::lock_guard<std::mutex> lock(this->i2c_mutex_);
+      this->i2c_select_(-1);  // idle: no channel selected
+    }
   } else {
     // No hub: the RTC and relay unit may be wired directly to the bus.
+    std::lock_guard<std::mutex> lock(this->i2c_mutex_);
     det.rtc = this->i2c_probe_(RTC_ADDR);
     det.relay_unit = this->i2c_probe_(RELAY_ADDR);
   }

@@ -223,10 +223,18 @@ void Lt8912b::setup() {
   // Pre-allocate the framebuffer now (before LVGL starts) to ensure PSRAM
   // is available. Without this, LVGL/Ethernet consume memory and the
   // lazy allocation in update() fails with ESP_ERR_NO_MEM.
+  //
+  // L1: when LVGL drives the panel, draw_pixels_internal() hands LVGL's own
+  // buffer straight to esp_lcd_panel_draw_bitmap(), so this buffer_ is never
+  // used — pre-allocating it wastes ~2.76 MB of PSRAM (worsening the C1 DMA
+  // contention). Only pre-allocate for the non-LVGL writer/test-card path,
+  // where draw_pixel_at()/fill() do use it (allocated lazily there anyway).
+#if !defined(USE_LVGL)
   if (!this->check_buffer_()) {
     ESP_LOGE(TAG, "Pre-allocation of framebuffer failed");
     return;
   }
+#endif
 }
 
 void Lt8912b::update() {

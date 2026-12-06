@@ -23,7 +23,11 @@ namespace web_editor {
 static const char *const TAG = "web_editor";
 
 // header buffer sizes (larger values truncated to fit)
-static constexpr size_t COOKIE_BUF = 1024;
+static constexpr size_t COOKIE_BUF = 2048;  // L4: was 1024; a reverse proxy that
+                                             // inflates the Cookie header could
+                                             // truncate the session cookie and
+                                             // force spurious re-logins. 2048
+                                             // stays within max_req_hdr_len (4096).
 static constexpr size_t SMALL_HEADER_BUF = 512;
 
 static WebEditorComponent *s_editor = nullptr;
