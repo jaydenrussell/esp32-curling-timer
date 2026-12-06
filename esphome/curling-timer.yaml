@@ -73,7 +73,13 @@ esp32:
       # HTTPS server certificates (used by server-side league import).
       CONFIG_MBEDTLS_CERTIFICATE_BUNDLE: y
     advanced:
-      execute_from_psram: true
+      # Keep code in internal flash/IRAM (NOT PSRAM). The LT8912B DPI engine
+      # DMA-scans a 1280x720 RGB888 frame (~165 MB/s) out of PSRAM at 60 Hz;
+      # executing code from PSRAM at the same time makes the PSRAM controller
+      # arbitrate instruction fetch against the DPI DMA, which serves stale
+      # cache lines and produces intermittent "fuzzy" video. The board has
+      # 16 MB flash, so code stays there and never contends with the DMA.
+      execute_from_psram: false
       # The 1 Hz display tick (display_snapshot + LVGL label updates + recolor)
       # runs on the ESPHome loop task. A loopTask stack overflow crashed the
       # device ~6 min into a run; max out the loop task stack (default 8192).
@@ -298,7 +304,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.056
+      ref: v2026.12.057
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b]
@@ -397,14 +403,20 @@ lvgl:
   displays:
     - hdmi
   bg_color: 0x000000
-  # Full-frame buffer (100% = ~1.8 MB RGB565 at 1280x720) so each 1 Hz update
+  # Full-frame buffer (~1.8 MB RGB565 at 1280x720) so each 1 Hz update
   # is pushed to the HDMI panel as a single atomic bitmap transfer. A small
   # buffer (was 5%) made LVGL split every redraw into ~20 tiles, each pushed
   # with its own draw_bitmap call — the visible "scan line" crawling down the
   # screen, plus all-digits flicker because the whole label was invalidated.
   # The board has 32 MB PSRAM and the display updates at 1 Hz, so the larger
   # PSRAM buffer is a non-issue for performance here.
-  buffer_size: 100%
+  #
+  # Audit C1: dropped from 100% to 50% to cut PSRAM pressure. The DPI scanout
+  # (~165 MB/s) plus the per-frame CPU->FB copy contend with LVGL's buffer on
+  # the PSRAM bus; a smaller LVGL buffer reduces that contention (the fuzzy-
+  # display fix). 50% still holds a full 1280x720 RGB565 frame (1.84 MB) with
+  # headroom, so updates remain a single atomic transfer.
+  buffer_size: 50%
   scrollbar_mode: "OFF"
   widgets:
     - obj:

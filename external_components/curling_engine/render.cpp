@@ -205,7 +205,10 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
                                 const ManualStartOverride *override) {
   DisplaySnapshot out;
   out.valid = settings.valid;
-  out.background_color = settings.background_color;
+  // Normalize through color_to_hex so a malformed settings value (e.g. "#gggggg")
+  // yields the "black" fallback instead of reaching std::stoul in the LVGL tick
+  // and aborting the loop task (reboot loop) under -fno-exceptions.
+  out.background_color = color_to_hex(settings.background_color, "#000000");
   out.clock_known = clock_known;
   if (!settings.valid)
     return out;

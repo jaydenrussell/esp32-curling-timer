@@ -272,10 +272,13 @@ ApiResponse PiTimerApi::status() {
   doc["now"] = now_buf;
   doc["weekday"] = DAY_NAMES[weekday];
   const std::vector<Entry> entries = live.model.entries_for(date_iso);
-  const curling_engine::ManualStartOverride *ovr =
-      engine_ != nullptr ? &engine_->get_manual_override() : nullptr;
+  // get_manual_override() returns a copy under the engine state lock; keep it
+  // alive for the duration of find_current_game().
+  const curling_engine::ManualStartOverride ovr =
+      engine_ != nullptr ? engine_->get_manual_override() : curling_engine::ManualStartOverride{};
+  const curling_engine::ManualStartOverride *ovr_ptr = engine_ != nullptr ? &ovr : nullptr;
   const std::optional<curling_engine::PiTimerGame> game =
-      live.settings.find_current_game(weekday, sec, date_iso, ovr);
+      live.settings.find_current_game(weekday, sec, date_iso, ovr_ptr);
   if (game.has_value()) {
     JsonObject current = doc["current"].to<JsonObject>();
     if (game->message.has_value())

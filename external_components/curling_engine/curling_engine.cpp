@@ -600,13 +600,19 @@ bool CurlingEngineComponent::display_snapshot(DisplaySnapshot *out) {
   this->rtc_enabled_ = settings.addons.rtc;  // manual enable works without detection; detection is informational
 
   bool clock_known = this->local_now(&weekday_mon0, &seconds_of_day, &date_iso);
-  // Drop an early-start override that belongs to a different day.
-  if (manual_override_.active && manual_override_.date_iso != date_iso)
-    manual_override_.active = false;
-  *out = render_snapshot(settings, clock_known, weekday_mon0, seconds_of_day, date_iso,
-                         &manual_override_);
-  if (this->display_test_mode_ != "normal") {
-    out->header_text = "TEST " + this->display_test_mode_;
+  // Snapshot the cross-task override under lock, dropping one for a past day,
+  // then release before the (heavier) render so the httpd task is not blocked.
+  ManualStartOverride ovr;
+  {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    if (manual_override_.active && manual_override_.date_iso != date_iso)
+      manual_override_.active = false;
+    ovr = manual_override_;
+  }
+  *out = render_snapshot(settings, clock_known, weekday_mon0, seconds_of_day, date_iso, &ovr);
+  const std::string test_mode = this->get_display_test_mode();
+  if (test_mode != "normal") {
+    out->header_text = "TEST " + test_mode;
     out->header_color = color_to_hex("red");
     out->show_countdown = false;
     out->show_pace = false;
@@ -690,15 +696,21 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
           if (!g.manual_trigger) continue;
           if (g.start <= seconds_of_day) continue;
           const std::string key = date_iso + "/" + std::to_string(g.start) + "/manual";
-          if (this->fired_keys_.count(key)) continue;
-          this->fired_keys_.insert(key);
-          // Mark the normal start event as already rung so bell_tick() does not
-          // ring the start relays a second time when the real start time passes.
-          this->fired_keys_.insert(date_iso + "/" + std::to_string(g.start) + "/start");
-          // Install the early-start override: the game is now current.
-          manual_override_.active = true;
-          manual_override_.date_iso = date_iso;
-          manual_override_.start = g.start;
+          {
+            // Serialize fired_keys_ / manual_override_ mutation against the
+            // httpd task readers (get_fired_keys / get_manual_override).
+            std::lock_guard<std::mutex> lock(state_mutex_);
+            if (this->fired_keys_.count(key)) continue;
+            this->fired_keys_.insert(key);
+            // Mark the normal start event as already rung so bell_tick() does
+            // not ring the start relays a second time when the real start
+            // time passes.
+            this->fired_keys_.insert(date_iso + "/" + std::to_string(g.start) + "/start");
+            // Install the early-start override: the game is now current.
+            manual_override_.active = true;
+            manual_override_.date_iso = date_iso;
+            manual_override_.start = g.start;
+          }
           int mask = 0;
           if (settings.ring_at_start.has_value()) {
             for (const auto &r : *settings.ring_at_start) {
@@ -736,8 +748,15 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
     return false;
   }
   // Qualified: the member bell_tick() would otherwise hide the free function.
-  auto game = settings.find_current_game(weekday_mon0, seconds_of_day, date_iso, &manual_override_);
-  if (!::esphome::curling_engine::bell_tick(settings, game, date_iso, &this->fired_keys_, out))
+  bool fired;
+  {
+    // The free bell_tick() mutates fired_keys_; hold state_mutex_ so the httpd
+    // task's get_fired_keys() copy is never taken mid-mutation.
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    auto game = settings.find_current_game(weekday_mon0, seconds_of_day, date_iso, &manual_override_);
+    fired = ::esphome::curling_engine::bell_tick(settings, game, date_iso, &this->fired_keys_, out);
+  }
+  if (!fired)
     return false;
   ESP_LOGI(TAG, "bell: relays mask %d, %u ms", out->mask, static_cast<unsigned>(out->duration_ms));
   if (settings.addons.uart)

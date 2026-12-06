@@ -77,7 +77,14 @@ class CurlingEngineComponent : public Component {
   // "2026-12-04/43200/start", ".../countdown", ".../buzzer"). Exposed so the
   // web UI can render a compact "did it fire?" history. In-memory only and
   // pruned to the most recent MAX_FIRED_KEYS events.
-  const std::set<std::string> &get_fired_keys() const { return fired_keys_; }
+  //
+  // Returns a COPY taken under state_mutex_: fired_keys_ is mutated on the loop
+  // task (bell_tick) while the web server iterates it on the httpd task, so a
+  // const& would be a data race (iterator invalidation / heap corruption).
+  std::set<std::string> get_fired_keys() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return fired_keys_;
+  }
 
   // Local wall-clock snapshot: weekday Mon=0, seconds since midnight,
   // YYYY-MM-DD. False until the RTC has a sane time (login + quick-start gate).
@@ -99,34 +106,82 @@ class CurlingEngineComponent : public Component {
   // the merged relay bitmask (BELL_RELAY_*) and pulse length. Each event
   // rings once per (date, start) game; see settings buzzer section.
   bool bell_tick(BellRing *out);
-  void request_test_relay(const std::string &event) { test_relay_event_ = event; test_relay_pending_ = true; }
-  void set_display_test_mode(const std::string &m) { display_test_mode_ = m; }
-  std::string get_display_test_mode() const { return display_test_mode_; }
-  void request_ntp_sync() { ntp_sync_requested_ = true; }
-  bool ntp_sync_requested() const { return ntp_sync_requested_; }
-  void clear_ntp_sync() { ntp_sync_requested_ = false; }
+  void request_test_relay(const std::string &event) {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    test_relay_event_ = event;
+    test_relay_pending_ = true;
+  }
+  void set_display_test_mode(const std::string &m) {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    display_test_mode_ = m;
+  }
+  std::string get_display_test_mode() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return display_test_mode_;
+  }
+  void request_ntp_sync() {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    ntp_sync_requested_ = true;
+  }
+  bool ntp_sync_requested() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return ntp_sync_requested_;
+  }
+  void clear_ntp_sync() {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    ntp_sync_requested_ = false;
+  }
   void ntp_sync();
   std::string ntp_status() const;
   int64_t ntp_last_sync() const { return ntp_last_sync_; }
   int32_t ntp_drift_ms() const { return ntp_drift_ms_; }
   std::string ntp_server() const { return ntp_server_.empty() ? std::string("unknown") : ntp_server_; }
-  void set_ntp_server(const std::string &s) { ntp_server_ = s; }  bool test_relay_pending() const { return test_relay_pending_; }
-  std::string test_relay_event() const { return test_relay_event_; }
-  void clear_test_relay() { test_relay_pending_ = false; test_relay_event_.clear(); }
+  void set_ntp_server(const std::string &s) { ntp_server_ = s; }  bool test_relay_pending() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return test_relay_pending_;
+  }
+  std::string test_relay_event() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return test_relay_event_;
+  }
+  void clear_test_relay() {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    test_relay_pending_ = false;
+    test_relay_event_.clear();
+  }
 
   // Manual push-button trigger: a GPIO press asks for the next scheduled
   // game with manual_trigger == true to be started. Call from the YAML
   // binary_sensor on_press lambda.
-  void request_manual_trigger() { manual_trigger_pending_ = true; }
-  bool manual_trigger_pending() const { return manual_trigger_pending_; }
-  void clear_manual_trigger() { manual_trigger_pending_ = false; }
+  void request_manual_trigger() {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    manual_trigger_pending_ = true;
+  }
+  bool manual_trigger_pending() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return manual_trigger_pending_;
+  }
+  void clear_manual_trigger() {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    manual_trigger_pending_ = false;
+  }
   // Live pushbutton GPIO state, set from the YAML binary_sensor on_press /
   // on_release lambdas. Read by the Diagnostics manual-trigger test readout so
   // a physical press can be observed flipping Released -> Pressed.
-  void set_manual_button_pressed(bool p) { manual_button_pressed_ = p; }
-  bool manual_button_pressed() const { return manual_button_pressed_; }
+  void set_manual_button_pressed(bool p) {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    manual_button_pressed_ = p;
+  }
+  bool manual_button_pressed() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return manual_button_pressed_;
+  }
   // Early-start override installed by the push button (read-only for the web API).
-  const ManualStartOverride &get_manual_override() const { return manual_override_; }
+  // Returns a COPY under state_mutex_ (written on the loop task, read on httpd).
+  ManualStartOverride get_manual_override() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return manual_override_;
+  }
 
   // Write a one-line status to the Hat2-Bus UART add-on when enabled.
   void uart_status();
@@ -142,6 +197,11 @@ class CurlingEngineComponent : public Component {
  protected:
   std::string store_path_{"/flash"};
   mutable std::mutex log_mutex_;
+  // Guards the cross-task engine state below (fired_keys_, manual_override_,
+  // display_test_mode_, test_relay_*, manual_trigger_*, ntp_sync_requested_):
+  // mutated on the loop task (bell_tick / display_snapshot) and read/written on
+  // the httpd task (web API). Without this, concurrent access is UB.
+  mutable std::mutex state_mutex_;
   std::deque<std::string> log_buffer_;
   static constexpr size_t LOG_BUFFER_LINES = 500;
   time::RealTimeClock *time_{nullptr};

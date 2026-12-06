@@ -174,3 +174,40 @@ TEST_CASE("manual trigger pushbutton detector is wired in diagnostics") {
   CHECK(yaml.find("set_manual_button_pressed(true)") != std::string::npos);
   CHECK(yaml.find("set_manual_button_pressed(false)") != std::string::npos);
 }
+
+TEST_CASE("cross-task engine state is mutex-guarded (audit C2)") {
+  const std::string root = repo_root();
+  const std::string engine_h = strip_cr(read_file(root + "/external_components/curling_engine/curling_engine.h"));
+  REQUIRE(!engine_h.empty());
+  // A dedicated state_mutex_ guards the cross-task state, and the accessors
+  // that the httpd task calls take it (get_fired_keys / get_manual_override
+  // return copies, not references into a container the loop task mutates).
+  CHECK(engine_h.find("std::mutex state_mutex_") != std::string::npos);
+  CHECK(engine_h.find("std::lock_guard<std::mutex> lock(state_mutex_)") != std::string::npos);
+  CHECK(engine_h.find("std::set<std::string> get_fired_keys() const") != std::string::npos);
+  CHECK(engine_h.find("ManualStartOverride get_manual_override() const") != std::string::npos);
+  // The old by-reference accessors must be gone.
+  CHECK(engine_h.find("const std::set<std::string> &get_fired_keys()") == std::string::npos);
+  CHECK(engine_h.find("const ManualStartOverride &get_manual_override()") == std::string::npos);
+
+  const std::string engine_cpp = strip_cr(read_file(root + "/external_components/curling_engine/curling_engine.cpp"));
+  REQUIRE(!engine_cpp.empty());
+  CHECK(engine_cpp.find("std::lock_guard<std::mutex> lock(state_mutex_)") != std::string::npos);
+}
+
+TEST_CASE("fuzzy-display fixes are applied (audit C1/C3)") {
+  const std::string root = repo_root();
+  const std::string yaml = strip_cr(read_file(root + "/esphome/curling-timer.yaml"));
+  REQUIRE(!yaml.empty());
+  // C1: code kept out of PSRAM so instruction fetch never contends with the
+  // DPI DMA; smaller LVGL buffer to cut PSRAM pressure.
+  CHECK(yaml.find("execute_from_psram: false") != std::string::npos);
+  CHECK(yaml.find("buffer_size: 50%") != std::string::npos);
+
+  const std::string lt = strip_cr(read_file(root + "/external_components/lt8912b/lt8912b.cpp"));
+  REQUIRE(!lt.empty());
+  // C1: framebuffer copy offloaded to DMA2D.
+  CHECK(lt.find(".use_dma2d = true") != std::string::npos);
+  // C3: HDMI re-detect reset is serialized against the in-flight DMA.
+  CHECK(lt.find("xSemaphoreTake(this->io_lock_, pdMS_TO_TICKS(200))") != std::string::npos);
+}

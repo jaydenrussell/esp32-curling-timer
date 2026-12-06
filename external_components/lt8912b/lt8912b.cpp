@@ -154,7 +154,12 @@ void Lt8912b::setup() {
           },
       .flags =
           {
-              .use_dma2d = false,
+              // Audit C1: use the DMA2D engine to copy the LVGL framebuffer
+              // into the DPI framebuffers instead of the CPU. The CPU memcpy
+              // (~2.76 MB/frame) competed with the DPI scanout for the PSRAM
+              // bus; offloading it to DMA2D frees the bus and removes a fuzz
+              // source. disable_lp keeps the DSI lanes in low-power-free mode.
+              .use_dma2d = true,
               .disable_lp = true,
           },
   };
@@ -246,8 +251,18 @@ void Lt8912b::update() {
       if (ready) {
         // HDMI sink was reconnected: re-init panel so DSI re-syncs, and force
         // a full redraw so the first frame after reconnect is valid.
+        //
+        // Serialize against an in-flight DMA transfer: the transfer-done
+        // callback gives io_lock_ when the frame finishes, so taking it here
+        // guarantees the panel is not reset mid-scanout (which corrupts the
+        // frame being shifted out — a visible fuzzy/blank frame). After the
+        // reset the lock is given back so the next write_to_display_ proceeds.
+        if (this->io_lock_ != nullptr)
+          xSemaphoreTake(this->io_lock_, pdMS_TO_TICKS(200));
         esp_lcd_panel_reset(this->panel_);
         esp_lcd_panel_init(this->panel_);
+        if (this->io_lock_ != nullptr)
+          xSemaphoreGive(this->io_lock_);
         ESP_LOGI(TAG, "LT8912B re-initialised after HDMI re-detect");
         // Mark the whole framebuffer dirty so the next flush repaints everything.
         this->x_low_ = 0;

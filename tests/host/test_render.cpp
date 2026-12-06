@@ -55,6 +55,23 @@ TEST_CASE("color_to_hex names, case, hex forms, fallback") {
   CHECK(color_to_hex("#12") == "#FFFFFF");
 }
 
+TEST_CASE("render_snapshot: malformed background_color falls back (no stoul abort)") {
+  // N1: a settings value like "#gggggg" is 7 chars with a leading '#' and would
+  // pass the LVGL lambda's guard, then abort std::stoul (reboot loop). render
+  // must normalize it to a valid hex so the display tick never throws.
+  auto s = parse_base();
+  s.background_color = "#gggggg";
+  auto snap = render_snapshot(s, false, 0, 36900, "2026-09-28");
+  CHECK(snap.valid);
+  CHECK(snap.background_color == "#000000");  // color_to_hex fallback = black
+  CHECK(snap.background_color.size() == 7);
+  CHECK(snap.background_color[0] == '#');
+
+  s.background_color = "not-a-color";
+  auto snap2 = render_snapshot(s, false, 0, 36900, "2026-09-28");
+  CHECK(snap2.background_color == "#000000");
+}
+
 TEST_CASE("format_countdown matches pitimer (raised colon)") {
   CHECK(format_countdown(0) == std::string("00") + COLON + "00");
   CHECK(format_countdown(-42) == std::string("00") + COLON + "00");
