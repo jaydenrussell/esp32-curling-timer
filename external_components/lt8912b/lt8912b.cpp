@@ -154,12 +154,12 @@ void Lt8912b::setup() {
           },
       .flags =
           {
-              // Audit C1: use the DMA2D engine to copy the LVGL framebuffer
-              // into the DPI framebuffers instead of the CPU. The CPU memcpy
-              // (~2.76 MB/frame) competed with the DPI scanout for the PSRAM
-              // bus; offloading it to DMA2D frees the bus and removes a fuzz
-              // source. disable_lp keeps the DSI lanes in low-power-free mode.
-              .use_dma2d = true,
+              // NOTE: use_dma2d kept false. Enabling DMA2D (v2026.12.057)
+              // produced a blue flash on every 1 Hz update (regression,
+              // reverted in .059). The fuzzy-display fix is
+              // `execute_from_psram: false` in the YAML, which keeps code out
+              // of PSRAM so instruction fetch never contends with the DPI DMA.
+              .use_dma2d = false,
               .disable_lp = true,
           },
   };

@@ -200,14 +200,15 @@ TEST_CASE("fuzzy-display fixes are applied (audit C1/C3)") {
   const std::string yaml = strip_cr(read_file(root + "/esphome/curling-timer.yaml"));
   REQUIRE(!yaml.empty());
   // C1: code kept out of PSRAM so instruction fetch never contends with the
-  // DPI DMA; smaller LVGL buffer to cut PSRAM pressure.
+  // DPI DMA (the fuzzy-display fix). The LVGL buffer stays at a full frame.
   CHECK(yaml.find("execute_from_psram: false") != std::string::npos);
-  CHECK(yaml.find("buffer_size: 50%") != std::string::npos);
+  CHECK(yaml.find("buffer_size: 100%") != std::string::npos);
 
   const std::string lt = strip_cr(read_file(root + "/external_components/lt8912b/lt8912b.cpp"));
   REQUIRE(!lt.empty());
-  // C1: framebuffer copy offloaded to DMA2D.
-  CHECK(lt.find(".use_dma2d = true") != std::string::npos);
+  // C1: DMA2D stays OFF (it caused a blue flash regression); the fuzzy fix is
+  // execute_from_psram: false above.
+  CHECK(lt.find(".use_dma2d = false") != std::string::npos);
   // C3: HDMI re-detect reset is serialized against the in-flight DMA.
   CHECK(lt.find("xSemaphoreTake(this->io_lock_, pdMS_TO_TICKS(200))") != std::string::npos);
   // L1: the unused 2.76 MB framebuffer is not pre-allocated under LVGL.

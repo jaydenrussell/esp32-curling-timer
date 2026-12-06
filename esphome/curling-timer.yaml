@@ -304,7 +304,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.058
+      ref: v2026.12.059
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b]
@@ -411,12 +411,12 @@ lvgl:
   # The board has 32 MB PSRAM and the display updates at 1 Hz, so the larger
   # PSRAM buffer is a non-issue for performance here.
   #
-  # Audit C1: dropped from 100% to 50% to cut PSRAM pressure. The DPI scanout
-  # (~165 MB/s) plus the per-frame CPU->FB copy contend with LVGL's buffer on
-  # the PSRAM bus; a smaller LVGL buffer reduces that contention (the fuzzy-
-  # display fix). 50% still holds a full 1280x720 RGB565 frame (1.84 MB) with
-  # headroom, so updates remain a single atomic transfer.
-  buffer_size: 50%
+  # NOTE: kept at 100% (a full frame). A 50% buffer is only HALF a frame and
+  # reintroduces tile-splitting; combined with DMA2D it caused a blue flash on
+  # every 1 Hz update (regression in v2026.12.057, reverted in .059). The fuzzy-
+  # display fix is `execute_from_psram: false` below, which does not touch the
+  # render path.
+  buffer_size: 100%
   scrollbar_mode: "OFF"
   widgets:
     - obj:
