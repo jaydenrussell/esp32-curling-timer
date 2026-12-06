@@ -9,6 +9,11 @@
 namespace esphome {
 namespace lt8912b {
 
+// Consecutive update() calls a changed is_ready() state must hold before we
+// reset/re-init the panel. Filters single-tick sink/cable/EDID glitches that
+// would otherwise cause a brief blue "no signal" flash.
+static constexpr int HDMI_READY_DEBOUNCE = 3;
+
 static bool notify_refresh_ready(esp_lcd_panel_handle_t panel, esp_lcd_dpi_panel_event_data_t *edata, void *user_ctx) {
   SemaphoreHandle_t sem = static_cast<SemaphoreHandle_t>(user_ctx);
   BaseType_t need_yield = pdFALSE;
@@ -253,7 +258,16 @@ void Lt8912b::update() {
 
   if (this->panel_ != nullptr) {
     bool ready = esp_lcd_panel_lt8912b_is_ready(this->panel_);
-    if (ready != this->hdmi_ready_) {
+    // Re-detect debounce: a flaky sink/cable/EDID can make is_ready() toggle
+    // for a single update. Resetting the panel on every such blip causes a
+    // brief blue "no signal" flash. Require the new state to hold for
+    // HDMI_READY_DEBOUNCE consecutive updates before committing to it.
+    if (ready == this->hdmi_ready_) {
+      this->hdmi_ready_count_ = 0;  // matches committed state — settled
+    } else if (++this->hdmi_ready_count_ < HDMI_READY_DEBOUNCE) {
+      // Not confirmed yet — keep the current image, do not reset.
+    } else {
+      this->hdmi_ready_count_ = 0;
       this->hdmi_ready_ = ready;
       ESP_LOGI(TAG, "HDMI %s", ready ? "signal detected" : "signal lost");
       if (ready) {

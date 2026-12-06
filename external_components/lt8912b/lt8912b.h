@@ -84,6 +84,8 @@ class Lt8912b : public display::Display {
   SemaphoreHandle_t io_lock_{};
   StaticSemaphore_t io_lock_buffer_{};
   bool hdmi_ready_{false};
+  int hdmi_ready_count_{0};  // consecutive updates the raw is_ready() has
+                             // differed from hdmi_ready_ (re-detect debounce)
 
   display::ColorBitness color_depth_{display::COLOR_BITNESS_888};
   uint8_t bytes_per_pixel_{3};

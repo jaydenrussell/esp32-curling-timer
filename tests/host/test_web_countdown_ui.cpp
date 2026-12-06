@@ -209,8 +209,11 @@ TEST_CASE("fuzzy-display fixes are applied (audit C1/C3)") {
   // C1: DMA2D stays OFF (it caused a blue flash regression); the fuzzy fix is
   // execute_from_psram: false above.
   CHECK(lt.find(".use_dma2d = false") != std::string::npos);
-  // C3: HDMI re-detect reset is serialized against the in-flight DMA.
+  // C3: HDMI re-detect reset is serialized against the in-flight DMA AND
+  // debounced so a flapping is_ready() can't cause a blue flash.
   CHECK(lt.find("xSemaphoreTake(this->io_lock_, pdMS_TO_TICKS(200))") != std::string::npos);
+  CHECK(lt.find("HDMI_READY_DEBOUNCE") != std::string::npos);
+  CHECK(lt.find("hdmi_ready_count_") != std::string::npos);
   // L1: the unused 2.76 MB framebuffer is not pre-allocated under LVGL.
   CHECK(lt.find("#if !defined(USE_LVGL)") != std::string::npos);
 }
