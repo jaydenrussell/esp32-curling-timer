@@ -2152,7 +2152,8 @@ function renderStatus() {
   const mirrorWrap = el('div', { style: 'grid-column: 1 / -1; max-width: 100%; margin: 0 0 10px' },
     el('div', { style: 'display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px' },
       el('div', { class: 'section-title' }, 'Live display'),
-      el('span', { class: 'pill' }, `Scale ${Math.round((s.mirror_scale ?? 100))}%`)),
+      el('span', { class: 'pill' }, `Scale ${Math.round((s.mirror_scale ?? 100))}%`),
+       el('button', { class: 'btn sm', type: 'button', onclick: () => toggleLiveFullscreen() }, 'Fullscreen'),
     mirror);
   $('status-now').replaceChildren(mirrorWrap, now);
 
@@ -2597,6 +2598,40 @@ async function cancelQuick(current) {
 }
 
 // ---- schedule / exceptions editors ----------------------------------------
+function toggleLiveFullscreen() {
+  const mirror = document.getElementById('display-mirror');
+  if (!mirror) return;
+  if (!document.fullscreenElement) {
+    const req = mirror.requestFullscreen || mirror.webkitRequestFullscreen || mirror.msRequestFullscreen;
+    if (req) req.call(mirror);
+    mirror.style.width = '100%';
+    mirror.style.height = '100%';
+    mirror.style.maxWidth = '100%';
+    mirror.style.aspectRatio = 'auto';
+  } else {
+    const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+    if (exit) exit.call(document);
+  }
+}
+document.addEventListener('fullscreenchange', () => {
+  const mirror = document.getElementById('display-mirror');
+  if (!mirror) return;
+  if (document.fullscreenElement === mirror) {
+    mirror.style.background = '#000';
+    mirror.style.display = 'flex';
+    mirror.style.alignItems = 'center';
+    mirror.style.justifyContent = 'center';
+  } else {
+    mirror.style.width = '100%';
+    mirror.style.height = '';
+    mirror.style.maxWidth = '100%';
+    mirror.style.aspectRatio = '16/9';
+    mirror.style.display = '';
+    mirror.style.alignItems = '';
+    mirror.style.justifyContent = '';
+  }
+});
+
 async function loadSettings() {
   const result = await api('/api/settings');
   if (!result.ok) { if (result.status !== 401) showMessage(result.data.error); return; }
