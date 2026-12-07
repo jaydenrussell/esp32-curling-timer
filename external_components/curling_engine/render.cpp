@@ -283,8 +283,9 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
     // The countdown clock hitting zero is the WARNING, not game over: the game
     // is only completed at the buzzer (full game time). header_event() keeps the
     // header on counting_down until the buzzer, so switch to the dedicated
-    // warning header here while the buzzer is still in the future. The pace and
-    // progress banners stop at the same moment (below).
+    // warning header here while the buzzer is still in the future. Pace and
+    // progress keep running until the buzzer (game end), not until the
+    // warning — the game has not ended yet at the warning.
     if (out.game_completed && g.seconds_until_buzzer.value_or(0) > 0) {
       out.header_text = headers_get(settings, "text", "countdown_warning", out.header_text.c_str());
       out.header_color = color_to_hex(headers_get(settings, "color", "countdown_warning", "red"));
@@ -301,7 +302,9 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
       if (game_dur > 0)
         pace_unit_duration = game_dur / g.end_count.value();
     }
-    if (!pregame && !out.game_completed && show_pace && pace_unit_duration > 0 && g.seconds_since_start.has_value()) {
+    // Pace continues until the buzzer (game end), not just until the warning:
+    // at the warning the countdown is 00:00 but the game hasn't ended yet.
+    if (!pregame && out.seconds_until_buzzer > 0 && show_pace && pace_unit_duration > 0 && g.seconds_since_start.has_value()) {
       int unit_number = 1;
       std::string position = pace_position(*g.seconds_since_start, pace_unit_duration, &unit_number);
       out.show_pace = true;
@@ -317,8 +320,9 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
 
     const bool progress_on = g.show_progress_through_end.value_or(false);
     // Do not show progress during pre-game countdown, game start, or after the
-    // countdown warning has fired (game_completed).
-    if (progress_on && !pregame && !out.game_completed && g.end_count.has_value() && *g.end_count > 0 && g.buzzer > g.start) {
+    // buzzer has fired (game end). The countdown warning is NOT game end, so
+    // progress keeps running through the warning period.
+    if (progress_on && !pregame && out.seconds_until_buzzer > 0 && g.end_count.has_value() && *g.end_count > 0 && g.buzzer > g.start) {
       out.show_progress = true;
       out.progress_end_count = *g.end_count;
       out.progress_seconds_since_start = g.seconds_since_start.value_or(0);

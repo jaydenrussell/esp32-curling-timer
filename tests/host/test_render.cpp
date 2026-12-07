@@ -411,15 +411,15 @@ TEST_CASE("render_snapshot: warning fires header change and stops pace/progress"
   CHECK(early.show_progress);
 
   // At the warning (15 min in): the countdown hits 00:00, the header shows the
-  // WARNING text, and pace + progress stop — even though 45 min remain until the
-  // buzzer (full game time).
+  // WARNING text. Pace + progress keep running because 45 min remain until the
+  // buzzer (full game time) — the game has not ended yet.
   auto warn = render_snapshot(s, true, 0, 36900, "2026-09-28");
   CHECK(warn.game_completed);
   CHECK(warn.seconds_until_buzzer == 2700);
   CHECK(warn.header_text == "WARNING");
   CHECK(warn.header_color == "#0000FF");  // red (R/B swapped for LVGL)
-  CHECK_FALSE(warn.show_pace);
-  CHECK_FALSE(warn.show_progress);
+  CHECK(warn.show_pace);
+  CHECK(warn.show_progress);
   CHECK(warn.show_countdown);
 
   // At the buzzer (full game time): the header switches to game completed.
