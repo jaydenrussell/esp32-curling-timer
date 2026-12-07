@@ -3659,7 +3659,7 @@ async function renderConfig() {
       el('h3', {}, section.title),
       section.hint ? el('p', { class: 'muted small', style: 'margin: 0' }, section.hint) : null,
       el('div', { class: noGrid ? '' : 'grid2' }, fieldNodes),
-      section.group.startsWith('Output Configuration') ? isAddonEnabled('relays') ? el('button', { class: 'btn primary', onclick: (e) => testRelay(section.title, e.target) }, 'Test') : null : null);
+      section.group.startsWith('Output Configuration') ? isAddonEnabled('relays') ? el('button', { class: 'btn primary', onclick: (e) => testRelay({ 'Game Countdown Start': 'Game Start', 'Game Countdown Warning': 'Countdown Warning', 'Game Countdown End': 'Game End' }[section.title] || section.title, e.target) }, 'Test') : null : null);
     (buckets[section.group] || buckets['Global Settings']).push(card);
   }
   // Settings sub-tabs break the long page into focused sections.

@@ -754,7 +754,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.061</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.062</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -784,7 +784,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.061</span>
+    <span class="header-version">v2026.12.062</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -3662,7 +3662,7 @@ async function renderConfig() {
       el('h3', {}, section.title),
       section.hint ? el('p', { class: 'muted small', style: 'margin: 0' }, section.hint) : null,
       el('div', { class: noGrid ? '' : 'grid2' }, fieldNodes),
-      section.group.startsWith('Output Configuration') ? isAddonEnabled('relays') ? el('button', { class: 'btn primary', onclick: (e) => testRelay(section.title, e.target) }, 'Test') : null : null);
+      section.group.startsWith('Output Configuration') ? isAddonEnabled('relays') ? el('button', { class: 'btn primary', onclick: (e) => testRelay({ 'Game Countdown Start': 'Game Start', 'Game Countdown Warning': 'Countdown Warning', 'Game Countdown End': 'Game End' }[section.title] || section.title, e.target) }, 'Test') : null : null);
     (buckets[section.group] || buckets['Global Settings']).push(card);
   }
   // Settings sub-tabs break the long page into focused sections.
