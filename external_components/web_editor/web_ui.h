@@ -754,7 +754,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.063</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.064</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -784,7 +784,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.063</span>
+    <span class="header-version">v2026.12.064</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2156,7 +2156,7 @@ function renderStatus() {
     el('div', { style: 'display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px' },
       el('div', { class: 'section-title' }, 'Live display'),
       el('span', { class: 'pill' }, `Scale ${Math.round((s.mirror_scale ?? 100))}%`),
-       el('button', { class: 'btn sm', type: 'button', onclick: () => toggleLiveFullscreen() }, 'Fullscreen'),
+       el('button', { class: 'btn sm', type: 'button', onclick: () => toggleLiveFullscreen() }, 'Fullscreen')),
     mirror);
   $('status-now').replaceChildren(mirrorWrap, now);
 

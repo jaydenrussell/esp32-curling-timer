@@ -2153,7 +2153,7 @@ function renderStatus() {
     el('div', { style: 'display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px' },
       el('div', { class: 'section-title' }, 'Live display'),
       el('span', { class: 'pill' }, `Scale ${Math.round((s.mirror_scale ?? 100))}%`),
-       el('button', { class: 'btn sm', type: 'button', onclick: () => toggleLiveFullscreen() }, 'Fullscreen'),
+       el('button', { class: 'btn sm', type: 'button', onclick: () => toggleLiveFullscreen() }, 'Fullscreen')),
     mirror);
   $('status-now').replaceChildren(mirrorWrap, now);
 
