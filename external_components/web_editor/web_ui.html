@@ -2091,8 +2091,17 @@ function renderStatus() {
   const root = $('tab-status');
   if (!s) return;
   // While the live display is in fullscreen, don't rebuild the DOM — doing so
-  // removes the fullscreen element and exits fullscreen.
-  if (document.fullscreenElement) return;
+  // removes the fullscreen element and exits fullscreen. Instead, update the
+  // countdown text in place so the clock keeps ticking live.
+  if (document.fullscreenElement) {
+    const mc = document.getElementById('mirror-countdown');
+    if (mc && state.status && state.status.show_countdown) {
+      const text = browserCountdown(state.status.countdown || '');
+      if (mc.textContent !== text) mc.textContent = text;
+      fitMirrorText();
+    }
+    return;
+  }
   if (!document.getElementById('status-now')) root.replaceChildren(el('div', { id: 'status-now' }), el('div', { id: 'status-today' }));
   if (quickForm) quickForm.classList.toggle('hidden', !s.valid);
   if (!s.valid) {
