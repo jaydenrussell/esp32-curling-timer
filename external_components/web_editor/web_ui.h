@@ -762,7 +762,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.071</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.072</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -792,7 +792,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.071</span>
+    <span class="header-version">v2026.12.072</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2295,6 +2295,7 @@ function renderStatus() {
   const padX = px(10); // HDMI footer x: 10
 
   mirror.style.background = sm.background_color || '#000';
+  if (state.fsMode) document.body.style.background = sm.background_color || '#000';
   mirror.replaceChildren();
   const stage = el('div', { style: 'position:absolute; inset:0; overflow:hidden;' });
 
@@ -2617,9 +2618,12 @@ function toggleLiveFullscreen() {
   if (isFs) {
     const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen || document.documentElement.msRequestFullscreen;
     if (req) try { req.call(document.documentElement); } catch (e) {}
+    const bg = (state.status && state.status.background_color) || '#000';
+    document.body.style.background = bg;
   } else {
     const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
     if (exit && document.fullscreenElement) try { exit.call(document); } catch (e) {}
+    document.body.style.background = '';
   }
 }
 document.addEventListener('fullscreenchange', () => {

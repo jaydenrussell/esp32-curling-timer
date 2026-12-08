@@ -2292,6 +2292,7 @@ function renderStatus() {
   const padX = px(10); // HDMI footer x: 10
 
   mirror.style.background = sm.background_color || '#000';
+  if (state.fsMode) document.body.style.background = sm.background_color || '#000';
   mirror.replaceChildren();
   const stage = el('div', { style: 'position:absolute; inset:0; overflow:hidden;' });
 
@@ -2614,9 +2615,12 @@ function toggleLiveFullscreen() {
   if (isFs) {
     const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen || document.documentElement.msRequestFullscreen;
     if (req) try { req.call(document.documentElement); } catch (e) {}
+    const bg = (state.status && state.status.background_color) || '#000';
+    document.body.style.background = bg;
   } else {
     const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
     if (exit && document.fullscreenElement) try { exit.call(document); } catch (e) {}
+    document.body.style.background = '';
   }
 }
 document.addEventListener('fullscreenchange', () => {
