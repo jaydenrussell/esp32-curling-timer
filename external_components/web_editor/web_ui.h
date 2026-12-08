@@ -761,7 +761,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.069</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.070</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -791,7 +791,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.069</span>
+    <span class="header-version">v2026.12.070</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2616,9 +2616,11 @@ function toggleLiveFullscreen() {
   if (isFs) {
     const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen || document.documentElement.msRequestFullscreen;
     if (req) try { req.call(document.documentElement); } catch (e) {}
+    if (screen.orientation && screen.orientation.lock) try { screen.orientation.lock('landscape').catch(()=>{}); } catch (e) {}
   } else {
     const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
     if (exit && document.fullscreenElement) try { exit.call(document); } catch (e) {}
+    if (screen.orientation && screen.orientation.unlock) try { screen.orientation.unlock(); } catch (e) {}
   }
 }
 document.addEventListener('fullscreenchange', () => {

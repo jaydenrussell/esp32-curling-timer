@@ -2613,9 +2613,11 @@ function toggleLiveFullscreen() {
   if (isFs) {
     const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen || document.documentElement.msRequestFullscreen;
     if (req) try { req.call(document.documentElement); } catch (e) {}
+    if (screen.orientation && screen.orientation.lock) try { screen.orientation.lock('landscape').catch(()=>{}); } catch (e) {}
   } else {
     const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
     if (exit && document.fullscreenElement) try { exit.call(document); } catch (e) {}
+    if (screen.orientation && screen.orientation.unlock) try { screen.orientation.unlock(); } catch (e) {}
   }
 }
 document.addEventListener('fullscreenchange', () => {
