@@ -261,27 +261,6 @@ uart:
 # The firmware must not touch the relay unit until a real bell event, so
 # the unit's own power-up state stays the safe baseline.
 # ---------------------------------------------------------------------
-switch:
-  - platform: template
-    name: "Relay 1 (Bell)"
-    id: relay_bell_ring
-    optimistic: true
-    restore_mode: DISABLED
-    turn_on_action:
-      - lambda: "id(engine)->set_relay_output(0, true);"
-    turn_off_action:
-      - lambda: "id(engine)->set_relay_output(0, false);"
-
-  - platform: template
-    name: "Relay 2 (Aux)"
-    id: relay_aux
-    optimistic: true
-    restore_mode: DISABLED
-    turn_on_action:
-      - lambda: "id(engine)->set_relay_output(1, true);"
-    turn_off_action:
-      - lambda: "id(engine)->set_relay_output(1, false);"
-
 # ---------------------------------------------------------------------
 # Diagnostics
 # ---------------------------------------------------------------------
@@ -304,7 +283,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.072
+      ref: v2026.12.073
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b]
@@ -1060,16 +1039,16 @@ script:
     parameters:
       pulse_ms: int
     then:
-      - switch.turn_on: relay_bell_ring
+      - lambda: "id(engine)->set_relay_output(0, true);"
       - delay: !lambda "return pulse_ms;"
-      - switch.turn_off: relay_bell_ring
+      - lambda: "id(engine)->set_relay_output(0, false);"
   - id: pulse_relay_aux
     parameters:
       pulse_ms: int
     then:
-      - switch.turn_on: relay_aux
+      - lambda: "id(engine)->set_relay_output(1, true);"
       - delay: !lambda "return pulse_ms;"
-      - switch.turn_off: relay_aux
+      - lambda: "id(engine)->set_relay_output(1, false);"
 
 # ---------------------------------------------------------------------
 # 1 Hz display tick — refresh the snapshot, then push recoloured text
