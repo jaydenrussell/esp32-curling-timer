@@ -2090,6 +2090,9 @@ function renderStatus() {
   const s = state.status;
   const root = $('tab-status');
   if (!s) return;
+  // While the live display is in fullscreen, don't rebuild the DOM — doing so
+  // removes the fullscreen element and exits fullscreen.
+  if (document.fullscreenElement) return;
   if (!document.getElementById('status-now')) root.replaceChildren(el('div', { id: 'status-now' }), el('div', { id: 'status-today' }));
   if (quickForm) quickForm.classList.toggle('hidden', !s.valid);
   if (!s.valid) {

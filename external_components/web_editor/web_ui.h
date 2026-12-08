@@ -754,7 +754,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.064</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.065</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -784,7 +784,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.064</span>
+    <span class="header-version">v2026.12.065</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2093,6 +2093,9 @@ function renderStatus() {
   const s = state.status;
   const root = $('tab-status');
   if (!s) return;
+  // While the live display is in fullscreen, don't rebuild the DOM — doing so
+  // removes the fullscreen element and exits fullscreen.
+  if (document.fullscreenElement) return;
   if (!document.getElementById('status-now')) root.replaceChildren(el('div', { id: 'status-now' }), el('div', { id: 'status-today' }));
   if (quickForm) quickForm.classList.toggle('hidden', !s.valid);
   if (!s.valid) {
