@@ -754,7 +754,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.065</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.066</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -784,7 +784,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.065</span>
+    <span class="header-version">v2026.12.066</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -3879,6 +3879,12 @@ async function toggleAddon(key, next) {
   if (!state.configVersion) await loadConfig();
   if (!state.configVersion) { showMessage('Config not loaded, please reload the page'); return; }
   const result = await api('/api/config', { version: state.configVersion, config: { [`config.addons.${key}`]: next } });
+  if (!result.ok && result.status === 409) {
+    await loadConfig();
+    const r2 = await api('/api/config', { version: state.configVersion, config: { [`config.addons.${key}`]: next } });
+    if (r2.ok) { showMessage('Saved; reloading configuration', 'ok'); loadConfig(); await renderAddonMarketplace(); if (state.tab === 'config') await renderConfig(); return; }
+    result = r2;
+  }
   if (!result.ok) { showMessage(`Not saved: ${result.data.error}`); return; }
   showMessage('Saved; reloading configuration', 'ok');
   loadConfig();
@@ -3895,10 +3901,15 @@ $('config-save').addEventListener('click', async () => {
   if (problem) return showMessage(problem);
   $('config-save').disabled = true;
   const result = await api('/api/config', { version: state.configVersion, config: diff });
+  let finalResult = result;
+  if (!result.ok && result.status === 409) {
+    await loadConfig();
+    finalResult = await api('/api/config', { version: state.configVersion, config: diff });
+  }
   $('config-save').disabled = false;
-  if (!result.ok) {
-    if (result.status === 409) return showMessage(result.data.error + ' (Discard reloads the latest version.)');
-    return showMessage(`Not saved: ${result.data.error}`);
+  if (!finalResult.ok) {
+    if (finalResult.status === 409) return showMessage(finalResult.data.error + ' (Discard reloads the latest version.)');
+    return showMessage(`Not saved: ${finalResult.data.error}`);
   }
   showMessage('Saved; the display updates within a second', 'ok');
   loadConfig();
@@ -3922,7 +3933,12 @@ $('save').addEventListener('click', async () => {
   const problem = checkModel(m);
   if (problem) { showMessage(problem); renderSchedule(); renderExceptions(); return; }
   $('save').disabled = true;
-  const result = await api('/api/settings', { version: m.version, schedule: m.schedule, exceptions: m.exceptions });
+  let result = await api('/api/settings', { version: m.version, schedule: m.schedule, exceptions: m.exceptions });
+  if (!result.ok && result.status === 409) {
+    await loadSettings();
+    const m2 = state.model;
+    result = await api('/api/settings', { version: m2.version, schedule: m.schedule, exceptions: m.exceptions });
+  }
   $('save').disabled = false;
   if (!result.ok) {
     if (result.status === 409) return showMessage(result.data.error + ' (Discard reloads the latest version.)');
@@ -4585,10 +4601,10 @@ async function start() {
     loadStatus();
   }, 0);
   (function loop() { if (state.tab === 'status' && !document.hidden) tick(); setTimeout(loop, 1000 - (performance.now() % 1000)); })();
-  let statusInterval = setInterval(() => { if (state.tab === 'status' && !document.hidden) loadStatus(); }, 1000);
+  let statusInterval = setInterval(() => { if (state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus(); }, 1000);
   document.addEventListener('visibilitychange', () => {
     clearInterval(statusInterval);
-    statusInterval = setInterval(() => { if (state.tab === 'status' && !document.hidden) loadStatus(); }, document.hidden ? 5000 : 1000);
+    statusInterval = setInterval(() => { if (state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus(); }, document.hidden ? 5000 : 1000);
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && state.tab === 'status') loadStatus(); });
   // Refresh when the window/tab regains focus so the Today's games list is
