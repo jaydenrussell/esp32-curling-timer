@@ -326,6 +326,7 @@ body.fs-mode .fs-exit:hover { background: rgba(0,0,0,0.8); }
 body.fs-mode header, body.fs-mode nav, body.fs-mode main > section:not(#tab-status), body.fs-mode .savebar, body.fs-mode .config-savebar { display: none !important; }
 body.fs-mode #tab-status { padding: 0 !important; margin: 0 !important; }
 body.fs-mode #status-now .card, body.fs-mode #status-today { display: none !important; }
+body.fs-mode #display-mirror { position: fixed !important; top: 50% !important; left: 50% !important; transform: translate(-50%, -50%) !important; width: min(100vw, calc(100vh * 16 / 9)) !important; height: auto !important; max-height: 100vh !important; aspect-ratio: 16 / 9 !important; max-width: none !important; margin: 0 !important; z-index: 9999 !important; background: #000; }
 .info-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .kv { display: grid; gap: 2px; }
 .kv .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim); }
@@ -761,7 +762,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.070</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.071</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -791,7 +792,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.070</span>
+    <span class="header-version">v2026.12.071</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2616,11 +2617,9 @@ function toggleLiveFullscreen() {
   if (isFs) {
     const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen || document.documentElement.msRequestFullscreen;
     if (req) try { req.call(document.documentElement); } catch (e) {}
-    if (screen.orientation && screen.orientation.lock) try { screen.orientation.lock('landscape').catch(()=>{}); } catch (e) {}
   } else {
     const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
     if (exit && document.fullscreenElement) try { exit.call(document); } catch (e) {}
-    if (screen.orientation && screen.orientation.unlock) try { screen.orientation.unlock(); } catch (e) {}
   }
 }
 document.addEventListener('fullscreenchange', () => {
