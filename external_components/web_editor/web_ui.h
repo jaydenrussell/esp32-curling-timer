@@ -319,6 +319,10 @@ label.check input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-
 #status-now { display: grid; gap: 14px; }
 .status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start; }
 .display-mirror, #display-mirror { border: none; box-shadow: none; border-radius: 0; }
+body.fs-mode .mirror-header { display: none !important; }
+.fs-exit { position: fixed; top: 12px; right: 12px; z-index: 10000; width: 40px; height: 40px; border-radius: 50%; border: none; background: rgba(0,0,0,0.5); color: #fff; font-size: 20px; cursor: pointer; opacity: 0; transition: opacity 0.3s; }
+body.fs-mode .fs-exit { opacity: 1; }
+body.fs-mode .fs-exit:hover { background: rgba(0,0,0,0.8); }
 body.fs-mode header, body.fs-mode nav, body.fs-mode main > section:not(#tab-status), body.fs-mode .savebar, body.fs-mode .config-savebar { display: none !important; }
 body.fs-mode #tab-status { padding: 0 !important; margin: 0 !important; }
 body.fs-mode #status-now .card, body.fs-mode #status-today { display: none !important; }
@@ -757,7 +761,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.068</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.069</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -787,7 +791,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.068</span>
+    <span class="header-version">v2026.12.069</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2156,7 +2160,7 @@ function renderStatus() {
     mirror = el('div', { id: 'display-mirror', class: 'display-mirror', style: 'background:#000;color:#fff;position:relative;overflow:hidden;width:100%;max-width:100%;aspect-ratio:16/9;margin:0 auto' });
   }
   const mirrorWrap = el('div', { style: 'grid-column: 1 / -1; max-width: 100%; margin: 0 0 10px' },
-    el('div', { style: 'display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px' },
+    el('div', { class: 'mirror-header', style: 'display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px' },
       el('div', { class: 'section-title' }, 'Live display'),
       el('span', { class: 'pill' }, `Scale ${Math.round((s.mirror_scale ?? 100))}%`),
        el('button', { class: 'btn sm', type: 'button', onclick: () => toggleLiveFullscreen() }, 'Fullscreen')),
@@ -4589,6 +4593,10 @@ async function start() {
   }, 0);
   (function loop() { if (state.tab === 'status' && !document.hidden) tick(); setTimeout(loop, 1000 - (performance.now() % 1000)); })();
   let statusInterval = setInterval(() => { if (state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus(); }, 1000);
+  const fsExit = document.createElement('button');
+  fsExit.id = 'fs-exit'; fsExit.className = 'fs-exit'; fsExit.type = 'button'; fsExit.title = 'Exit fullscreen'; fsExit.textContent = '✕';
+  fsExit.addEventListener('click', () => toggleLiveFullscreen());
+  document.body.append(fsExit);
   document.addEventListener('visibilitychange', () => {
     clearInterval(statusInterval);
     statusInterval = setInterval(() => { if (state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus(); }, document.hidden ? 5000 : 1000);
