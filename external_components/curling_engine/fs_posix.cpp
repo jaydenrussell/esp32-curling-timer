@@ -64,7 +64,8 @@ class PosixStoreFs : public StoreFs {
 #endif
     }
     if (ok) {
-      ::fsync(fd);  // best effort durability (python os.fsync parity)
+      // Skip fsync to avoid blocking the display loop during saves; durability
+      // is best-effort (python os.fsync parity is not required on device).
 #ifdef ESP_PLATFORM
       vTaskDelay(1);
 #endif
