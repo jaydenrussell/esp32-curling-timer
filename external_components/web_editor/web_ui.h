@@ -762,7 +762,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.082</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.083</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -792,7 +792,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.082</span>
+    <span class="header-version">v2026.12.083</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2331,7 +2331,7 @@ function renderStatus() {
   const showProgress = !!(sm.show_progress && sm.progress_end_count > 0 && sm.progress_game_duration > 0);
   const progressEndCount = Number(sm.progress_end_count || (s.current && s.current.end_count) || 0);
   const progressGameDuration = Number(sm.progress_game_duration || (s.current ? (s.current.buzzer - s.current.start) : 0));
-  const centerTop = sm.header_text ? px(20 + baseHeader * 1.4) : px(20);
+  const centerTop = sm.header_text ? px(20 + baseHeader * 1.6) : px(20);
   // HDMI pill: y=-79, height 95. Reserve that block plus a small gap so the
   // centre content never overlaps the single progress bar.
   const centerBottom = showProgress ? px(89 + 130 + 13) : px(20 + baseFooter * 1.4);
