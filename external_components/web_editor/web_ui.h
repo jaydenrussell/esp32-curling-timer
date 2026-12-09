@@ -326,6 +326,7 @@ body.fs-mode .fs-exit:hover { background: rgba(0,0,0,0.8); }
 body.fs-mode header, body.fs-mode nav, body.fs-mode main > section:not(#tab-status), body.fs-mode .savebar, body.fs-mode .config-savebar { display: none !important; }
 body.fs-mode #tab-status { padding: 0 !important; margin: 0 !important; }
 body.fs-mode #status-now .card, body.fs-mode #status-today { display: none !important; }
+#status-today { content-visibility: auto; contain-intrinsic-size: 0 200px; }
 body.fs-mode #display-mirror { position: fixed !important; top: 50% !important; left: 50% !important; transform: translate(-50%, -50%) !important; width: min(100vw, calc(100vh * 16 / 9)) !important; height: auto !important; max-height: 100vh !important; aspect-ratio: 16 / 9 !important; max-width: none !important; margin: 0 !important; z-index: 9999 !important; background: #000; transition: none !important; will-change: transform; }
 .info-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .kv { display: grid; gap: 2px; }
@@ -762,7 +763,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.099</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.100</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -792,7 +793,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.099</span>
+    <span class="header-version">v2026.12.100</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2110,7 +2111,7 @@ function buildQuickForm(spec = {}) {
 }
 
 function renderStatus() {
-  _tickBox = _tickMc = _tickFt = _tickBar = null;
+  _tickBox = _tickMc = _tickFt = _tickBar = null; _tickBands = _tickDivs = null;
   const s = state.status;
   const root = $('tab-status');
   if (!s) return;
@@ -2442,7 +2443,7 @@ function secondsNow() {
 }
 
 // Cached DOM refs refreshed lazily to avoid repeated getElementById/querySelector.
-let _tickBox = null, _tickMc = null, _tickFt = null, _tickBar = null;
+let _tickBox = null, _tickMc = null, _tickFt = null, _tickBar = null, _tickBands = null, _tickDivs = null;
 function tick() {
   const s = state.status;
   if (!_tickBox) _tickBox = document.getElementById('countdown');
@@ -2467,6 +2468,7 @@ function tick() {
   }
   if (!_tickBar) _tickBar = document.getElementById('mirror-progress-bar');
   const bar = _tickBar;
+  if (document.hidden) return;
   if (bar && s && s.show_progress && s.progress_end_count && s.progress_game_duration) {
     // Mirror the HDMI lambda exactly: integer end duration, reset per end,
     // fixed slot widths, skip multiplier applied to the fill rate.
@@ -2490,10 +2492,12 @@ function tick() {
       let frac = (scaled - before) / weights[i];
       frac = Math.max(0, Math.min(1, frac));
       before += weights[i];
-      const band = bar.querySelector(`.progress-band[data-band="${i}"]`);
+      if (!_tickBands) _tickBands = [0,1,2,3].map(i => bar.querySelector(`.progress-band[data-band="${i}"]`));
+      if (!_tickDivs) _tickDivs = [0,1,2].map(i => bar.querySelector(`.progress-divider[data-div="${i}"]`));
+      const band = _tickBands[i];
       if (band) band.style.width = `${frac * slotPct[i]}%`;
       if (i < 3) {
-        const div = bar.querySelector(`.progress-divider[data-div="${i}"]`);
+        const div = _tickDivs[i];
         if (div) div.style.display = scaled >= before ? '' : 'none';
       }
     }
