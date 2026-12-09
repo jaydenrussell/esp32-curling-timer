@@ -751,16 +751,16 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
               int i = 0;
               if (r == "RELAY1") i = 1;
               else if (r == "RELAY2") i = 2;
-         else if (r == "RELAY3") i = 3;
-         else if (r == "RELAY4") i = 4;
+              else if (r == "RELAY3") i = 3;
+              else if (r == "RELAY4") i = 4;
               else continue;
               int dur = relay_event_duration(settings, "start", i);
               if (dur <= 0) dur = settings.relay_start_duration;
               uint32_t ms = static_cast<uint32_t>(dur) * 1000U;
               if (i == 1) out->duration_ms_1 = ms;
               if (i == 2) out->duration_ms_2 = ms;
-         if (i == 3) out->duration_ms_3 = ms;
-         if (i == 4) out->duration_ms_4 = ms;
+              if (i == 3) out->duration_ms_3 = ms;
+              if (i == 4) out->duration_ms_4 = ms;
               if (ms > out->duration_ms) out->duration_ms = ms;
             }
             ESP_LOGI(TAG, "manual trigger: early-start game %s start %d, mask %d r1=%ums r2=%ums",
