@@ -1251,10 +1251,7 @@ async function loadStatus() {
   }
   state.status = result.data;
   state.statusAt = performance.now();
-  if (!state.lastRenderAt || performance.now() - state.lastRenderAt >= 2000) {
-    renderStatus();
-    state.lastRenderAt = performance.now();
-  }
+  renderStatus();
   if (state.tab === 'quickstart') renderQuickstart();
 }
 

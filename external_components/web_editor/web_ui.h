@@ -762,7 +762,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.079</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.080</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -792,7 +792,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.079</span>
+    <span class="header-version">v2026.12.080</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1254,10 +1254,7 @@ async function loadStatus() {
   }
   state.status = result.data;
   state.statusAt = performance.now();
-  if (!state.lastRenderAt || performance.now() - state.lastRenderAt >= 2000) {
-    renderStatus();
-    state.lastRenderAt = performance.now();
-  }
+  renderStatus();
   if (state.tab === 'quickstart') renderQuickstart();
 }
 
