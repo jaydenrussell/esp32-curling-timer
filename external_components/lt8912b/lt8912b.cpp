@@ -271,14 +271,8 @@ void Lt8912b::update() {
       this->hdmi_ready_ = ready;
       ESP_LOGI(TAG, "HDMI %s", ready ? "signal detected" : "signal lost");
       if (ready) {
-        // HDMI sink was reconnected: re-init panel so DSI re-syncs, and force
+        // HDMI sink (re)connected: re-init panel so DSI re-syncs, and force
         // a full redraw so the first frame after reconnect is valid.
-        //
-        // Serialize against an in-flight DMA transfer: the transfer-done
-        // callback gives io_lock_ when the frame finishes, so taking it here
-        // guarantees the panel is not reset mid-scanout (which corrupts the
-        // frame being shifted out — a visible fuzzy/blank frame). After the
-        // reset the lock is given back so the next write_to_display_ proceeds.
         if (this->io_lock_ != nullptr)
           xSemaphoreTake(this->io_lock_, pdMS_TO_TICKS(200));
         esp_lcd_panel_reset(this->panel_);
@@ -286,12 +280,14 @@ void Lt8912b::update() {
         if (this->io_lock_ != nullptr)
           xSemaphoreGive(this->io_lock_);
         ESP_LOGI(TAG, "LT8912B re-initialised after HDMI re-detect");
-        // Mark the whole framebuffer dirty so the next flush repaints everything.
         this->x_low_ = 0;
         this->y_low_ = 0;
         this->x_high_ = static_cast<uint16_t>(this->width_ - 1);
         this->y_high_ = static_cast<uint16_t>(this->height_ - 1);
       }
+      // On signal loss we deliberately do NOT reset the panel: keep scanning
+      // out the last frame to avoid a blue "no signal" flash during transient
+      // CPU stalls (e.g. flash writes).
     }
   }
 
