@@ -762,7 +762,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.085</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.086</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -792,7 +792,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.085</span>
+    <span class="header-version">v2026.12.086</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2347,7 +2347,7 @@ function renderStatus() {
   // centred here and capped to this layer's height, so it stays large and its
   // glyphs never reach the pace line or the progress-bar overlay below.
   // Lifted up 10px.
-  const cdLayer = el('div', { style: `position:absolute; left:${px(4)}px; right:${px(4)}px; top:${centerTop - lift}px; bottom:${centerBottom + paceStrip}px; display:flex; align-items:center; justify-content:center;` });
+  const cdLayer = el('div', { style: `position:absolute; left:${px(4)}px; right:${px(4)}px; top:${centerTop - px(20)}px; bottom:${centerBottom + paceStrip}px; display:flex; align-items:center; justify-content:center;` });
   if (sm.show_countdown) {
      let cd;
      if (pregame && pregameBlink) {
