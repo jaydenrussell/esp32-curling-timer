@@ -283,7 +283,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.084
+      ref: v2026.12.085
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b]
@@ -891,7 +891,7 @@ lvgl:
     - obj:
         id: prog_pill
         align: BOTTOM_MID
-        y: -89
+        y: -79
         width: 1240
         height: 95
         bg_color: 0xFFFFFF
@@ -992,7 +992,7 @@ lvgl:
     - obj:
         id: prog_border
         align: BOTTOM_MID
-        y: -89
+        y: -79
         width: 1240
         height: 95
         bg_opa: 0
@@ -1168,7 +1168,7 @@ interval:
             const bool five = s.show_countdown && s.seconds_until_buzzer >= 3600;
             lv_obj_t *timer = five ? id(lbl_cnt5) : id(lbl_cnt4);
             if (timer == nullptr) return -20;
-            return -20 + (int) (0.3225f * lv_obj_get_height(timer));
+            return -10 + (int) (0.3225f * lv_obj_get_height(timer));
           text: !lambda |-
             std::string mode = id(engine)->get_display_test_mode();
             if (mode != "normal") return std::string();
