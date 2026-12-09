@@ -63,8 +63,12 @@ class PosixStoreFs : public StoreFs {
       vTaskDelay(1);
 #endif
     }
-    if (ok)
+    if (ok) {
       ::fsync(fd);  // best effort durability (python os.fsync parity)
+#ifdef ESP_PLATFORM
+      vTaskDelay(1);
+#endif
+    }
     ::close(fd);
     return ok;
   }
@@ -76,12 +80,20 @@ class PosixStoreFs : public StoreFs {
 
    bool remove(const std::string &path) override {
      ESP_LOGD(TAG, "remove %s", path.c_str());
-     return ::unlink(path.c_str()) == 0 || errno == ENOENT;
+     bool r = ::unlink(path.c_str()) == 0 || errno == ENOENT;
+#ifdef ESP_PLATFORM
+     vTaskDelay(1);
+#endif
+     return r;
    }
 
    bool rename(const std::string &from, const std::string &to) override {
      ESP_LOGD(TAG, "rename %s -> %s", from.c_str(), to.c_str());
-     return ::rename(from.c_str(), to.c_str()) == 0;
+     bool r = ::rename(from.c_str(), to.c_str()) == 0;
+#ifdef ESP_PLATFORM
+     vTaskDelay(1);
+#endif
+     return r;
    }
 
   bool copy(const std::string &from, const std::string &to) override {
