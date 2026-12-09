@@ -762,7 +762,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.077</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.078</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -792,7 +792,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.077</span>
+    <span class="header-version">v2026.12.078</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -840,7 +840,7 @@ const TABS = [
   ['leagues', '🏆', 'Leagues'],
   ['config', '⚙️', 'Settings']
 ];
-const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, model: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null,
+const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, model: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null,
                 configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false, fsMode: false };
 
 // HDMI progress geometry: 1224px inner track, fixed band x/width pairs and
@@ -1254,7 +1254,10 @@ async function loadStatus() {
   }
   state.status = result.data;
   state.statusAt = performance.now();
-  renderStatus();
+  if (!state.lastRenderAt || performance.now() - state.lastRenderAt >= 2000) {
+    renderStatus();
+    state.lastRenderAt = performance.now();
+  }
   if (state.tab === 'quickstart') renderQuickstart();
 }
 
