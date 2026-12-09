@@ -762,7 +762,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.075</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.076</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -792,7 +792,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.075</span>
+    <span class="header-version">v2026.12.076</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2469,20 +2469,20 @@ function tick() {
       }
     }
   }
-  const mc = $('mirror-countdown');
-  if (mc && s) {
+  const mc2 = $('mirror-countdown');
+  if (mc2 && s) {
     if (s.is_pregame) {
       if (s.countdown) {
         const digits = (s.countdown || '').replace(/[^0-9]/g, '');
-        const oldDigits = Array.from(mc.querySelectorAll('.cd-group')).map(g => g.textContent).join('');
+        const oldDigits = Array.from(mc2.querySelectorAll('.cd-group')).map(g => g.textContent).join('');
         if (digits && digits !== oldDigits) {
           // Only rebuild when the numeric part changes (once per second max)
           const nodes = buildCountdownContent(s.countdown);
-          mc.replaceChildren(...nodes);
+          mc2.replaceChildren(...nodes);
         }
         if (s.pregame_blink) {
           // Flashing colon mode: spans exist, toggle colon opacity each second
-          const colons = mc.querySelectorAll('.cd-colon');
+          const colons = mc2.querySelectorAll('.cd-colon');
           if (colons.length) {
             // Simple flashing: toggle colon opacity each second
             const toggle = Math.floor(performance.now() / 1000) % 2 === 0;
@@ -2492,18 +2492,18 @@ function tick() {
           }
         } else {
           // Normal mode: plain text, colon always visible
-          mc.textContent = browserCountdown(s.countdown);
+          mc2.textContent = browserCountdown(s.countdown);
         }
         fitMirrorText();
       }
       return;
     }
     if (s.countdown) {
-      mc.textContent = browserCountdown(s.countdown);
+      mc2.textContent = browserCountdown(s.countdown);
       fitMirrorText();
     } else if (s.current && s.current.seconds_until_buzzer != null) {
       const left = s.current.seconds_until_buzzer - Math.floor((performance.now() - state.statusAt) / 1000);
-      mc.textContent = countdownText(left);
+      mc2.textContent = countdownText(left);
       fitMirrorText();
     }
   }
