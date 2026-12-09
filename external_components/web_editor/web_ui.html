@@ -2428,6 +2428,12 @@ function tick() {
     box.textContent = countdownText(left);
     box.style.color = left <= 0 ? 'var(--bad)' : 'var(--ok)';
   }
+  // Keep the live display mirror countdown in sync without a full DOM rebuild.
+  const mc = document.getElementById('mirror-countdown');
+  if (mc && s && s.show_countdown && s.countdown) {
+    const text = browserCountdown(s.countdown);
+    if (mc.textContent !== text) { mc.textContent = text; fitMirrorText(); }
+  }
   const bar = $('mirror-progress-bar');
   if (bar && s && s.show_progress && s.progress_end_count && s.progress_game_duration) {
     // Mirror the HDMI lambda exactly: integer end duration, reset per end,
