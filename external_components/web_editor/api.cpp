@@ -204,6 +204,10 @@ static bool text_arg(JsonObjectConst data, std::string *text, ApiResponse *bad) 
     return false;
   }
   *text = v.as<const char *>();
+  if (text->size() > 65536) {
+    *bad = error_json(413, "payload too large");
+    return false;
+  }
   return true;
 }
 
@@ -725,6 +729,12 @@ ApiResponse PiTimerApi::cancel_quick_start(JsonObjectConst data) {
 }
 
 ApiResponse PiTimerApi::test_relay(JsonObjectConst data) {
+  static long long last_test_ms = 0;
+  long long now_ms = static_cast<long long>(std::time(nullptr)) * 1000LL;
+  if (now_ms - last_test_ms < 2000) {
+    return error_json(429, "test relay rate limited, wait a moment");
+  }
+  last_test_ms = now_ms;
   const char *ev = data["event"].as<const char *>();
   std::string event = ev ? ev : "";
   if (event != "Game End" && event != "Game Start" && event != "Countdown Warning")
