@@ -283,7 +283,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.073
+      ref: v2026.12.074
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b]
@@ -1049,6 +1049,20 @@ script:
       - lambda: "id(engine)->set_relay_output(1, true);"
       - delay: !lambda "return pulse_ms;"
       - lambda: "id(engine)->set_relay_output(1, false);"
+  - id: pulse_relay_3
+    parameters:
+      pulse_ms: int
+    then:
+      - lambda: "id(engine)->set_relay_output(2, true);"
+      - delay: !lambda "return pulse_ms;"
+      - lambda: "id(engine)->set_relay_output(2, false);"
+  - id: pulse_relay_4
+    parameters:
+      pulse_ms: int
+    then:
+      - lambda: "id(engine)->set_relay_output(3, true);"
+      - delay: !lambda "return pulse_ms;"
+      - lambda: "id(engine)->set_relay_output(3, false);"
 
 # ---------------------------------------------------------------------
 # 1 Hz display tick — refresh the snapshot, then push recoloured text
@@ -1380,6 +1394,10 @@ interval:
             id(pulse_relay_bell).execute(static_cast<int>(ring.duration_ms_1 ? ring.duration_ms_1 : ring.duration_ms));
           if (ring.mask & ::esphome::curling_engine::BELL_RELAY_2)
             id(pulse_relay_aux).execute(static_cast<int>(ring.duration_ms_2 ? ring.duration_ms_2 : ring.duration_ms));
+          if (ring.mask & ::esphome::curling_engine::BELL_RELAY_3)
+            id(pulse_relay_3).execute(static_cast<int>(ring.duration_ms_3 ? ring.duration_ms_3 : ring.duration_ms));
+          if (ring.mask & ::esphome::curling_engine::BELL_RELAY_4)
+            id(pulse_relay_4).execute(static_cast<int>(ring.duration_ms_4 ? ring.duration_ms_4 : ring.duration_ms));
 
   - interval: 5s
     then:

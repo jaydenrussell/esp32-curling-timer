@@ -14,6 +14,7 @@
 using esphome::curling_engine::bell_check;
 using esphome::curling_engine::BELL_RELAY_1;
 using esphome::curling_engine::BELL_RELAY_2;
+using esphome::curling_engine::BELL_RELAY_3;
 using esphome::curling_engine::BUZZER_GRACE_SECONDS;
 using esphome::curling_engine::PiTimerGame;
 using esphome::curling_engine::PiTimerSettings;
@@ -50,7 +51,7 @@ TEST_CASE("bell rings every defined relay at the zero second") {
   std::string last;
   uint32_t ms = 0;
   // RELAY3 has no hardware here: only RELAY1 contributes a bit.
-  CHECK(bell_check(make_settings(), make_game(0), TODAY, &last, &ms) == BELL_RELAY_1);
+  CHECK(bell_check(make_settings(), make_game(0), TODAY, &last, &ms) == (BELL_RELAY_1 | BELL_RELAY_3));
   CHECK(ms == 2000);
   // ...and the game is remembered.
   CHECK(bell_check(make_settings(), make_game(0), TODAY, &last, &ms) == 0);
@@ -78,7 +79,7 @@ TEST_CASE("bell rings when the exact zero second was skipped (grace window)") {
   std::string last;
   uint32_t ms = 0;
   CHECK(bell_check(make_settings(), make_game(-BUZZER_GRACE_SECONDS), TODAY, &last, &ms) ==
-        BELL_RELAY_1);
+        (BELL_RELAY_1 | BELL_RELAY_3));
   CHECK(last == std::string(TODAY) + "/36000");
 }
 
@@ -108,16 +109,16 @@ TEST_CASE("bell is silent when disabled or when there is no game") {
 TEST_CASE("bell rings again for the same start time on a different date") {
   std::string last;
   uint32_t ms = 0;
-  CHECK(bell_check(make_settings(), make_game(0), TODAY, &last, &ms) == BELL_RELAY_1);
-  CHECK(bell_check(make_settings(), make_game(0), "2026-10-26", &last, &ms) == BELL_RELAY_1);
+  CHECK(bell_check(make_settings(), make_game(0), TODAY, &last, &ms) == (BELL_RELAY_1 | BELL_RELAY_3));
+  CHECK(bell_check(make_settings(), make_game(0), "2026-10-26", &last, &ms) == (BELL_RELAY_1 | BELL_RELAY_3));
 }
 
 TEST_CASE("bell rings once per game for back-to-back games on the same day") {
   std::string last;
   uint32_t ms = 0;
-  CHECK(bell_check(make_settings(), make_game(0, 36000), TODAY, &last, &ms) == BELL_RELAY_1);
+  CHECK(bell_check(make_settings(), make_game(0, 36000), TODAY, &last, &ms) == (BELL_RELAY_1 | BELL_RELAY_3));
   // Doubles night: a second game starting at 37200 (10:20).
-  CHECK(bell_check(make_settings(), make_game(0, 37200), TODAY, &last, &ms) == BELL_RELAY_1);
+  CHECK(bell_check(make_settings(), make_game(0, 37200), TODAY, &last, &ms) == (BELL_RELAY_1 | BELL_RELAY_3));
 }
 
 // ---------------------------------------------------------------------------

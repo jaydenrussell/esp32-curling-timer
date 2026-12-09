@@ -33,6 +33,8 @@ static constexpr int BUZZER_GRACE_SECONDS = 5;
 // have no hardware here and are ignored.
 static constexpr int BELL_RELAY_1 = 1;
 static constexpr int BELL_RELAY_2 = 2;
+static constexpr int BELL_RELAY_3 = 4;
+static constexpr int BELL_RELAY_4 = 8;
 
 // One merged ring decision for the current tick.
 struct BellRing {
@@ -40,6 +42,8 @@ struct BellRing {
   uint32_t duration_ms{0};  // max pulse length across relays (legacy/compat)
   uint32_t duration_ms_1{0}; // RELAY1 pulse length
   uint32_t duration_ms_2{0}; // RELAY2 pulse length
+  uint32_t duration_ms_3{0}; // RELAY3 pulse length
+  uint32_t duration_ms_4{0}; // RELAY4 pulse length
 };
 
 // pitimer buzz_if_due(): returns the relay bitmask to switch on, or 0 when

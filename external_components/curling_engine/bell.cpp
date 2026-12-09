@@ -12,7 +12,10 @@ int relays_mask(const std::vector<std::string> &relays) {
       mask |= BELL_RELAY_1;
     else if (relay == "RELAY2")
       mask |= BELL_RELAY_2;
-    // RELAY3/RELAY4: pitimer-only hardware, ignored here.
+    else if (relay == "RELAY3")
+      mask |= BELL_RELAY_3;
+    else if (relay == "RELAY4")
+      mask |= BELL_RELAY_4;
   }
   return mask;
 }
