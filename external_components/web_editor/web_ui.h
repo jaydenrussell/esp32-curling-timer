@@ -762,7 +762,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.097</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.098</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -792,7 +792,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.097</span>
+    <span class="header-version">v2026.12.098</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2110,6 +2110,7 @@ function buildQuickForm(spec = {}) {
 }
 
 function renderStatus() {
+  _tickBox = _tickMc = _tickFt = _tickBar = null;
   const s = state.status;
   const root = $('tab-status');
   if (!s) return;
@@ -2440,27 +2441,32 @@ function secondsNow() {
   return secs + Math.floor((performance.now() - state.statusAt) / 1000);
 }
 
+// Cached DOM refs refreshed lazily to avoid repeated getElementById/querySelector.
+let _tickBox = null, _tickMc = null, _tickFt = null, _tickBar = null;
 function tick() {
   const s = state.status;
-  const box = $('countdown');
+  if (!_tickBox) _tickBox = document.getElementById('countdown');
+  const box = _tickBox;
   if (box && s && s.current) {
     const left = s.current.seconds_until_buzzer - Math.floor((performance.now() - state.statusAt) / 1000);
     box.textContent = countdownText(left);
     box.style.color = left <= 0 ? 'var(--bad)' : 'var(--ok)';
   }
-  // Keep the live display mirror countdown in sync without a full DOM rebuild.
-  const mc = document.getElementById('mirror-countdown');
+  if (!_tickMc) _tickMc = document.getElementById('mirror-countdown');
+  const mc = _tickMc;
   if (mc && s && s.show_countdown && s.current) {
     const left = s.current.seconds_until_buzzer - Math.floor((performance.now() - state.statusAt) / 1000);
     const text = countdownText(left);
     if (mc.textContent !== text) { mc.textContent = text; fitMirrorText(); }
   }
-  const ft = document.getElementById('mirror-footer-time');
+  if (!_tickFt) _tickFt = document.getElementById('mirror-footer-time');
+  const ft = _tickFt;
   if (ft) {
     const d = new Date(Date.now() + (state.clockOffset || 0));
     ft.textContent = `${pad(d.getHours())}\u02F8${pad(d.getMinutes())}\u02F8${pad(d.getSeconds())}`;
   }
-  const bar = $('mirror-progress-bar');
+  if (!_tickBar) _tickBar = document.getElementById('mirror-progress-bar');
+  const bar = _tickBar;
   if (bar && s && s.show_progress && s.progress_end_count && s.progress_game_duration) {
     // Mirror the HDMI lambda exactly: integer end duration, reset per end,
     // fixed slot widths, skip multiplier applied to the fill rate.
