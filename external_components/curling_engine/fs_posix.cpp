@@ -5,6 +5,10 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef ESP_PLATFORM
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+#endif
 
 #include <cerrno>
 #include <string>
@@ -53,6 +57,11 @@ class PosixStoreFs : public StoreFs {
         break;
       }
       off += static_cast<size_t>(n);
+#ifdef ESP_PLATFORM
+      // Yield to the display/IDLE task during large writes so LVGL keeps
+      // feeding the LT8912B panel (avoids blue "no signal" flash on save).
+      vTaskDelay(1);
+#endif
     }
     if (ok)
       ::fsync(fd);  // best effort durability (python os.fsync parity)
