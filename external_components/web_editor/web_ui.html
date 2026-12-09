@@ -2189,7 +2189,7 @@ function renderStatus() {
   const globalWarn = (state.configValues && state.configValues['config.buzzer.countdown.seconds_before'] != null)
     ? Number(state.configValues['config.buzzer.countdown.seconds_before']) : null;
 
-  if (!state.todayLast || performance.now() - state.todayLast >= 5000) {
+  if (!state.fsMode && (!state.todayLast || performance.now() - state.todayLast >= 5000)) {
       // ---- Today's games — pull the day's schedule, drop games that already happened ----
       // The device's s.today.entries IS the schedule for today (entries_for(today));
       // the browser model is merged in so scheduling edits also appear. A game is

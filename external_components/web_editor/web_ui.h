@@ -762,7 +762,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.098</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.099</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -792,7 +792,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.098</span>
+    <span class="header-version">v2026.12.099</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2192,7 +2192,7 @@ function renderStatus() {
   const globalWarn = (state.configValues && state.configValues['config.buzzer.countdown.seconds_before'] != null)
     ? Number(state.configValues['config.buzzer.countdown.seconds_before']) : null;
 
-  if (!state.todayLast || performance.now() - state.todayLast >= 5000) {
+  if (!state.fsMode && (!state.todayLast || performance.now() - state.todayLast >= 5000)) {
       // ---- Today's games — pull the day's schedule, drop games that already happened ----
       // The device's s.today.entries IS the schedule for today (entries_for(today));
       // the browser model is merged in so scheduling edits also appear. A game is
