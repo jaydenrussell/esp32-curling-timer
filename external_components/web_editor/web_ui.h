@@ -762,7 +762,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.081</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.082</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -792,7 +792,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.081</span>
+    <span class="header-version">v2026.12.082</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -840,7 +840,7 @@ const TABS = [
   ['leagues', '🏆', 'Leagues'],
   ['config', '⚙️', 'Settings']
 ];
-const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, model: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null,
+const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, clockOffset: 0, model: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null,
                 configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false, fsMode: false, todayLast: 0 };
 
 // HDMI progress geometry: 1224px inner track, fixed band x/width pairs and
@@ -1254,7 +1254,19 @@ async function loadStatus() {
   }
   state.status = result.data;
   state.statusAt = performance.now();
-  renderStatus();
+  // Compute device clock offset so the client can display the device's time
+  // (single source of truth) without waiting for the next poll.
+  if (result.data && result.data.now) {
+    const parts = String(result.data.now).split(' ');
+    if (parts.length === 2) {
+      const d = new Date(parts[0] + 'T' + parts[1]);
+      if (!isNaN(d.getTime())) state.clockOffset = d.getTime() - Date.now();
+    }
+  }
+  if (!state.lastRenderAt || performance.now() - state.lastRenderAt >= 5000) {
+    renderStatus();
+    state.lastRenderAt = performance.now();
+  }
   if (state.tab === 'quickstart') renderQuickstart();
 }
 
@@ -2442,7 +2454,7 @@ function tick() {
   }
   const ft = document.getElementById('mirror-footer-time');
   if (ft) {
-    const d = new Date();
+    const d = new Date(Date.now() + (state.clockOffset || 0));
     ft.textContent = `${pad(d.getHours())}\u02F8${pad(d.getMinutes())}\u02F8${pad(d.getSeconds())}`;
   }
   const bar = $('mirror-progress-bar');
