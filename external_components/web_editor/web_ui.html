@@ -2344,7 +2344,7 @@ function renderStatus() {
   // centred here and capped to this layer's height, so it stays large and its
   // glyphs never reach the pace line or the progress-bar overlay below.
   // Lifted up 10px.
-  const cdLayer = el('div', { style: `position:absolute; left:${px(4)}px; right:${px(4)}px; top:${centerTop - px(25)}px; bottom:${centerBottom + paceStrip}px; display:flex; align-items:center; justify-content:center;` });
+  const cdLayer = el('div', { style: `position:absolute; left:${px(4)}px; right:${px(4)}px; top:${centerTop - px(40)}px; bottom:${centerBottom + paceStrip}px; display:flex; align-items:center; justify-content:center;` });
   if (sm.show_countdown) {
      let cd;
      if (pregame && pregameBlink) {
