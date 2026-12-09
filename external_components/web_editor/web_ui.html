@@ -838,7 +838,7 @@ const TABS = [
   ['config', '⚙️', 'Settings']
 ];
 const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, model: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null,
-                configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false, fsMode: false };
+                configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false, fsMode: false, todayLast: 0 };
 
 // HDMI progress geometry: 1224px inner track, fixed band x/width pairs and
 // 4px divider x positions. Shared by the mirror builder and the 1 Hz fill.
@@ -2174,86 +2174,89 @@ function renderStatus() {
   const globalWarn = (state.configValues && state.configValues['config.buzzer.countdown.seconds_before'] != null)
     ? Number(state.configValues['config.buzzer.countdown.seconds_before']) : null;
 
-  // ---- Today's games — pull the day's schedule, drop games that already happened ----
-  // The device's s.today.entries IS the schedule for today (entries_for(today));
-  // the browser model is merged in so scheduling edits also appear. A game is
-  // hidden only once it has ended (start and buzzer both in the past). If the
-  // "not ended" set is empty but games DO exist today (e.g. a clock skew makes
-  // everything look finished), fall back to showing the full day so the card is
-  // never blank while games are scheduled.
-  const todayIsoStr = isoOffset(0);
-  if (!state.model) loadSettings();  // model may be null after a config save; reload it
-  const deviceToday = (s.today && Array.isArray(s.today.entries)) ? s.today.entries : [];
-  const modelToday = entriesForDate(state.model, todayIsoStr);
-  const byStart = new Map();
-  for (const e of deviceToday) byStart.set(e.start, e);
-  for (const e of modelToday) byStart.set(e.start, e); // model wins on conflict
-  const todayAll = [...byStart.values()].sort((a, b) => Number(a.start) - Number(b.start));
-  const notEnded = todayAll.filter((e) => {
-    const start = Number(e.start), buzzer = Number(e.buzzer);
-    if (!Number.isFinite(start)) return true; // unknown start: don't hide
-    const end = Number.isFinite(buzzer) ? buzzer : start;
-    return end >= nowSecs;
-  });
-  const todayEntries = notEnded.length ? notEnded : todayAll;
-  const todayRows = todayEntries.map((e) => {
-    const pg = pregameLabel(e);
-    return el('div', { class: 'log-row' },
-      el('span', { class: 'log-time' }, time12h(e.start)),
-      el('span', { class: 'log-name' }, e.name || e.league || 'Game', e.quick ? el('span', { class: 'pill quick' }, 'quick') : null,
-        pg ? el('span', { class: 'pill', title: 'The game starts at the scheduled time; the pre-game countdown runs before it' }, pg) : null),
-      el('div', { class: 'log-actions' },
-        el('button', { class: 'btn icon sm', type: 'button', title: 'Edit in schedule', onclick: () => openScheduleDay(todayIsoStr) }, '✎'),
-        el('button', { class: 'btn icon sm danger', type: 'button', title: 'Delete game',
-          onclick: () => deleteTodayGame(e.start) }, '✕')));
-  });
-  const todayCount = todayAll.length
-    ? (notEnded.length === todayAll.length
-        ? `${todayAll.length} game${todayAll.length === 1 ? '' : 's'}`
-        : `${notEnded.length} upcoming · ${todayAll.length} today`)
-    : 'none';
-  const todayCard = el('div', { class: 'card' },
-    el('div', { class: 'page-head' },
-      el('div', {}, el('div', { class: 'section-title' }, "Today's games")),
-      el('span', { class: 'pill' }, todayCount)),
-    todayEntries.length
-      ? el('div', { class: 'log-list' }, ...todayRows)
-      : el('p', { class: 'muted', style: 'margin:0' }, "No games scheduled today."));
+  if (!state.todayLast || performance.now() - state.todayLast >= 5000) {
+      // ---- Today's games — pull the day's schedule, drop games that already happened ----
+      // The device's s.today.entries IS the schedule for today (entries_for(today));
+      // the browser model is merged in so scheduling edits also appear. A game is
+      // hidden only once it has ended (start and buzzer both in the past). If the
+      // "not ended" set is empty but games DO exist today (e.g. a clock skew makes
+      // everything look finished), fall back to showing the full day so the card is
+      // never blank while games are scheduled.
+      const todayIsoStr = isoOffset(0);
+      if (!state.model) loadSettings();  // model may be null after a config save; reload it
+      const deviceToday = (s.today && Array.isArray(s.today.entries)) ? s.today.entries : [];
+      const modelToday = entriesForDate(state.model, todayIsoStr);
+      const byStart = new Map();
+      for (const e of deviceToday) byStart.set(e.start, e);
+      for (const e of modelToday) byStart.set(e.start, e); // model wins on conflict
+      const todayAll = [...byStart.values()].sort((a, b) => Number(a.start) - Number(b.start));
+      const notEnded = todayAll.filter((e) => {
+        const start = Number(e.start), buzzer = Number(e.buzzer);
+        if (!Number.isFinite(start)) return true; // unknown start: don't hide
+        const end = Number.isFinite(buzzer) ? buzzer : start;
+        return end >= nowSecs;
+      });
+      const todayEntries = notEnded.length ? notEnded : todayAll;
+      const todayRows = todayEntries.map((e) => {
+        const pg = pregameLabel(e);
+        return el('div', { class: 'log-row' },
+          el('span', { class: 'log-time' }, time12h(e.start)),
+          el('span', { class: 'log-name' }, e.name || e.league || 'Game', e.quick ? el('span', { class: 'pill quick' }, 'quick') : null,
+            pg ? el('span', { class: 'pill', title: 'The game starts at the scheduled time; the pre-game countdown runs before it' }, pg) : null),
+          el('div', { class: 'log-actions' },
+            el('button', { class: 'btn icon sm', type: 'button', title: 'Edit in schedule', onclick: () => openScheduleDay(todayIsoStr) }, '✎'),
+            el('button', { class: 'btn icon sm danger', type: 'button', title: 'Delete game',
+              onclick: () => deleteTodayGame(e.start) }, '✕')));
+      });
+      const todayCount = todayAll.length
+        ? (notEnded.length === todayAll.length
+            ? `${todayAll.length} game${todayAll.length === 1 ? '' : 's'}`
+            : `${notEnded.length} upcoming · ${todayAll.length} today`)
+        : 'none';
+      const todayCard = el('div', { class: 'card' },
+        el('div', { class: 'page-head' },
+          el('div', {}, el('div', { class: 'section-title' }, "Today's games")),
+          el('span', { class: 'pill' }, todayCount)),
+        todayEntries.length
+          ? el('div', { class: 'log-list' }, ...todayRows)
+          : el('p', { class: 'muted', style: 'margin:0' }, "No games scheduled today."));
 
-  // ---- History log (today + previous 4 days) — one line per game ----
-  const history = [];
-  for (let off = 0; off >= -4; off--) {
-    const iso = isoOffset(off);
-    for (const e of entriesForDate(state.model, iso)) {
-      const base = `${iso}/${e.start}`;
-      const anyFired = firedSet.has(base + '/start') || firedSet.has(base + '/countdown') || firedSet.has(base + '/buzzer');
-      const warnSecs = e.countdown_seconds_before != null ? e.countdown_seconds_before : globalWarn;
-      const warnAt = (warnSecs != null && warnSecs > 0) ? e.buzzer - warnSecs : null;
-      const isFuture = off === 0 && e.start > nowSecs;
-      const inProgress = off === 0 && e.start <= nowSecs && nowSecs <= e.buzzer;
-      let status, icon;
-      if (anyFired) { status = 'fired'; icon = '✓'; }
-      else if (inProgress || (off === 0 && cur && cur.start === e.start)) { status = 'live'; icon = '▶'; }
-      else if (isFuture) { status = 'scheduled'; icon = '·'; }
-      else { status = ''; icon = ''; }  // past & unfired: a log entry, no alarm needed
-      history.push({ iso, start: e.start, warnAt, name: e.name || e.league || 'Game', quick: e.quick, status, icon });
-    }
+      // ---- History log (today + previous 4 days) — one line per game ----
+      const history = [];
+      for (let off = 0; off >= -4; off--) {
+        const iso = isoOffset(off);
+        for (const e of entriesForDate(state.model, iso)) {
+          const base = `${iso}/${e.start}`;
+          const anyFired = firedSet.has(base + '/start') || firedSet.has(base + '/countdown') || firedSet.has(base + '/buzzer');
+          const warnSecs = e.countdown_seconds_before != null ? e.countdown_seconds_before : globalWarn;
+          const warnAt = (warnSecs != null && warnSecs > 0) ? e.buzzer - warnSecs : null;
+          const isFuture = off === 0 && e.start > nowSecs;
+          const inProgress = off === 0 && e.start <= nowSecs && nowSecs <= e.buzzer;
+          let status, icon;
+          if (anyFired) { status = 'fired'; icon = '✓'; }
+          else if (inProgress || (off === 0 && cur && cur.start === e.start)) { status = 'live'; icon = '▶'; }
+          else if (isFuture) { status = 'scheduled'; icon = '·'; }
+          else { status = ''; icon = ''; }  // past & unfired: a log entry, no alarm needed
+          history.push({ iso, start: e.start, warnAt, name: e.name || e.league || 'Game', quick: e.quick, status, icon });
+        }
+      }
+      history.sort((a, b) => (a.iso === b.iso ? a.start - b.start : (a.iso < b.iso ? 1 : -1)));
+      const historyCard = el('div', { class: 'card' },
+        el('div', { class: 'page-head' },
+          el('div', {}, el('div', { class: 'section-title' }, 'History')),
+          el('span', { class: 'pill' }, 'Today + previous 4 days')),
+        history.length
+          ? el('div', { class: 'log-list' }, ...history.map((h) => el('div', { class: 'log-row ' + h.status },
+              el('span', { class: 'log-day' }, dayLabel(h.iso)),
+              el('span', { class: 'log-time' }, time12h(h.start)),
+              el('span', { class: 'log-time dim' }, h.warnAt != null ? time12h(h.warnAt) : '—'),
+              el('span', { class: 'log-name' }, h.name, h.quick ? el('span', { class: 'pill quick' }, 'quick') : null),
+              el('span', { class: 'log-status ' + h.status, title: h.status }, h.icon))))
+          : el('p', { class: 'muted', style: 'margin:0' }, 'No games in the previous 4 days.'));
+
+      $('tab-status').querySelector('#status-today').replaceChildren(todayCard, historyCard);
+    state.todayLast = performance.now();
   }
-  history.sort((a, b) => (a.iso === b.iso ? a.start - b.start : (a.iso < b.iso ? 1 : -1)));
-  const historyCard = el('div', { class: 'card' },
-    el('div', { class: 'page-head' },
-      el('div', {}, el('div', { class: 'section-title' }, 'History')),
-      el('span', { class: 'pill' }, 'Today + previous 4 days')),
-    history.length
-      ? el('div', { class: 'log-list' }, ...history.map((h) => el('div', { class: 'log-row ' + h.status },
-          el('span', { class: 'log-day' }, dayLabel(h.iso)),
-          el('span', { class: 'log-time' }, time12h(h.start)),
-          el('span', { class: 'log-time dim' }, h.warnAt != null ? time12h(h.warnAt) : '—'),
-          el('span', { class: 'log-name' }, h.name, h.quick ? el('span', { class: 'pill quick' }, 'quick') : null),
-          el('span', { class: 'log-status ' + h.status, title: h.status }, h.icon))))
-      : el('p', { class: 'muted', style: 'margin:0' }, 'No games in the previous 4 days.'));
-
-  $('tab-status').querySelector('#status-today').replaceChildren(todayCard, historyCard);
    const sm = state.status || {};
    function unswap(c) { if (!c || typeof c !== 'string' || c.length < 7) return c || ''; return '#' + c.slice(5,7) + c.slice(3,5) + c.slice(1,3); }
   const userScale = ((sm.mirror_scale != null ? Number(sm.mirror_scale)
