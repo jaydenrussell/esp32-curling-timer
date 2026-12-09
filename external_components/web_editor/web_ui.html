@@ -2297,10 +2297,10 @@ function renderStatus() {
   // Scales with mirror_scale / renderScale via px().
   let fcd;
   if (pregame) {
-    const pgSize = pregameFont ? pregameFont : Math.round(baseTimer * 2.25);
+    const pgSize = pregameFont ? Math.round(pregameFont * 1.25) : Math.round(baseTimer * 2.8125);
     fcd = px(pgSize);
   } else {
-    fcd = px(Math.round(baseTimer * 1.5625));
+    fcd = px(Math.round(baseTimer * 1.953125));
   }
   if (pregame) fcd = Math.max(fcd, px(16)); // pregame countdown never smaller than 16px on screen
   const fp = px(basePace);
