@@ -9,7 +9,7 @@
 namespace esphome {
 namespace calendar_import {
 
-static const char *const TAG = "calendar_import";
+static const char *const TAG = "Calendar Import";
 
 // L2: non-throwing fixed-width integer parse. The throwing std::sto* helpers
 // abort the loop task under -fno-exceptions; untrusted ICS data must never be
@@ -26,8 +26,41 @@ static int parse_uint_field(const std::string &v, size_t off, size_t len) {
   return n;
 }
 
-void CalendarImport::setup() {}
+// SSRF guard: reject non-http(s), loopback, link-local, and metadata endpoints.
+static bool url_allowed_(const std::string &url) {
+  std::string u = url;
+  // scheme check
+  if (u.rfind("http://", 0) != 0 && u.rfind("https://", 0) != 0) return false;
+  // strip scheme
+  size_t pos = u.find("://");
+  std::string rest = (pos == std::string::npos) ? u : u.substr(pos + 3);
+  // host is up to first '/' or end
+  size_t slash = rest.find('/');
+  std::string host = (slash == std::string::npos) ? rest : rest.substr(0, slash);
+  // strip port
+  size_t colon = host.find(':');
+  if (colon != std::string::npos) host = host.substr(0, colon);
+  if (host.empty()) return false;
+  if (host == "localhost" || host == "127.0.0.1" || host == "::1") return false;
+  if (host.rfind("127.", 0) == 0) return false;
+  if (host.rfind("169.254.", 0) == 0) return false;
+  if (host.rfind("10.", 0) == 0) return false;
+  if (host.rfind("192.168.", 0) == 0) return false;
+  // 172.16.0.0/12
+  if (host.rfind("172.", 0) == 0) {
+    size_t dot = host.find('.', 4);
+    if (dot != std::string::npos) {
+      std::string oct2 = host.substr(4, dot - 4);
+      int v = 0;
+      for (char c : oct2) { if (c < '0' || c > '9') return true; v = v * 10 + (c - '0'); }
+      if (v >= 16 && v <= 31) return false;
+    }
+  }
+  if (host == "169.254.169.254") return false;
+  return true;
+}
 
+void CalendarImport::setup() {}
 void CalendarImport::dump_config() {
   ESP_LOGCONFIG(TAG, "Calendar Import:");
   ESP_LOGCONFIG(TAG, "  URL: %s", url_.c_str());
@@ -35,6 +68,11 @@ void CalendarImport::dump_config() {
 
 std::string CalendarImport::fetch_ics_() {
   std::string body;
+  if (!url_allowed_(url_)) {
+    ESP_LOGW(TAG, "calendar URL rejected by SSRF guard: %s", url_.c_str());
+    return body;
+  }
+  static constexpr size_t MAX_BODY = 1024 * 1024; // 1 MB cap
   esp_http_client_config_t config = {};
   config.url = url_.c_str();
   config.timeout_ms = 15000;
@@ -43,16 +81,16 @@ std::string CalendarImport::fetch_ics_() {
   esp_http_client_set_method(client, HTTP_METHOD_GET);
   if (esp_http_client_open(client, 0) == ESP_OK) {
     int content_length = esp_http_client_fetch_headers(client);
+    (void)content_length;
     char buffer[1024];
     int read_len;
-    if (content_length > 0) {
-      while ((read_len = esp_http_client_read(client, buffer, sizeof(buffer))) > 0) {
-        body.append(buffer, read_len);
+    while ((read_len = esp_http_client_read(client, buffer, sizeof(buffer))) > 0) {
+      if (body.size() + (size_t)read_len > MAX_BODY) {
+        ESP_LOGW(TAG, "ICS body exceeds %u bytes, aborting", (unsigned)MAX_BODY);
+        body.clear();
+        break;
       }
-    } else {
-      while ((read_len = esp_http_client_read(client, buffer, sizeof(buffer))) > 0) {
-        body.append(buffer, read_len);
-      }
+      body.append(buffer, read_len);
     }
   }
   esp_http_client_close(client);
@@ -67,7 +105,6 @@ std::string CalendarImport::get_field_(const std::string &block, const std::stri
       size_t line_end = block.find('\n', pos);
       if (line_end == std::string::npos) line_end = block.size();
       std::string line = block.substr(pos, line_end - pos);
-      // strip key and optional params up to colon
       size_t colon = line.find(':');
       if (colon != std::string::npos) {
         return unescape_(line.substr(colon + 1));
@@ -88,18 +125,14 @@ std::string CalendarImport::unescape_(const std::string &v) {
     }
     out += v[i];
   }
-  // trim trailing CR
   while (!out.empty() && (out.back() == '\r' || out.back() == ' ')) out.pop_back();
   return out;
 }
 
 std::time_t CalendarImport::parse_dt_(const std::string &value) {
-  // handle forms: 20230101T120000Z, 20230101T120000, 20230101
   std::string v = value;
-  // remove any tzid prefix already stripped
   std::tm tm = {};
   if (v.size() >= 15 && v[8] == 'T') {
-    // YYYYMMDDTHHMMSS
     tm.tm_year = parse_uint_field(v, 0, 4) - 1900;
     tm.tm_mon = parse_uint_field(v, 4, 2) - 1;
     tm.tm_mday = parse_uint_field(v, 6, 2);
@@ -113,15 +146,15 @@ std::time_t CalendarImport::parse_dt_(const std::string &value) {
   }
   std::time_t t = std::mktime(&tm);
   if (!v.empty() && v.back() == 'Z') {
-    // treat as UTC: adjust by local offset roughly not exact; leave as mktime UTC-ish
   }
   return t;
 }
 
 std::vector<CalendarEvent> CalendarImport::parse_ics_(const std::string &ics) {
   std::vector<CalendarEvent> events;
+  static constexpr size_t MAX_EVENTS = 500;
   size_t pos = 0;
-  while (true) {
+  while (events.size() < MAX_EVENTS) {
     size_t start = ics.find("BEGIN:VEVENT", pos);
     if (start == std::string::npos) break;
     size_t end = ics.find("END:VEVENT", start);
@@ -130,14 +163,11 @@ std::vector<CalendarEvent> CalendarImport::parse_ics_(const std::string &ics) {
     CalendarEvent ev;
     std::string dtstart = get_field_(block, "DTSTART");
     std::string dtend = get_field_(block, "DTEND");
-    // handle TZID params: field key may be DTSTART;TZID=... but our get_field searches "DTSTART" prefix ok
     ev.start = parse_dt_(dtstart);
     ev.end = parse_dt_(dtend);
     ev.summary = get_field_(block, "SUMMARY");
     ev.description = get_field_(block, "DESCRIPTION");
     ev.location = get_field_(block, "LOCATION");
-    // extract sheet/ice number from location or summary
-    // team names: if summary like "Team A vs Team B"
     size_t vspos = ev.summary.find(" vs ");
     if (vspos != std::string::npos) {
       ev.team_a = ev.summary.substr(0, vspos);
@@ -145,7 +175,6 @@ std::vector<CalendarEvent> CalendarImport::parse_ics_(const std::string &ics) {
     } else {
       ev.team_a = ev.summary;
     }
-    // sheet number from location digits
     for (char c : ev.location) {
       if (isdigit((unsigned char)c)) { ev.sheet = c - '0'; break; }
     }
@@ -162,3 +191,4 @@ std::vector<CalendarEvent> CalendarImport::fetch_and_parse() {
 
 }  // namespace calendar_import
 }  // namespace esphome
+EOF
