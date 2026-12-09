@@ -12,7 +12,7 @@ namespace lt8912b {
 // Consecutive update() calls a changed is_ready() state must hold before we
 // reset/re-init the panel. Filters single-tick sink/cable/EDID glitches that
 // would otherwise cause a brief blue "no signal" flash.
-static constexpr int HDMI_READY_DEBOUNCE = 10;
+static constexpr int HDMI_READY_DEBOUNCE = 30;
 
 static bool notify_refresh_ready(esp_lcd_panel_handle_t panel, esp_lcd_dpi_panel_event_data_t *edata, void *user_ctx) {
   SemaphoreHandle_t sem = static_cast<SemaphoreHandle_t>(user_ctx);
