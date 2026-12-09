@@ -283,7 +283,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.106
+      ref: v2026.12.107
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b]
@@ -319,7 +319,7 @@ lt8912b:
   enable_pin: GPIO33
   sda_pin: GPIO0
   scl_pin: GPIO1
-  auto_clear: false
+  auto_clear_enabled: false
 
 # ---------------------------------------------------------------------
 # Fonts - Lato Bold (static TTF from google/fonts, fetched once per
