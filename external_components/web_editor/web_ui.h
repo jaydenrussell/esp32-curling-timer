@@ -762,7 +762,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.078</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.079</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="username">Username</label>
   <input id="username" type="text" autocomplete="username" placeholder="Username">
@@ -792,7 +792,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">v2026.12.078</span>
+    <span class="header-version">v2026.12.079</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -2392,7 +2392,7 @@ function renderStatus() {
   const footerRow = el('div', { style: `position:absolute; left:${padX}px; right:${padX}px; bottom:${px(4)}px; display:flex; justify-content:space-between; align-items:center;` });
   if (sm.show_date_time && sm.date_text) footerRow.append(el('div', { style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1;` }, sm.date_text)); else footerRow.append(el('div'));
   if (sm.show_game_name && sm.game_name) footerRow.append(el('div', { style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:center; flex:1; padding:0 ${px(8)}px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;` }, sm.game_name)); else footerRow.append(el('div', { style: 'flex:1' }));
-  if (sm.show_date_time && sm.time_text) footerRow.append(el('div', { style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:right;` }, sm.time_text)); else footerRow.append(el('div'));
+  if (sm.show_date_time && sm.time_text) footerRow.append(el('div', { id: 'mirror-footer-time', style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:right;` }, sm.time_text)); else footerRow.append(el('div'));
   if (footerRow.childElementCount) stage.append(footerRow);
 
   if (!stage.childElementCount) stage.append(el('div', { style: 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#666;' }, '(display idle)'));
@@ -2439,6 +2439,11 @@ function tick() {
   if (mc && s && s.show_countdown && s.countdown) {
     const text = browserCountdown(s.countdown);
     if (mc.textContent !== text) { mc.textContent = text; fitMirrorText(); }
+  }
+  const ft = document.getElementById('mirror-footer-time');
+  if (ft) {
+    const d = new Date();
+    ft.textContent = `${pad(d.getHours())}\u02F8${pad(d.getMinutes())}\u02F8${pad(d.getSeconds())}`;
   }
   const bar = $('mirror-progress-bar');
   if (bar && s && s.show_progress && s.progress_end_count && s.progress_game_duration) {
