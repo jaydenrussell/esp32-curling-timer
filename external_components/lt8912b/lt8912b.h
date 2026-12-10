@@ -43,6 +43,7 @@ class Lt8912b : public display::Display {
   void set_scl_pin(GPIOPin *pin) { this->scl_pin_ = static_cast<InternalGPIOPin *>(pin); }
   void set_i2c_frequency(uint32_t frequency) { this->i2c_frequency_ = frequency; }
   void set_lane_bit_rate(float lane_bit_rate) { this->lane_bit_rate_ = lane_bit_rate; }
+  void set_auto_clear_enabled(bool enable) { this->auto_clear_enabled_ = enable; }
 
   int get_width_internal() override { return this->width_; }
   int get_height_internal() override { return this->height_; }

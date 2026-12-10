@@ -240,6 +240,11 @@ void Lt8912b::setup() {
     return;
   }
 #endif
+
+  // LVGL manages its own dirty regions; auto-clear is not needed and causes
+  // blue flashes on every update cycle when the panel momentarily shows its
+  // default color before LVGL redraws.
+  this->auto_clear_enabled_ = false;
 }
 
 void Lt8912b::update() {
@@ -271,15 +276,9 @@ void Lt8912b::update() {
       this->hdmi_ready_ = ready;
       ESP_LOGI(TAG, "HDMI %s", ready ? "signal detected" : "signal lost");
       if (ready) {
-        // HDMI sink (re)connected: re-init panel so DSI re-syncs, and force
-        // a full redraw so the first frame after reconnect is valid.
-        if (this->io_lock_ != nullptr)
-          xSemaphoreTake(this->io_lock_, pdMS_TO_TICKS(200));
-        esp_lcd_panel_reset(this->panel_);
-        esp_lcd_panel_init(this->panel_);
-        if (this->io_lock_ != nullptr)
-          xSemaphoreGive(this->io_lock_);
-        ESP_LOGI(TAG, "LT8912B re-initialised after HDMI re-detect");
+        // HDMI sink (re)connected: do NOT re-init the panel (causes blue
+        // flash). Just mark the whole frame dirty so the next flush repaints
+        // everything once the DSI link is stable.
         this->x_low_ = 0;
         this->y_low_ = 0;
         this->x_high_ = static_cast<uint16_t>(this->width_ - 1);
