@@ -76,7 +76,7 @@ class LoginLimiter {
     double last_used = 0.0;
   };
 
-  static constexpr int MAX_ADDRESSES = 16;
+  static constexpr int MAX_ADDRESSES = 64;
 
   static void prune(Bucket &bucket, double now);
   Bucket *find(const std::string &address);

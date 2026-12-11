@@ -145,6 +145,7 @@ static esp_err_t send_response(httpd_req_t *req, const ApiResponse &resp,
   httpd_resp_set_type(req, resp.content_type.c_str());
   httpd_resp_set_hdr(req, "Cache-Control", cache_control_for(req, path));
   httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
+  httpd_resp_set_hdr(req, "Content-Security-Policy", "default-src 'none'; frame-ancestors 'none';");
   for (const auto &header : resp.extra_headers)
     httpd_resp_set_hdr(req, header.first.c_str(), header.second.c_str());
   if (resp.body.empty())

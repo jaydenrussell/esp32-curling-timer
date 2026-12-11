@@ -34,6 +34,14 @@
 - Host tests: `tests/host/run.sh` or `tests/host/run.ps1` — 87 doctest cases, no hardware needed
 - Hardware-in-the-loop requires physical U213 + relays + LT8912B display
 - No separate test suite beyond ESPHome's built-in test framework + host doctests
+- Security audit Stage 1 & Stage 2 complete (v2026.12.110+):
+  - calendar_import: SSRF url guard (url_guard.h), 1 MB body cap, 500-event cap
+  - api: per-client rate limiting on all mutating POST endpoints (RateLimiter, 10 req/s per client)
+  - api: test_relay rate limit is now per-client-address (was global static)
+  - api: post_leagues type validation (is<int>/is<const char *> guards before as<*>)
+  - auth: LoginLimiter MAX_ADDRESSES 16→64
+  - http: Content-Security-Policy header on all API responses
+  - Host tests: test_rate_limit.cpp, test_url_guard.cpp added; test_auth.cpp updated for MAX_ADDRESSES=64
 
 ## Common pitfalls
 

@@ -1,4 +1,5 @@
 #include "calendar_import.h"
+#include "url_guard.h"
 
 #include "esphome/core/application.h"
 #include "esphome/core/helpers.h"
@@ -26,40 +27,6 @@ static int parse_uint_field(const std::string &v, size_t off, size_t len) {
   return n;
 }
 
-// SSRF guard: reject non-http(s), loopback, link-local, and metadata endpoints.
-static bool url_allowed_(const std::string &url) {
-  std::string u = url;
-  // scheme check
-  if (u.rfind("http://", 0) != 0 && u.rfind("https://", 0) != 0) return false;
-  // strip scheme
-  size_t pos = u.find("://");
-  std::string rest = (pos == std::string::npos) ? u : u.substr(pos + 3);
-  // host is up to first '/' or end
-  size_t slash = rest.find('/');
-  std::string host = (slash == std::string::npos) ? rest : rest.substr(0, slash);
-  // strip port
-  size_t colon = host.find(':');
-  if (colon != std::string::npos) host = host.substr(0, colon);
-  if (host.empty()) return false;
-  if (host == "localhost" || host == "127.0.0.1" || host == "::1") return false;
-  if (host.rfind("127.", 0) == 0) return false;
-  if (host.rfind("169.254.", 0) == 0) return false;
-  if (host.rfind("10.", 0) == 0) return false;
-  if (host.rfind("192.168.", 0) == 0) return false;
-  // 172.16.0.0/12
-  if (host.rfind("172.", 0) == 0) {
-    size_t dot = host.find('.', 4);
-    if (dot != std::string::npos) {
-      std::string oct2 = host.substr(4, dot - 4);
-      int v = 0;
-      for (char c : oct2) { if (c < '0' || c > '9') return true; v = v * 10 + (c - '0'); }
-      if (v >= 16 && v <= 31) return false;
-    }
-  }
-  if (host == "169.254.169.254") return false;
-  return true;
-}
-
 void CalendarImport::setup() {}
 void CalendarImport::dump_config() {
   ESP_LOGCONFIG(TAG, "Calendar Import:");
@@ -68,7 +35,7 @@ void CalendarImport::dump_config() {
 
 std::string CalendarImport::fetch_ics_() {
   std::string body;
-  if (!url_allowed_(url_)) {
+  if (!url_allowed(url_)) {
     ESP_LOGW(TAG, "calendar URL rejected by SSRF guard: %s", url_.c_str());
     return body;
   }

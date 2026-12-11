@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <map>
 
 #include <netdb.h>
 #include <arpa/inet.h>
@@ -174,6 +175,8 @@ static std::string session_header(const std::string &value, long max_age) {
                        "; Path=/; HttpOnly; SameSite=Strict";
   return header;
 }
+
+// -- json helpers --------------------------------------------------------------
 
 static bool json_strict_int(JsonVariantConst v, long long *out) {
   if (v.isNull() || v.is<bool>() || !v.is<long long>())
@@ -728,13 +731,14 @@ ApiResponse PiTimerApi::cancel_quick_start(JsonObjectConst data) {
   return from_document(doc);
 }
 
-ApiResponse PiTimerApi::test_relay(JsonObjectConst data) {
-  static long long last_test_ms = 0;
+ApiResponse PiTimerApi::test_relay(const std::string &client_address, JsonObjectConst data) {
+  static std::map<std::string, long long> last_test_ms;
   long long now_ms = static_cast<long long>(std::time(nullptr)) * 1000LL;
-  if (now_ms - last_test_ms < 2000) {
+  auto it = last_test_ms.find(client_address);
+  if (it != last_test_ms.end() && now_ms - it->second < 2000) {
     return error_json(429, "test relay rate limited, wait a moment");
   }
-  last_test_ms = now_ms;
+  last_test_ms[client_address] = now_ms;
   const char *ev = data["event"].as<const char *>();
   std::string event = ev ? ev : "";
   if (event != "Game End" && event != "Game Start" && event != "Countdown Warning")
@@ -1279,7 +1283,11 @@ ApiResponse PiTimerApi::post_leagues(JsonObjectConst data) {
       return error_json(400, "league must be an object");
     const char *name = item["name"].as<const char *>();
     yaml += "  - name: " + curling_engine::yaml_quote(name ? name : "") + "\n";
+    if (!item["game_duration_minutes"].is<int>())
+      return error_json(400, "'game_duration_minutes' must be a whole number");
     yaml += "    game_duration_minutes: " + std::to_string(item["game_duration_minutes"].as<int>()) + "\n";
+    if (!item["pregame_countdown_seconds"].is<int>())
+      return error_json(400, "'pregame_countdown_seconds' must be a whole number");
     yaml += "    pregame_countdown_seconds: " + std::to_string(item["pregame_countdown_seconds"].as<int>()) + "\n";
     const char *ht = item["header_text"].as<const char *>();
     yaml += "    header_text: " + curling_engine::yaml_quote(ht ? ht : "") + "\n";
@@ -1293,6 +1301,8 @@ ApiResponse PiTimerApi::post_leagues(JsonObjectConst data) {
     yaml += "    countdown_seconds_before: " + std::to_string(countdown_seconds) + "\n";
     const char *fmt = item["format"].as<const char *>();
     yaml += "    format: " + curling_engine::yaml_quote(fmt ? fmt : "") + "\n";
+    if (!item["team_size"].is<int>())
+      return error_json(400, "'team_size' must be a whole number");
     yaml += "    team_size: " + std::to_string(item["team_size"].as<int>()) + "\n";
     if (item["stones_per_end"].is<int>()) yaml += "    stones_per_end: " + std::to_string(item["stones_per_end"].as<int>()) + "\n";
     if (item["end_count"].is<int>()) yaml += "    end_count: " + std::to_string(item["end_count"].as<int>()) + "\n";
@@ -1307,10 +1317,14 @@ ApiResponse PiTimerApi::post_leagues(JsonObjectConst data) {
       for (JsonVariantConst r : item["start_relays"].as<JsonArrayConst>()) {
         if (!first) yaml += ", ";
         first = false;
+        if (!r.is<const char *>())
+          return error_json(400, "start_relays must be a list of strings");
         yaml += curling_engine::yaml_quote(r.as<const char *>());
       }
       yaml += "]\n";
     }
+    if (!item["start_duration"].is<int>())
+      return error_json(400, "'start_duration' must be a whole number");
     yaml += "    start_duration: " + std::to_string(item["start_duration"].as<int>()) + "\n";
     if (item["end_relays"].is<JsonArrayConst>()) {
       yaml += "    end_relays: [";
@@ -1318,10 +1332,14 @@ ApiResponse PiTimerApi::post_leagues(JsonObjectConst data) {
       for (JsonVariantConst r : item["end_relays"].as<JsonArrayConst>()) {
         if (!first) yaml += ", ";
         first = false;
+        if (!r.is<const char *>())
+          return error_json(400, "end_relays must be a list of strings");
         yaml += curling_engine::yaml_quote(r.as<const char *>());
       }
       yaml += "]\n";
     }
+    if (!item["end_duration"].is<int>())
+      return error_json(400, "'end_duration' must be a whole number");
     yaml += "    end_duration: " + std::to_string(item["end_duration"].as<int>()) + "\n";
     if (item["middle_relays"].is<JsonArrayConst>()) {
       yaml += "    middle_relays: [";
@@ -1329,10 +1347,14 @@ ApiResponse PiTimerApi::post_leagues(JsonObjectConst data) {
       for (JsonVariantConst r : item["middle_relays"].as<JsonArrayConst>()) {
         if (!first) yaml += ", ";
         first = false;
+        if (!r.is<const char *>())
+          return error_json(400, "middle_relays must be a list of strings");
         yaml += curling_engine::yaml_quote(r.as<const char *>());
       }
       yaml += "]\n";
     }
+    if (!item["middle_duration"].is<int>())
+      return error_json(400, "'middle_duration' must be a whole number");
     yaml += "    middle_duration: " + std::to_string(item["middle_duration"].as<int>()) + "\n";
     }
   }
@@ -1765,6 +1787,9 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
   // server-signed (same key as the session) and must arrive as X-XSRF-TOKEN.
   if (!config_->csrf_valid(req.csrf_token, static_cast<double>(std::time(nullptr))))
     return error_json(403, "invalid csrf token");
+  // Per-client rate limit on all mutating POST endpoints.
+  if (!rate_limiter_.allowed(req.client_address, static_cast<double>(std::time(nullptr))))
+    return error_json(429, "rate limit exceeded, slow down");
   if (p == "/api/settings")
     return put_settings(data);
   if (p == "/api/enabled")
@@ -1780,7 +1805,7 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
   if (p == "/api/quickstart/cancel")
     return cancel_quick_start(data);
   if (p == "/api/test_relay")
-    return test_relay(data);
+    return test_relay(req.client_address, data);
    if (p == "/api/display_test_mode")
      return display_test_mode(data);
    if (p == "/api/ntp_sync")

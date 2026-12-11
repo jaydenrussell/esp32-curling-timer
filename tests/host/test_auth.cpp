@@ -106,7 +106,7 @@ TEST_CASE ("LoginLimiter tracks addresses independently and evicts old buckets")
   CHECK(limiter.blocked("10.0.0.1", 10.0));
   CHECK_FALSE(limiter.blocked("10.0.0.2", 10.0));
   // fill past MAX_ADDRESSES: oldest bucket is evicted, new addresses still count
-  for (int i = 0; i < 16; i++) {
+  for (int i = 0; i < 64; i++) {
     const std::string ip = "10.1.0." + std::to_string(i);
     for (int j = 0; j < 5; j++)
       limiter.failed(ip, 100.0 + j);
@@ -114,7 +114,7 @@ TEST_CASE ("LoginLimiter tracks addresses independently and evicts old buckets")
   }
   // 10.0.0.1's bucket may have been evicted, but if present it is still blocked
   // or empty (recreated); the new addresses must remain blocked.
-  for (int i = 0; i < 16; i++)
+  for (int i = 0; i < 64; i++)
     CHECK(limiter.blocked("10.1.0." + std::to_string(i), 110.0));
 }
 
