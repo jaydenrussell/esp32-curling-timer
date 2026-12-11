@@ -1,5 +1,6 @@
 #ifdef USE_ESP32_VARIANT_ESP32P4
 #include <utility>
+#include <string.h>
 #include "lt8912b.h"
 #include "esp_heap_caps.h"
 #include "esp_system.h"
@@ -413,6 +414,16 @@ bool Lt8912b::check_buffer_() {
     this->mark_failed_(LOG_STR("Could not allocate buffer for display!"), ESP_ERR_NO_MEM);
     return false;
   }
+  // The framebuffer is a staging buffer: the LVGL path copies flushed
+  // pixels into it through draw_pixel_at() and flush_pending_() pushes
+  // dirty regions from it. PSRAM contents are undefined right after
+  // allocation, so a dirty-box push that covers pixels LVGL never
+  // flushed (for example the whole-frame dirty set applied when the
+  // HDMI (re)connect is detected) would transmit garbage and show as a
+  // brief whole-screen flash on the HDMI output. Black matches the
+  // configured LVGL background (0x000000).
+  memset(this->buffer_, 0, this->height_ * this->width_ * this->bytes_per_pixel_);
+  ESP_LOGD(TAG, "LT8912b framebuffer allocated (%zu bytes)", this->height_ * this->width_ * this->bytes_per_pixel_);
   return true;
 }
 
