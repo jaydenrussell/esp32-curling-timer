@@ -2450,13 +2450,6 @@ function tick() {
     box.textContent = countdownText(left);
     box.style.color = left <= 0 ? 'var(--bad)' : 'var(--ok)';
   }
-  if (!_tickMc) _tickMc = document.getElementById('mirror-countdown');
-  const mc = _tickMc;
-  if (mc && s && s.show_countdown && s.current) {
-    const left = s.current.seconds_until_buzzer - Math.floor((performance.now() - state.statusAt) / 1000);
-    const text = countdownText(left);
-    if (mc.textContent !== text) { mc.textContent = text; fitMirrorText(); }
-  }
   if (!_tickFt) _tickFt = document.getElementById('mirror-footer-time');
   const ft = _tickFt;
   if (ft) {
@@ -2522,19 +2515,27 @@ function tick() {
           }
         } else {
           // Normal mode: plain text, colon always visible
-          mc2.textContent = browserCountdown(s.countdown);
+          const pregameText = statusCountdownText(s);
+          if (pregameText != null) mc2.textContent = pregameText;
+          else mc2.textContent = browserCountdown(s.countdown);
         }
         fitMirrorText();
       }
       return;
     }
-    if (s.countdown) {
-      mc2.textContent = browserCountdown(s.countdown);
-      fitMirrorText();
+    // Prefer a locally computed countdown (mirrors the engine's
+    // render_snapshot display_left) so the live display ticks once per
+    // second even when the /api/status poll is stale. Fall back to the
+    // device countdown text, then to the left-based computation.
+    const computed = statusCountdownText(s);
+    if (computed != null) {
+      if (mc2.textContent !== computed) { mc2.textContent = computed; fitMirrorText(); }
+    } else if (s.countdown) {
+      if (mc2.textContent !== browserCountdown(s.countdown)) { mc2.textContent = browserCountdown(s.countdown); fitMirrorText(); }
     } else if (s.current && s.current.seconds_until_buzzer != null) {
       const left = s.current.seconds_until_buzzer - Math.floor((performance.now() - state.statusAt) / 1000);
-      mc2.textContent = countdownText(left);
-      fitMirrorText();
+      const text = countdownText(left);
+      if (mc2.textContent !== text) { mc2.textContent = text; fitMirrorText(); }
     }
   }
 }
@@ -2565,6 +2566,60 @@ function countdownText(total) {
   if (h > 0)
     return h + colon + String(m).padStart(2, '0') + colon + String(s).padStart(2, '0');
   return String(m).padStart(2, '0') + colon + String(s).padStart(2, '0');
+}
+
+// formatCountdownLocal: same shape as the engine's format_countdown
+// (H:MM:SS with ASCII ':' since the browser mirror normalizes U+02F8).
+function formatCountdownLocal(total) {
+  const t = Math.max(0, Math.floor(total));
+  if (t <= 0) return '00:00:00';
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const sec = t % 60;
+  if (h > 0) return h + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+  return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+}
+
+// statusCountdownText: compute the live display countdown from the status
+// payload, mirroring curling_engine::render_snapshot's display_left.
+// - pregame: countdown = -since_start (pregame remaining)
+// - Duration before warning: display_left = expiration - since_start
+// - Time before buzzer: display_left = seconds_until_buzzer - expiration
+// - otherwise: display_left = seconds_until_buzzer
+// The value advances with elapsed time since state.statusAt, so the web
+// live display ticks once per second even when the /api/status poll is
+// stale. Returns null when no countdown can be derived.
+function statusCountdownText(s) {
+  if (!s || !s.current) return null;
+  const elapsed = Math.floor((performance.now() - (state.statusAt || performance.now())) / 1000);
+  if (s.is_pregame) {
+    const base = (s.current.seconds_since_start != null) ? Number(s.current.seconds_since_start) : 0;
+    const left = Math.max(0, -(base + elapsed));
+    return formatCountdownLocal(left);
+  }
+  const cur = s.current;
+  if (cur.seconds_until_buzzer == null) return null;
+  const cfg = state.configValues || {};
+  let mode = COUNTDOWN_MODE_DURATION;
+  if (cfg['config.buzzer.countdown.mode'] != null) mode = normalizeCountdownMode(cfg['config.buzzer.countdown.mode']);
+  let expiration = null;
+  if (Array.isArray(s.today && s.today.entries)) {
+    const entry = s.today.entries.find(e => e.start === cur.start);
+    if (entry && entry.countdown_seconds_before != null) expiration = Number(entry.countdown_seconds_before);
+  }
+  if (expiration == null && cfg['config.buzzer.countdown.seconds_before'] != null) expiration = Number(cfg['config.buzzer.countdown.seconds_before']);
+  // Current seconds left until the buzzer (advances with elapsed time).
+  let displayLeft = cur.seconds_until_buzzer - elapsed;
+  if (expiration != null && expiration > 0) {
+    if (mode === COUNTDOWN_MODE_BUZZER) {
+      displayLeft = cur.seconds_until_buzzer - elapsed - expiration;
+    } else {
+      const sinceStart = (cur.seconds_since_start != null ? Number(cur.seconds_since_start) : 0) + elapsed;
+      displayLeft = expiration - sinceStart;
+    }
+  }
+  if (displayLeft < 0) displayLeft = 0;
+  return formatCountdownLocal(displayLeft);
 }
 
 // fitMirrorText: adjusts mirror countdown font size to fit container.
