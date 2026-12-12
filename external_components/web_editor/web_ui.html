@@ -2108,7 +2108,7 @@ function buildQuickForm(spec = {}) {
 }
 
 function renderStatus() {
-  _tickBox = _tickMc = _tickFt = _tickBar = null; _tickBands = _tickDivs = null;
+  _tickBox = _tickFt = _tickBar = null; _tickBands = _tickDivs = null;
   const s = state.status;
   const root = $('tab-status');
   if (!s) return;
@@ -2359,6 +2359,8 @@ function renderStatus() {
        cd.append(...cdNodes);
      } else {
        cd = el('div', { id: 'mirror-countdown', style: `color:${unswap(sm.countdown_color) || '#fff'}; font-size:${fcd}px; font-weight:bold; text-align:center; line-height:1; width:100%; margin:0; white-space:nowrap; overflow:hidden;` }, browserCountdown(sm.countdown));
+       const initText = statusCountdownText(sm);
+       if (initText != null) cd.textContent = initText;
        cd.dataset.maxFont = String(fcd);
      }
      if (window._mirrorPregameBlinkIv) { clearInterval(window._mirrorPregameBlinkIv); window._mirrorPregameBlinkIv = null; }
@@ -2405,7 +2407,7 @@ function renderStatus() {
   const footerRow = el('div', { style: `position:absolute; left:${padX}px; right:${padX}px; bottom:${px(4)}px; display:flex; justify-content:space-between; align-items:center;` });
   if (sm.show_date_time && sm.date_text) footerRow.append(el('div', { style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1;` }, sm.date_text)); else footerRow.append(el('div'));
   if (sm.show_game_name && sm.game_name) footerRow.append(el('div', { style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:center; flex:1; padding:0 ${px(8)}px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;` }, sm.game_name)); else footerRow.append(el('div', { style: 'flex:1' }));
-  if (sm.show_date_time && sm.time_text) footerRow.append(el('div', { id: 'mirror-footer-time', style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:right;` }, sm.time_text)); else footerRow.append(el('div'));
+  if (sm.show_date_time && sm.time_text) footerRow.append(el('div', { id: 'mirror-footer-time', style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:right;` }, mirrorClockText())); else footerRow.append(el('div'));
   if (footerRow.childElementCount) stage.append(footerRow);
 
   if (!stage.childElementCount) stage.append(el('div', { style: 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#666;' }, '(display idle)'));
@@ -2429,6 +2431,20 @@ function renderQuickstart() {
   if (s) quickForm.update(s.enabled && s.clock_synced, s.clock_synced);
   else quickForm.update(false, false);
 }
+// elapsedSinceStatus: whole seconds elapsed since the last /api/status
+// payload arrived (state.statusAt). Returns 0 when statusAt is unset.
+function elapsedSinceStatus() {
+  if (state.statusAt == null) return 0;
+  return Math.max(0, Math.floor((performance.now() - state.statusAt) / 1000));
+}
+
+// mirrorClockText: the live display footer clock, formatted from the
+// browser's current time (offset by the user's clock sync offset).
+function mirrorClockText() {
+  const d = new Date(Date.now() + (state.clockOffset || 0));
+  return `${pad(d.getHours())}\u02F8${pad(d.getMinutes())}\u02F8${pad(d.getSeconds())}`;
+}
+
 function secondsNow() {
   const s = state.status;
   if (!s || !s.now) return 0;
@@ -2436,25 +2452,24 @@ function secondsNow() {
   const parts = String(s.now).split(/[ T]/);
   const secs = parseTime(parts[parts.length - 1]);
   if (secs == null) return 0;
-  return secs + Math.floor((performance.now() - state.statusAt) / 1000);
+  return secs + elapsedSinceStatus();
 }
 
 // Cached DOM refs refreshed lazily to avoid repeated getElementById/querySelector.
-let _tickBox = null, _tickMc = null, _tickFt = null, _tickBar = null, _tickBands = null, _tickDivs = null;
+let _tickBox = null, _tickFt = null, _tickBar = null, _tickBands = null, _tickDivs = null;
 function tick() {
   const s = state.status;
   if (!_tickBox) _tickBox = document.getElementById('countdown');
   const box = _tickBox;
   if (box && s && s.current) {
-    const left = s.current.seconds_until_buzzer - Math.floor((performance.now() - state.statusAt) / 1000);
+    const left = s.current.seconds_until_buzzer - elapsedSinceStatus();
     box.textContent = countdownText(left);
     box.style.color = left <= 0 ? 'var(--bad)' : 'var(--ok)';
   }
   if (!_tickFt) _tickFt = document.getElementById('mirror-footer-time');
   const ft = _tickFt;
   if (ft) {
-    const d = new Date(Date.now() + (state.clockOffset || 0));
-    ft.textContent = `${pad(d.getHours())}\u02F8${pad(d.getMinutes())}\u02F8${pad(d.getSeconds())}`;
+    ft.textContent = mirrorClockText();
   }
   if (!_tickBar) _tickBar = document.getElementById('mirror-progress-bar');
   const bar = _tickBar;
@@ -2471,7 +2486,7 @@ function tick() {
     const weights = [1, 1, 1, skipMult];
     const slotPct = PROGRESS_BAND_GEOM.map((g) => g[1] / PROGRESS_TRACK_PX * 100);
     const baseSince = (s.progress_seconds_since_start != null) ? Number(s.progress_seconds_since_start) : (s.current && s.current.seconds_since_start != null ? Number(s.current.seconds_since_start) : 0);
-    const sinceStart = baseSince + Math.floor((performance.now() - state.statusAt) / 1000);
+    const sinceStart = baseSince + elapsedSinceStatus();
     const since = Math.max(0, Math.min(dur, sinceStart));
     const inEnd = since % endDur;
     let progress = inEnd * skipMult / endDur;
@@ -2533,7 +2548,7 @@ function tick() {
     } else if (s.countdown) {
       if (mc2.textContent !== browserCountdown(s.countdown)) { mc2.textContent = browserCountdown(s.countdown); fitMirrorText(); }
     } else if (s.current && s.current.seconds_until_buzzer != null) {
-      const left = s.current.seconds_until_buzzer - Math.floor((performance.now() - state.statusAt) / 1000);
+      const left = s.current.seconds_until_buzzer - elapsedSinceStatus();
       const text = countdownText(left);
       if (mc2.textContent !== text) { mc2.textContent = text; fitMirrorText(); }
     }
@@ -2591,7 +2606,7 @@ function formatCountdownLocal(total) {
 // stale. Returns null when no countdown can be derived.
 function statusCountdownText(s) {
   if (!s || !s.current) return null;
-  const elapsed = Math.floor((performance.now() - (state.statusAt || performance.now())) / 1000);
+  const elapsed = elapsedSinceStatus();
   if (s.is_pregame) {
     const base = (s.current.seconds_since_start != null) ? Number(s.current.seconds_since_start) : 0;
     const left = Math.max(0, -(base + elapsed));
