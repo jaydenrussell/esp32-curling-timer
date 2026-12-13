@@ -1251,7 +1251,10 @@ async function loadStatus() {
     return;
   }
   state.status = result.data;
-  state.statusAt = performance.now();
+  // Keep the elapsed-time anchor at the first status payload so the
+  // locally computed countdown advances smoothly (1 s steps) even when
+  // later /api/status polls are stale.
+  if (state.statusAt == null || state.statusAt <= 0) state.statusAt = performance.now();
   // Compute device clock offset so the client can display the device's time
   // (single source of truth) without waiting for the next poll.
   if (result.data && result.data.now) {
