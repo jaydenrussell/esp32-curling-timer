@@ -1160,6 +1160,10 @@ async function api(path, body) {
     },
     body: JSON.stringify(body),
   };
+  // /api/status is polled every second and the client derives its clock
+  // offset from the payload timestamps; never serve it from HTTP cache
+  // (a stale payload makes the live-display clock jump instead of tick).
+  if (path === '/api/status') options.cache = 'no-store';
   let response;
   try {
     response = await fetch(path, options);

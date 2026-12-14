@@ -125,14 +125,16 @@ static bool accepts_gzip(httpd_req_t *req) {
   return ae.find("gzip") != std::string::npos;
 }
 
-// Per-endpoint Cache-Control: status changes every second (short cache),
-// config changes rarely (medium cache), everything else stays no-store.
+// Per-endpoint Cache-Control: the page is immutable for an hour, config
+// changes rarely (medium cache), everything else stays no-store. /api/status
+// in particular must NEVER be cached: it is polled every second and the
+// client derives its clock offset and countdown anchors from the payload's
+// timestamps — a cached (1-2 s stale) payload makes the displayed clock
+// jump backwards and forwards instead of ticking once per second.
 static const char *cache_control_for(httpd_req_t *req, const std::string &path) {
   if (req->method == HTTP_GET) {
     if (path == "/" || path == "/index.html")
       return "max-age=3600, immutable";
-    if (path == "/api/status")
-      return "max-age=2";
     if (path == "/api/config")
       return "max-age=30, must-revalidate";
   }
