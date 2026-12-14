@@ -1620,13 +1620,17 @@ function buildQuickForm(spec = {}) {
   let showProgressOn = true;
   let untimedTotalOn = false;
   let replaceOn = false;
+  let manualOn = false;
   const pregameBtn = toggleBtn(pregameOn, 'Pre-Game Countdown');
   const paceBtn = toggleBtn(paceOn, 'Pace of play');
   const showProgressBtn = toggleBtn(showProgressOn, 'Show progress');
   const untimedTotalBtn = toggleBtn(untimedTotalOn, 'Full Game Countdown');
   const replaceBtn = toggleBtn(replaceOn, 'Replace conflicts');
+  const manualBtn = toggleBtn(manualOn, 'Manual push-button trigger');
   const gameOptionsRow = el('div', { class: 'row-actions', style: 'margin: 0; gap: 8px; flex-wrap: wrap' },
-    pregameBtn, paceBtn, showProgressBtn, untimedTotalBtn, replaceBtn);
+    pregameBtn, paceBtn, showProgressBtn, untimedTotalBtn, replaceBtn,
+    isAddonEnabled('pushbutton') ? manualBtn : null);
+  manualBtn.onclick = (event) => { manualOn = !manualOn; event.target.className = 'check-toggle ' + (manualOn ? 'on' : 'off'); refreshPreview(); };
   pregameBtn.onclick = (event) => { pregameOn = !pregameOn; event.target.className = 'check-toggle ' + (pregameOn ? 'on' : 'off'); document.getElementById('pregameField').style.display = pregameOn ? '' : 'none'; refreshPreview(); };
   paceBtn.onclick = (event) => { paceOn = !paceOn; event.target.className = 'check-toggle ' + (paceOn ? 'on' : 'off'); refreshPreview(); };
   showProgressBtn.onclick = (event) => { showProgressOn = !showProgressOn; event.target.className = 'check-toggle ' + (showProgressOn ? 'on' : 'off'); refreshPreview(); };
@@ -1639,6 +1643,7 @@ function buildQuickForm(spec = {}) {
     replace_conflicts: replaceBtn.className.includes('on'),
     show_progress_through_end: showProgressBtn.className.includes('on'),
     total_time_includes_untimed_ends: untimedTotalBtn.className.includes('on'),
+    manual_trigger: isAddonEnabled('pushbutton') && manualBtn.className.includes('on'),
     countdown_seconds_before: minutesToSeconds(countdownSecondsBefore.value) || 0,
   });
 
