@@ -145,7 +145,38 @@ static esp_err_t send_response(httpd_req_t *req, const ApiResponse &resp,
   httpd_resp_set_type(req, resp.content_type.c_str());
   httpd_resp_set_hdr(req, "Cache-Control", cache_control_for(req, path));
   httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
-  httpd_resp_set_hdr(req, "Content-Security-Policy", "default-src 'none'; frame-ancestors 'none';");
+  // Only send the strict API CSP when the response does not carry its own.
+  // httpd_resp_set_hdr() appends, so sending both would emit two
+  // Content-Security-Policy headers; browsers enforce their intersection
+  // (default-src 'none' wins) and block the page's inline script, leaving
+  // the web UI uninitialised. The HTML page supplies its own CSP via
+  // extra_headers below.
+  bool has_csp = false;
+  for (const auto &header : resp.extra_headers) {
+    const char *name = "Content-Security-Policy";
+    size_t n = std::strlen(name);
+    if (header.first.size() == n) {
+      bool equal = true;
+      for (size_t i = 0; i < n; i++) {
+        char a = header.first[i];
+        char b = name[i];
+        if (a >= 'A' && a <= 'Z')
+          a = static_cast<char>(a - 'A' + 'a');
+        if (b >= 'A' && b <= 'Z')
+          b = static_cast<char>(b - 'A' + 'a');
+        if (a != b) {
+          equal = false;
+          break;
+        }
+      }
+      if (equal) {
+        has_csp = true;
+        break;
+      }
+    }
+  }
+  if (!has_csp)
+    httpd_resp_set_hdr(req, "Content-Security-Policy", "default-src 'none'; frame-ancestors 'none';");
   for (const auto &header : resp.extra_headers)
     httpd_resp_set_hdr(req, header.first.c_str(), header.second.c_str());
   if (resp.body.empty())
