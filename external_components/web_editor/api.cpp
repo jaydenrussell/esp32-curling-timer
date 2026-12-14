@@ -887,7 +887,7 @@ ApiResponse PiTimerApi::get_config() {
   JsonObject cfg = doc["config"].to<JsonObject>();
   cfg["config.enabled"] = s.enabled;
   cfg["config.header.font_size"] = s.font_sizes.count("header") != 0 ? s.font_sizes.at("header") : 0;
-  for (const char *event : {"when_disabled", "when_idle", "counting_down", "game_completed", "game_ended"}) {
+  for (const char *event : {"when_disabled", "when_idle", "counting_down", "countdown_warning", "game_completed", "game_ended"}) {
     for (const char *attribute : {"text", "color"}) {
       std::string key = std::string("config.header.") + attribute + "." + event;
       auto group = s.headers.find(attribute);

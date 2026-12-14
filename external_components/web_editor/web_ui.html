@@ -1011,20 +1011,22 @@ function parseTime(value) {
   const secs = (+match[1]) * 3600 + (+match[2]) * 60 + (+(match[3] || 0));
   return secs < 86400 ? secs : null;
 }
-// Game/countdown/hold durations are minutes-only in the UI; relay output
-// durations are entered in seconds. Backend fields always stay in whole
-// seconds, so convert at the boundary.
+// Game/countdown/hold durations are WHOLE minutes only in the UI — no
+// partial minutes (pregame countdown, game duration, warning/hold
+// settings). Relay output durations are entered in seconds instead.
+// Backend fields always stay in whole seconds, so convert at the
+// boundary, rounding to the nearest whole minute in both directions.
 function formatMinutes(seconds) {
   if (seconds == null || seconds === '') return '';
-  return String(Number((Number(seconds) / 60).toFixed(3)));
+  return String(Math.round(Number(seconds) / 60));
 }
 function minutesToSeconds(minutes) {
   if (minutes === '' || minutes == null) return null;
   const value = Number(minutes);
-  return Number.isFinite(value) ? Math.round(value * 60) : null;
+  return Number.isFinite(value) ? Math.round(value) * 60 : null;
 }
 function minuteInput(props) {
-  return el('input', Object.assign({ type: 'number', min: 0, step: 0.05, inputmode: 'decimal' }, props || {}));
+  return el('input', Object.assign({ type: 'number', min: 0, step: 1, inputmode: 'numeric' }, props || {}));
 }
 function formatSeconds(seconds) {
   if (seconds == null || seconds === '') return '';
