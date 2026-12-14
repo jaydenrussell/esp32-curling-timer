@@ -256,6 +256,34 @@ bool PiTimerApi::now_ok(int *weekday_mon0, int *seconds_of_day, std::string *dat
 
 // -- status / settings -------------------------------------------------------
 
+// Remove null-valued keys (the polled status payload goes over the wire
+// constantly; "field":null adds up). JS consumers all guard with != null.
+static void strip_null_fields(JsonObject obj) {
+  std::vector<const char *> null_keys;
+  for (JsonPair kv : obj) {
+    if (kv.value().isNull())
+      null_keys.push_back(kv.key().c_str());
+  }
+  for (const char *key : null_keys)
+    obj.remove(key);
+}
+
+// Slim entry for the polled status payload's `next` field: only the
+// fields the web UI reads (name/start/buzzer). Full fidelity remains in
+// the settings/entry endpoints via entry_into_json.
+static void slim_entry_into(JsonObject obj, const Entry &entry) {
+  obj["start"] = entry.start;
+  obj["buzzer"] = entry.buzzer;
+  if (entry.name.has_value())
+    obj["name"] = *entry.name;
+  obj["quick"] = entry.quick;
+  obj["manual_trigger"] = entry.manual_trigger;
+  if (entry.pregame_countdown_override.has_value())
+    obj["pregame_countdown"] = *entry.pregame_countdown_override;
+  if (entry.countdown_seconds_before.has_value())
+    obj["countdown_seconds_before"] = *entry.countdown_seconds_before;
+}
+
 ApiResponse PiTimerApi::status() {
   ParsedLive live;
   parsed_live(&live);
@@ -323,12 +351,15 @@ ApiResponse PiTimerApi::status() {
       current["show_progress_through_end"] = nullptr;
     bool quick = false;
     for (const Entry &entry : entries) {
-      if (entry.start == game->start && entry.quick) {
-        quick = true;
+      if (entry.start == game->start) {
+        quick = entry.quick;
+        if (entry.countdown_seconds_before.has_value())
+          current["countdown_seconds_before"] = *entry.countdown_seconds_before;
         break;
       }
     }
     current["quick"] = quick;
+    strip_null_fields(current);
   } else {
     doc["current"] = nullptr;
   }
@@ -338,17 +369,12 @@ ApiResponse PiTimerApi::status() {
       upcoming = &entry;
   }
   if (upcoming != nullptr)
-    entry_into_json(doc["next"].to<JsonObject>(), *upcoming);
+    slim_entry_into(doc["next"].to<JsonObject>(), *upcoming);
   else
     doc["next"] = nullptr;
-  const ExceptionDay *exception = live.model.exception_for(date_iso);
-  JsonObject today = doc["today"].to<JsonObject>();
-  today["source"] = exception != nullptr ? "exception" : "weekday";
-  today["note"] = exception != nullptr ? exception->note : "";
-  JsonArray today_entries = today["entries"].to<JsonArray>();
-  for (const Entry &entry : entries) {
-    add_entry_json(today_entries, entry);
-  }
+  // Today's full entry list is intentionally NOT in this per-second
+  // payload: the web UI derives it from the settings model it loads on
+  // page load / window focus. Only `next` and `current` ride along here.
   // Recent fired-event log (date/start/event keys) so the web UI can render a
   // compact "did it fire?" history. In-memory tail, pruned to the most recent
   // events; empty until the first game fires.

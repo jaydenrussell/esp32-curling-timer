@@ -838,7 +838,7 @@ const TABS = [
   ['leagues', '🏆', 'Leagues'],
   ['config', '⚙️', 'Settings']
 ];
-const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, clockOffset: 0, model: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null,
+const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, statusSig: '', clockOffset: 0, model: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null,
                 configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false, fsMode: false, forceRender: false, todayLast: 0 };
 
 // HDMI progress geometry: 1224px inner track, fixed band x/width pairs and
@@ -998,7 +998,6 @@ function hms(seconds) {
   const h = Math.floor(seconds / 3600), m = Math.floor(seconds % 3600 / 60), s = seconds % 60;
   return `${pad(h)}:${pad(m)}:${pad(s)}`;
 }
-function shortTime(seconds) { return hms(seconds).replace(/:00$/, '').replace(/^0/, ''); }
 // 12-hour clock with AM/PM for user-facing time displays (Start / Game end).
 function time12h(seconds) {
   const h = Math.floor(seconds / 3600) % 12 || 12;
@@ -1160,7 +1159,7 @@ async function api(path, body) {
     },
     body: JSON.stringify(body),
   };
-  // /api/status is polled every second and the client derives its clock
+  // /api/status is polled regularly and the client derives its clock
   // offset from the payload timestamps; never serve it from HTTP cache
   // (a stale payload makes the live-display clock jump instead of tick).
   if (path === '/api/status') options.cache = 'no-store';
@@ -1248,6 +1247,16 @@ async function selectTab(id) {
 }
 
 // ---- status tab -----------------------------------------------------------
+// statusSignature: fingerprint of everything renderStatus() draws
+// structurally. Fast-moving values the 1 s tick() updates locally (now,
+// countdown text, seconds-until fields, progress) are excluded so an
+// unchanged game state does not rebuild the whole status DOM every 5 s.
+function statusSignature(s) {
+  if (!s) return '';
+  const cur = s.current ? { name: s.current.name, start: s.current.start, buzzer: s.current.buzzer, quick: s.current.quick, end_count: s.current.end_count } : null;
+  return JSON.stringify({ ...s, now: 0, time_text: 0, date_text: 0, countdown: 0, seconds_until_buzzer: 0, progress_seconds_since_start: 0, current: cur });
+}
+
 async function loadStatus() {
   const result = await api('/api/status');
   if (!result.ok) {
@@ -1255,10 +1264,11 @@ async function loadStatus() {
     return;
   }
   state.status = result.data;
-  // Keep the elapsed-time anchor at the first status payload so the
-  // locally computed countdown advances smoothly (1 s steps) even when
-  // later /api/status polls are stale.
-  if (state.statusAt == null || state.statusAt <= 0) state.statusAt = performance.now();
+  // Anchor elapsed time at THIS payload's arrival. Status responses are
+  // never cached (no-store), so payloads are fresh: tick() extrapolates
+  // 1 s steps from the latest values between polls, and each poll advances
+  // payload and anchor together (no double-stepping).
+  state.statusAt = performance.now();
   // Compute device clock offset so the client can display the device's time
   // (single source of truth) without waiting for the next poll.
   if (result.data && result.data.now) {
@@ -1268,9 +1278,15 @@ async function loadStatus() {
       if (!isNaN(d.getTime())) state.clockOffset = d.getTime() - Date.now();
     }
   }
-  if (!state.lastRenderAt || performance.now() - state.lastRenderAt >= 5000) {
+  // Rebuild the status DOM only when the structural payload changed
+  // (tick() keeps clock/countdown/progress current every second), with a
+  // forced rebuild at least once a minute as a safety net.
+  const sig = statusSignature(result.data);
+  const sinceRender = state.lastRenderAt ? performance.now() - state.lastRenderAt : Infinity;
+  if (sig !== state.statusSig || sinceRender >= 60000) {
     renderStatus();
     state.lastRenderAt = performance.now();
+    state.statusSig = sig;
   }
   if (state.tab === 'quickstart') renderQuickstart();
 }
@@ -2199,8 +2215,9 @@ function renderStatus() {
 
   if (!state.fsMode && (!state.todayLast || performance.now() - state.todayLast >= 5000)) {
       // ---- Today's games — pull the day's schedule, drop games that already happened ----
-      // The device's s.today.entries IS the schedule for today (entries_for(today));
-      // the browser model is merged in so scheduling edits also appear. A game is
+      // Derived from the browser model (refreshed on load/focus, not polled);
+      // any device-side entries in the payload merge underneath for forward
+      // compatibility. A game is
       // hidden only once it has ended (start and buzzer both in the past). If the
       // "not ended" set is empty but games DO exist today (e.g. a clock skew makes
       // everything look finished), fall back to showing the full day so the card is
@@ -2518,11 +2535,15 @@ function tick() {
   if (mc2 && s) {
     if (s.is_pregame) {
       if (s.countdown) {
-        const digits = (s.countdown || '').replace(/[^0-9]/g, '');
+        // Digits from the locally computed countdown so pregame steps 1 s
+        // between polls; fall back to the payload string at zero/null.
+        const computedPregame = statusCountdownText(s);
+        const blinkText = (computedPregame != null && computedPregame !== '00:00:00') ? computedPregame : s.countdown;
+        const digits = blinkText.replace(/[^0-9]/g, '');
         const oldDigits = Array.from(mc2.querySelectorAll('.cd-group')).map(g => g.textContent).join('');
         if (digits && digits !== oldDigits) {
           // Only rebuild when the numeric part changes (once per second max)
-          const nodes = buildCountdownContent(s.countdown);
+          const nodes = buildCountdownContent(blinkText);
           mc2.replaceChildren(...nodes);
         }
         if (s.pregame_blink) {
@@ -2608,9 +2629,9 @@ function formatCountdownLocal(total) {
 // - Duration before warning: display_left = expiration - since_start
 // - Time before buzzer: display_left = seconds_until_buzzer - expiration
 // - otherwise: display_left = seconds_until_buzzer
-// The value advances with elapsed time since state.statusAt, so the web
-// live display ticks once per second even when the /api/status poll is
-// stale. Returns null when no countdown can be derived.
+// The value advances with elapsed time since state.statusAt (the latest
+// payload's arrival), so the web live display ticks once per second
+// between polls. Returns null when no countdown can be derived.
 function statusCountdownText(s) {
   if (!s || !s.current) return null;
   const elapsed = elapsedSinceStatus();
@@ -2625,8 +2646,9 @@ function statusCountdownText(s) {
   let mode = COUNTDOWN_MODE_DURATION;
   if (cfg['config.buzzer.countdown.mode'] != null) mode = normalizeCountdownMode(cfg['config.buzzer.countdown.mode']);
   let expiration = null;
-  if (Array.isArray(s.today && s.today.entries)) {
-    const entry = s.today.entries.find(e => e.start === cur.start);
+  if (cur.countdown_seconds_before != null) expiration = Number(cur.countdown_seconds_before);
+  if (expiration == null && state.model) {
+    const entry = entriesForDate(state.model, isoOffset(0)).find(e => e.start === cur.start);
     if (entry && entry.countdown_seconds_before != null) expiration = Number(entry.countdown_seconds_before);
   }
   if (expiration == null && cfg['config.buzzer.countdown.seconds_before'] != null) expiration = Number(cfg['config.buzzer.countdown.seconds_before']);
@@ -2756,10 +2778,20 @@ async function loadSettings() {
   const result = await api('/api/settings');
   if (!result.ok) { if (result.status !== 401) showMessage(result.data.error); return; }
   state.model = result.data;
+  state.modelAt = performance.now();
+  state.statusSig = '';  // model changed: force the next status render
+  state.todayLast = 0;   // ...including the Today/History cards
   setDirty(false);
   const lr = await api('/api/leagues');
   state.leagues = (lr.ok && Array.isArray(lr.data)) ? lr.data : [];
   if (state.tab === 'schedule') renderSchedule();
+}
+
+// Today's games are derived from the settings model, which is refreshed on
+// page load and on window/tab focus (throttled) instead of being polled.
+function refreshModelOnFocus() {
+  if (state.dirty) return;  // never discard unsaved schedule edits
+  if (!state.modelAt || performance.now() - state.modelAt >= 60000) loadSettings();
 }
 
 function updateSavebars() {
@@ -2777,16 +2809,6 @@ function setConfigDirty(dirty) {
   state.configDirty = dirty;
   updateSavebars();
 }
-
-function newEntry(previous) {
-  const start = previous ? Math.ceil((previous.buzzer + 25 * 60) / 60) * 60 : 9 * 3600;
-  return { start: Math.min(start, 86340), buzzer: Math.min(start + 105 * 60, 86340), name: null,
-           game_completed: null, header_hold: null, pace_of_play: null, pace_unit_duration: null, quick: false, league: null,
-           pregame_countdown: null, end_count: null, stones_per_end: null, untimed_ends: null, show_progress_through_end: null, countdown_seconds_before: null, middle_relays: null };
-}
-
-// Helper: map toggle buttons to relay names by original index (filter reindexes).
-function relayNamesFromToggles(toggles) { return toggles.map((b,i) => b.className.includes('on') ? RELAY_NAMES()[i] : null).filter(Boolean); }
 
 // ---- Open Quick-Game-style inline editor for adding a scheduled game ----
 function openScheduleGameEditor(dayKey, entries, rerender, editIndex) {
@@ -3535,6 +3557,7 @@ async function loadConfig() {
   state.configOriginal = config;
   state.configValues = JSON.parse(JSON.stringify(config));
   state.configVersion = result.data.version;
+  state.statusSig = '';  // config may affect status-tab banners: force re-render
   setConfigDirty(false);
   if (state.tab === 'config') await renderConfig();
 }
@@ -4106,11 +4129,6 @@ async function loadRaw() {
         } })))));
 }
 
-// Format raw backup text for display: pretty-print JSON if possible, else pass through.
-function formatBackupText(text) {
-  try { return JSON.stringify(JSON.parse(text), null, 2); } catch { return text; }
-}
-
 // ---- history --------------------------------------------------------------
 // ---- diagnostics tab -------------------------------------------------------
 async function renderDiagnostics() {
@@ -4326,14 +4344,13 @@ async function renderDiagnostics() {
     const m = state.model;
     const weeklyTotal = m ? DAYS.reduce((n, d) => n + ((m.schedule && m.schedule[d]) ? m.schedule[d].length : 0), 0) : 0;
     const excTotal = m ? (m.exceptions || []).length : 0;
-    const devTodayN = (valS.today && Array.isArray(valS.today.entries)) ? valS.today.entries.length : 0;
     const modelTodayN = entriesForDate(m, vIso).length;
     const summary = el('div', { class: 'row-actions', style: 'flex-wrap:wrap; gap:8px; margin-top:8px' },
       el('span', { class: 'pill' }, `settings valid: ${valS.valid !== false ? 'yes' : 'NO'}`),
       el('span', { class: 'pill' }, `model loaded: ${m ? 'yes' : 'NO'}`),
       el('span', { class: 'pill' }, `weekly games: ${weeklyTotal}`),
       el('span', { class: 'pill' }, `exceptions: ${excTotal}`),
-      el('span', { class: 'pill' }, `today device/model: ${devTodayN}/${modelTodayN}`));
+      el('span', { class: 'pill' }, `today games: ${modelTodayN}`));
     const vByStart = new Map();
     for (const e of ((valS.today && Array.isArray(valS.today.entries)) ? valS.today.entries : [])) vByStart.set(e.start, e);
     for (const e of entriesForDate(m, vIso)) vByStart.set(e.start, e);
@@ -4433,9 +4450,6 @@ async function renderDiagnostics() {
       el('span', { class: 'pill' }, 'Troubleshooting')),
     el('div', { class: 'stack' }, section0, sectionMT, section1, section2, section3, section4));
 }
-
-function relayIds(row) { return row.entries.filter(e => e.btn.className.includes('on')).map(e => e.info.id); }
-function relayDuration(row) { const onEntries = row.entries.filter(e => e.btn.className.includes('on')); return onEntries.length ? (onEntries[0].dur ? onEntries[0].dur.value : '') : ''; }
 
 function openLeagueModal(league, leagues, onSaved) {
   const idx = league ? leagues.indexOf(league) : -1;
@@ -4684,23 +4698,6 @@ async function renderLeagues() {
 
 // ---- start up -------------------------------------------------------------
 let started = false;
-async function checkVersion() {
-  try {
-    const res = await fetch('https://api.github.com/repos/jaydenrussell/esp32-curling-timer/releases/latest');
-    if (!res.ok) return;
-    const data = await res.json();
-    const latest = (data.tag_name || '').replace(/^v/, '');
-    const v = document.querySelector('.version'); if (v && latest) v.textContent = 'v' + latest;
-    if (latest && latest !== current) {
-      const dot = document.createElement('span');
-      dot.className = 'version-dot';
-      dot.title = `New version ${latest} available - click to view`;
-      dot.onclick = () => window.open('https://github.com/jaydenrussell/esp32-curling-timer/releases', '_blank');
-      const v = document.querySelector('.version');
-      if (v) v.appendChild(dot);
-    }
-  } catch(e) {}
-}
 async function start() {
   renderTabs();  // render shell immediately for fastest LCP
   if (started) return;
@@ -4715,19 +4712,21 @@ async function start() {
     loadStatus();
   }, 0);
   (function loop() { if (state.tab === 'status' && !document.hidden) tick(); setTimeout(loop, 1000 - (performance.now() % 1000)); })();
-  let statusInterval = setInterval(() => { if (state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus(); }, 1000);
+  // Poll status every 3 s (tick() still updates clock/countdown locally
+  // every 1 s from the latest payload): idle bandwidth stays minimal.
+  let statusInterval = setInterval(() => { if (state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus(); }, 3000);
   const fsExit = document.createElement('button');
   fsExit.id = 'fs-exit'; fsExit.className = 'fs-exit'; fsExit.type = 'button'; fsExit.title = 'Exit fullscreen'; fsExit.textContent = '✕';
   fsExit.addEventListener('click', () => toggleLiveFullscreen());
   document.body.append(fsExit);
   document.addEventListener('visibilitychange', () => {
     clearInterval(statusInterval);
-    statusInterval = setInterval(() => { if (state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus(); }, document.hidden ? 5000 : 1000);
+    statusInterval = setInterval(() => { if (state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus(); }, document.hidden ? 5000 : 3000);
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && state.tab === 'status') loadStatus(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && state.tab === 'status') { refreshModelOnFocus(); loadStatus(); } });
   // Refresh when the window/tab regains focus so the Today's games list is
   // current the moment it is viewed (page load already calls loadStatus()).
-  window.addEventListener('focus', () => { if (state.tab === 'status') loadStatus(); });
+  window.addEventListener('focus', () => { if (state.tab === 'status') { refreshModelOnFocus(); loadStatus(); } });
 }
 start();
 </script>
