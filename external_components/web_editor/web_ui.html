@@ -4093,12 +4093,39 @@ $('save').addEventListener('click', async () => {
   const m = state.model;
   const problem = checkModel(m);
   if (problem) { showMessage(problem); renderSchedule(); renderExceptions(); return; }
+  // Keep today's date exception in sync with the weekly template: an
+  // exception day (created by a quick start) is a full snapshot, so edits
+  // to the weekly template would otherwise not reach today. Rebuild
+  // today's exception from the new weekly entries plus any quick-start
+  // entries that lived only in the exception.
+  try {
+    const today = todayIso();
+    const ex = (m.exceptions || []).find((d) => d.date === today);
+    if (ex) {
+      const weekly = (m.schedule || {})[weekdayOf(today)] || [];
+      const quickOnly = (ex.entries || []).filter((e) => e && e.quick && !weekly.some((w) => w.start === e.start));
+      const merged = [...weekly.map((e) => JSON.parse(JSON.stringify(e))), ...quickOnly];
+      merged.sort((a, b) => a.start - b.start);
+      ex.entries = merged;
+    }
+  } catch (e) { /* never block save on sync */ }
   $('save').disabled = true;
   let result = await api('/api/settings', { version: m.version, schedule: m.schedule, exceptions: m.exceptions });
   if (!result.ok && result.status === 409) {
     await loadSettings();
     const m2 = state.model;
-    result = await api('/api/settings', { version: m2.version, schedule: m.schedule, exceptions: m.exceptions });
+    try {
+      const today = todayIso();
+      const ex = (m2.exceptions || []).find((d) => d.date === today);
+      if (ex) {
+        const weekly = (m.schedule || {})[weekdayOf(today)] || [];
+        const quickOnly = (ex.entries || []).filter((e) => e && e.quick && !weekly.some((w) => w.start === e.start));
+        const merged = [...weekly.map((e) => JSON.parse(JSON.stringify(e))), ...quickOnly];
+        merged.sort((a, b) => a.start - b.start);
+        ex.entries = merged;
+      }
+    } catch (e) {}
+    result = await api('/api/settings', { version: m2.version, schedule: m.schedule, exceptions: m2.exceptions });
   }
   $('save').disabled = false;
   if (!result.ok) {

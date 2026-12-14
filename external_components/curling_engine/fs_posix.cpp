@@ -51,15 +51,24 @@ class PosixStoreFs : public StoreFs {
     size_t off = 0;
     bool ok = true;
     while (off < data.size()) {
-      ssize_t n = ::write(fd, data.data() + off, data.size() - off);
+      // Write in bounded chunks and yield between them. A single
+      // ::write() of the whole file makes SPIFFS erase/write every block
+      // internally without returning; on the P4 flash and PSRAM share
+      // the MSPI bus, so that burst starves the LT8912B DPI scan-out and
+      // the panel flashes blue ("no signal") for the duration. (The
+      // v103 fix yielded between ::write() calls, but a whole-file
+      // ::write() rarely returns short, so the yield almost never ran.)
+      const size_t remaining = data.size() - off;
+      const size_t chunk = remaining < 1024 ? remaining : 1024;
+      ssize_t n = ::write(fd, data.data() + off, chunk);
       if (n <= 0) {
         ok = false;
         break;
       }
       off += static_cast<size_t>(n);
 #ifdef ESP_PLATFORM
-      // Yield to the display/IDLE task during large writes so LVGL keeps
-      // feeding the LT8912B panel (avoids blue "no signal" flash on save).
+      // Yield to the display task between chunks so LVGL keeps feeding
+      // the LT8912B panel during large writes (avoids blue flash on save).
       vTaskDelay(1);
 #endif
     }
