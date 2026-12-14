@@ -2540,7 +2540,7 @@ function tick() {
         // Digits from the locally computed countdown so pregame steps 1 s
         // between polls; fall back to the payload string at zero/null.
         const computedPregame = statusCountdownText(s);
-        const blinkText = (computedPregame != null && computedPregame !== '00:00:00') ? computedPregame : s.countdown;
+        const blinkText = (computedPregame != null && computedPregame !== '00:00') ? computedPregame : s.countdown;
         const digits = blinkText.replace(/[^0-9]/g, '');
         const oldDigits = Array.from(mc2.querySelectorAll('.cd-group')).map(g => g.textContent).join('');
         if (digits && digits !== oldDigits) {
@@ -2619,7 +2619,6 @@ function countdownText(total) {
 // (H:MM:SS with ASCII ':' since the browser mirror normalizes U+02F8).
 function formatCountdownLocal(total) {
   const t = Math.max(0, Math.floor(total));
-  if (t <= 0) return '00:00:00';
   const h = Math.floor(t / 3600);
   const m = Math.floor((t % 3600) / 60);
   const sec = t % 60;
