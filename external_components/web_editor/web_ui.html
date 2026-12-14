@@ -838,7 +838,7 @@ const TABS = [
   ['leagues', '🏆', 'Leagues'],
   ['config', '⚙️', 'Settings']
 ];
-const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, statusSig: '', clockOffset: 0, model: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null,
+const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null,
                 configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false, fsMode: false, forceRender: false, todayLast: 0 };
 
 // HDMI progress geometry: 1224px inner track, fixed band x/width pairs and
@@ -1226,7 +1226,7 @@ function renderTabs() {
        el('span', { class: 'label' }, title))));
 }
 
-window.addEventListener('resize', renderTabs);
+window.addEventListener('resize', () => { renderTabs(); fitMirrorText(); });
 async function selectTab(id) {
   state.tab = id;
   renderTabs();
@@ -2404,7 +2404,9 @@ function renderStatus() {
     lowerLayer.append(st);
   }
   if (showPace) {
-    const paceEl = el('div', { style: `color:${unswap(sm.pace_color) || '#fff'}; font-size:${fp}px; text-align:center; margin-top:${px(10)}px;` }, sm.pace_text);
+    // translateY drops the pace line 5px (HDMI reference px) without
+    // disturbing the status line above it or the layer's bottom anchor.
+    const paceEl = el('div', { style: `color:${unswap(sm.pace_color) || '#fff'}; font-size:${fp}px; text-align:center; margin-top:${px(10)}px; transform:translateY(${px(5)}px);` }, sm.pace_text);
     fitText(paceEl, fp);
     lowerLayer.append(paceEl);
   }
@@ -2562,7 +2564,6 @@ function tick() {
           if (pregameText != null) mc2.textContent = pregameText;
           else mc2.textContent = browserCountdown(s.countdown);
         }
-        fitMirrorText();
       }
       return;
     }
@@ -2570,15 +2571,18 @@ function tick() {
     // render_snapshot display_left) so the live display ticks once per
     // second even when the /api/status poll is stale. Fall back to the
     // device countdown text, then to the left-based computation.
+    // Text only: the font size fitted at render time (fitMirrorText) is
+    // frozen for the element's lifetime, so digit changes never rescale
+    // or shift the clock — same as the fixed fonts on the HDMI output.
     const computed = statusCountdownText(s);
     if (computed != null) {
-      if (mc2.textContent !== computed) { mc2.textContent = computed; fitMirrorText(); }
+      if (mc2.textContent !== computed) mc2.textContent = computed;
     } else if (s.countdown) {
-      if (mc2.textContent !== browserCountdown(s.countdown)) { mc2.textContent = browserCountdown(s.countdown); fitMirrorText(); }
+      if (mc2.textContent !== browserCountdown(s.countdown)) mc2.textContent = browserCountdown(s.countdown);
     } else if (s.current && s.current.seconds_until_buzzer != null) {
       const left = s.current.seconds_until_buzzer - elapsedSinceStatus();
       const text = countdownText(left);
-      if (mc2.textContent !== text) { mc2.textContent = text; fitMirrorText(); }
+      if (mc2.textContent !== text) mc2.textContent = text;
     }
   }
 }
@@ -2666,13 +2670,19 @@ function statusCountdownText(s) {
   return formatCountdownLocal(displayLeft);
 }
 
-// fitMirrorText: adjusts mirror countdown font size to fit container.
-// Respects the configured HDMI font size (set inline as font-size:${fcd}px
-// and stored in dataset.maxFont) and scales the size so the countdown text
-// fills the available width (grow or shrink proportionally). The height cap
-// uses the FULL mirror height (not the narrow cdLayer between header and
-// footer), matching the real HDMI output where the pregame countdown font
-// spans ~62% of the screen height. Without this the pregame clock rendered
+// fitMirrorText: fits the mirror countdown font size to the container —
+// ONCE. The HDMI output uses fixed fonts, so the mirror must too: the
+// fitted size is cached (state.mirrorFit) keyed by the configured size
+// (dataset.maxFont) and the container size, and tick() never refits.
+// Measuring the currently displayed digits would rescale the clock every
+// second ("1" is narrower than "8"), so measurement uses a widest-digit
+// reference (every digit replaced with "8") of the same text shape; the
+// result then fits any digit combination without overflowing, and stays
+// identical until the font tier or the container size actually changes
+// (structural rebuild or window resize). The height cap uses the FULL
+// mirror height (not the narrow cdLayer between header and footer),
+// matching the real HDMI output where the pregame countdown font spans
+// ~62% of the screen height; without this the pregame clock rendered
 // tiny because cdLayer is far shorter than the full display.
 function fitMirrorText() {
   const mc = $('mirror-countdown');
@@ -2688,15 +2698,28 @@ function fitMirrorText() {
   const availH = Math.max(1, mirrorH);
   const text = (mc.textContent || '').trim();
   if (!text) return;
-  // Measure at the configured size and scale to fill the available width.
-  mc.style.fontSize = maxFont + 'px';
-  const measuredW = mc.scrollWidth || 1;
+  const key = maxFont + '|' + availW + '|' + availH;
+  const cached = state.mirrorFit;
+  if (cached && cached.key === key) { mc.style.fontSize = cached.size + 'px'; return; }
+  // Measure a widest-digit reference at the configured size, then restore
+  // the live content (pregame blink spans included) untouched.
+  const refText = text.replace(/[0-9]/g, '8');
+  const savedHTML = mc.innerHTML;
+  let measuredW = 1;
+  try {
+    mc.textContent = refText;
+    mc.style.fontSize = maxFont + 'px';
+    measuredW = mc.scrollWidth || 1;
+  } finally {
+    mc.innerHTML = savedHTML;
+  }
   const sizeW = maxFont * (availW / measuredW);
   // Width is the primary driver (the real HDMI countdown spans the full screen
   // width). The height cap is a loose safety using the full mirror height;
   // 0.98 still allows near-full-width sizing and ~200% larger pregame clock.
   const sizeH = availH * 0.98;
   const scaled = Math.max(24, Math.min(sizeW, sizeH, maxFont * 8));
+  state.mirrorFit = { key: key, size: scaled };
   mc.style.fontSize = scaled + 'px';
 }
 
