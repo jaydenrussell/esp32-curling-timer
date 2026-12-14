@@ -70,8 +70,9 @@ TEST_CASE("copies weekday schedule into new exception") {
   const ExceptionDay *day = m.model.exception_for(MONDAY_ISO);
   REQUIRE(day != nullptr);
   CHECK(day->note == QUICK_NOTE);
-  CHECK(names_of(day->entries) == std::vector<std::string>{"MONDAY GAME", "QUICK START",
-                                                           "AFTERNOON"});
+  // Delta model: the exception holds only the quick entry; weekly games
+  // (MONDAY GAME, AFTERNOON) come from the weekly template at read time.
+  CHECK(names_of(day->entries) == std::vector<std::string>{"QUICK START"});
   // inserted in date order
   CHECK(std::vector<std::string>{"2026-09-28", "2026-10-05", "2026-12-25"} ==
         std::vector<std::string>{m.model.exceptions[0].date, m.model.exceptions[1].date,
@@ -146,7 +147,8 @@ TEST_CASE("game in progress needs replace") {
   }(), &entry, &err));
   const ExceptionDay *day = m.model.exception_for(MONDAY_ISO);
   REQUIRE(day != nullptr);
-  CHECK(names_of(day->entries) == std::vector<std::string>{"QUICK START", "AFTERNOON"});
+  // Delta model: exception holds only the quick entry.
+  CHECK(names_of(day->entries) == std::vector<std::string>{"QUICK START"});
 }
 
 TEST_CASE("overlap uses each game's own header hold") {
@@ -306,9 +308,9 @@ TEST_CASE("cancel keeps edited exception") {
   opts.replace_conflicts = true;
   REQUIRE(quick_start(&m.model, opts, &entry, &err));
   REQUIRE(cancel_quick_start(&m.model, MONDAY_ISO, entry.start, &err));
-  const ExceptionDay *day = m.model.exception_for(MONDAY_ISO);
-  REQUIRE(day != nullptr);
-  CHECK(names_of(day->entries) == std::vector<std::string>{"AFTERNOON"});
+  // Delta model: with no quick entries left, the auto-exception is removed
+  // and the weekly template (incl. AFTERNOON) applies unchanged.
+  CHECK(m.model.exception_for(MONDAY_ISO) == nullptr);
 }
 
 TEST_CASE("only quick entries cancelled") {

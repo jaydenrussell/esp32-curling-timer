@@ -142,12 +142,9 @@ bool quick_start(ScheduleModel *model, const QuickStartOptions &opts, Entry *out
   if (!quick_entry(opts, &new_entry, err))
     return false;
   ExceptionDay *day = model->exception_for(opts.date_iso);
-  std::vector<Entry> entries;
-  if (day != nullptr) {
-    entries = day->entries;
-  } else {
-    entries = model->entries_for(opts.date_iso);
-  }
+  // Conflict check runs against the effective day (weekly + any prior quick
+  // entries), so a quick start can't double-book an existing game.
+  std::vector<Entry> entries = model->entries_for(opts.date_iso);
   std::vector<Entry> conflicts;
   for (const Entry &e : entries) {
     if (entries_overlap(new_entry, e, opts.hold))
@@ -157,19 +154,9 @@ bool quick_start(ScheduleModel *model, const QuickStartOptions &opts, Entry *out
     *err = conflict_message(new_entry, conflicts, entries, opts.hold);
     return false;
   }
-  std::vector<Entry> kept;
-  for (const Entry &e : entries) {
-    bool conflicted = false;
-    for (const Entry &c : conflicts)
-      if (e == c)
-        conflicted = true;
-    if (!conflicted)
-      kept.push_back(e);
-  }
-  kept.push_back(new_entry);
-  std::stable_sort(kept.begin(), kept.end(),
-                   [](const Entry &a, const Entry &b) { return a.start < b.start; });
-
+  // Delta model: the exception stores only the quick entry (not a snapshot
+  // of the weekly template). Conflicting weekly games are dropped at read
+  // time by entries_for()'s overlap removal.
   if (day == nullptr) {
     ExceptionDay fresh{opts.date_iso, QUICK_NOTE, {}};
     // keep the dates in order when the file already is
@@ -183,7 +170,9 @@ bool quick_start(ScheduleModel *model, const QuickStartOptions &opts, Entry *out
     model->exceptions.insert(model->exceptions.begin() + static_cast<long>(later), fresh);
     day = model->exception_for(opts.date_iso);
   }
-  day->entries = std::move(kept);
+  day->entries.push_back(new_entry);
+  std::stable_sort(day->entries.begin(), day->entries.end(),
+                   [](const Entry &a, const Entry &b) { return a.start < b.start; });
   *out = std::move(new_entry);
   return true;
 }
@@ -207,17 +196,12 @@ bool cancel_quick_start(ScheduleModel *model, const std::string &date_iso, int s
     return false;
   }
   day->entries.erase(match);
-  std::vector<Entry> weekday;
-  int wd = weekday_mon0_from_iso(date_iso);
-  if (wd >= 0) {
-    auto it = model->schedule.find(DAY_NAMES[wd]);
-    if (it != model->schedule.end())
-      weekday = it->second;
-  }
+  // Delta model: the exception holds only quick entries, so once none remain
+  // the exception has nothing left to contribute and can be removed (the
+  // weekly template then applies unchanged).
   if (day->note == QUICK_NOTE &&
       std::none_of(day->entries.begin(), day->entries.end(),
-                   [](const Entry &e) { return e.quick; }) &&
-      day->entries == weekday) {
+                   [](const Entry &e) { return e.quick; })) {
     for (auto it = model->exceptions.begin(); it != model->exceptions.end(); ++it) {
       if (it->date == date_iso) {
         model->exceptions.erase(it);

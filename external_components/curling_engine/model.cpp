@@ -956,15 +956,48 @@ ExceptionDay *ScheduleModel::exception_for(const std::string &date) {
 
 std::vector<Entry> ScheduleModel::entries_for(const std::string &date_iso) const {
   const ExceptionDay *ex = exception_for(date_iso);
-  if (ex != nullptr)
-    return ex->entries;
   int wd = weekday_mon0_from_iso(date_iso);
-  if (wd < 0)
-    return {};
-  auto it = schedule.find(DAY_NAMES[wd]);
-  if (it == schedule.end())
-    return {};
-  return it->second;
+  std::vector<Entry> weekly;
+  if (wd >= 0) {
+    auto it = schedule.find(DAY_NAMES[wd]);
+    if (it != schedule.end())
+      weekly = it->second;
+  }
+  if (ex == nullptr)
+    return weekly;
+  // Manual exception (not auto-created by a quick start): full override
+  // of the weekly template for that date.
+  if (ex->note != QUICK_NOTE)
+    return ex->entries;
+  // Auto-created (quick-start) exception: a delta on top of the weekly
+  // template. Weekly games still apply; quick games are added, and any
+  // weekly game that overlaps a quick game is dropped (so a quick start
+  // that replaced a conflicting game doesn't leave a duplicate). This
+  // keeps weekly template edits propagating to dates that had a quick
+  // start, instead of being shadowed by a stale snapshot.
+  std::vector<Entry> result = weekly;
+  for (const Entry &qe : ex->entries) {
+    // drop weekly entries overlapping this quick game
+    result.erase(std::remove_if(result.begin(), result.end(),
+                               [&qe](const Entry &w) {
+                                 return w.start < qe.buzzer && qe.start < w.buzzer;
+                               }),
+                 result.end());
+    // override by start if present, else append
+    bool found = false;
+    for (Entry &r : result) {
+      if (r.start == qe.start) {
+        r = qe;
+        found = true;
+        break;
+      }
+    }
+    if (!found)
+      result.push_back(qe);
+  }
+  std::stable_sort(result.begin(), result.end(),
+                   [](const Entry &a, const Entry &b) { return a.start < b.start; });
+  return result;
 }
 
 }  // namespace curling_engine

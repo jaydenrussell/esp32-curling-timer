@@ -1098,9 +1098,24 @@ function isoOffset(offset) {
 // schedule for that weekday. Mirrors ScheduleModel::entries_for on the device.
 function entriesForDate(model, iso) {
   if (!model) return [];
+  const wd = weekdayOf(iso);
+  const weekly = (model.schedule && model.schedule[wd]) || [];
   const ex = (model.exceptions || []).find((d) => d.date === iso);
-  if (ex) return ex.entries || [];
-  return model.schedule[weekdayOf(iso)] || [];
+  if (!ex) return weekly;
+  // Manual exception: full override.
+  if (ex.note !== 'quick start via web UI') return ex.entries || [];
+  // Auto (quick-start) exception: delta on top of the weekly template.
+  const result = weekly.map((e) => JSON.parse(JSON.stringify(e)));
+  for (const qe of (ex.entries || [])) {
+    for (let i = result.length - 1; i >= 0; i--) {
+      if (result[i].start < qe.buzzer && qe.start < result[i].buzzer) result.splice(i, 1);
+    }
+    const idx = result.findIndex((r) => r.start === qe.start);
+    if (idx >= 0) result[idx] = JSON.parse(JSON.stringify(qe));
+    else result.push(JSON.parse(JSON.stringify(qe)));
+  }
+  result.sort((a, b) => a.start - b.start);
+  return result;
 }
 // Jump to the Scheduling tab and expand the day (weekly or exception) for `iso`.
 function openScheduleDay(iso) {
