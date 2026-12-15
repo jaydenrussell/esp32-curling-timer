@@ -72,6 +72,10 @@ esp32:
       # Enable mbedtls certificate bundle so esp_http_client can verify
       # HTTPS server certificates (used by server-side league import).
       CONFIG_MBEDTLS_CERTIFICATE_BUNDLE: y
+      # Brownout detector: enable at 2.9V (level 7) for P4 silicon safety margin.
+      # Logs via esp_register_brownout_cb() in curling_engine.cpp setup().
+      CONFIG_ESP_BROWNOUT_DET: y
+      CONFIG_ESP_BROWNOUT_DET_LVL_SEL_7: y
     advanced:
       # Keep code in internal flash/IRAM (NOT PSRAM). The LT8912B DPI engine
       # DMA-scans a 1280x720 RGB888 frame (~165 MB/s) out of PSRAM at 60 Hz;
@@ -295,10 +299,25 @@ curling_engine:
   uart_id: uart_addon
 
 web_editor:
-  # The "Web Editor" diagnostic entity (listening on port 8080 / the
-  # reason it is not) is created by the component itself, so this file
-  # never calls component APIs - a cached (older) clone of the external
-  # component can then never break the build.
+  # The "Web Editor" diagnostic entity (listening on port 8080) is created
+  # by the component itself, so this file never calls component APIs — a
+  # cached (older) clone of the external component can then never break the
+  # build.
+  #
+  # SECURITY NOTE: The web editor serves HTTP on port 8080 with digest auth
+  # (password hash in NVS, CSRF tokens for state changes). This is acceptable
+  # for trusted LAN deployments where the device is not exposed to the internet
+  # and the account is simple settings management (no RBAC, single password).
+  #
+  # For HTTPS (TLS) in production, use a reverse proxy (Zoraxy, nginx,
+  # Traefik, Caddy) in front to terminate TLS and forward to :8080.
+  # Supports Let's Encrypt auto-certs or custom certs.
+  # The web_editor component does NOT have built-in SSL support.
+  # Example Zoraxy config:
+  #   upstream: http://curling-timer.local:8080
+  #   tls: auto (Let's Encrypt) or custom cert
+  #   path: /web-editor/*
+  #   strip_path_prefix: /web-editor
   id: web_editor_comp
   password: !secret webui_password
   port: 8080
@@ -1402,3 +1421,17 @@ interval:
     then:
       - lambda: |-
           id(ethernet_up).publish_state(ethernet::global_eth_component->is_connected());
+          // Stack high-water monitoring for key tasks (loop task)
+          // uxTaskGetStackHighWaterMark is declared in FreeRTOS headers
+          uint32_t loop_wm = uxTaskGetStackHighWaterMark(NULL);
+          static uint32_t min_loop_wm = UINT32_MAX;
+          if (loop_wm < min_loop_wm) min_loop_wm = loop_wm;
+          // Log every ~5 min (60 intervals) to avoid spam
+          static int log_counter = 0;
+          if (++log_counter >= 60) {
+            log_counter = 0;
+            ESP_LOGI("stack_wm", "Loop task high-water: %lu (min: %lu)",
+                     static_cast<unsigned long>(loop_wm),
+                     static_cast<unsigned long>(min_loop_wm));
+            // Also log web server task if accessible (requires task handle)
+          }

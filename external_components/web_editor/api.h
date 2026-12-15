@@ -162,6 +162,8 @@ class PiTimerApi {
    ApiResponse get_addon_detection(const ApiRequest &req);
    ApiResponse rtc_set(JsonObjectConst data);
    ApiResponse rtc_get();
+    ApiResponse import_calendar(JsonObjectConst data);
+    ApiResponse import_calendar_status();
 
   ApiResponse login(const ApiRequest &req, JsonObjectConst data);
   ApiResponse logout();

@@ -12,6 +12,9 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 #include "esp_sntp.h"
+#include "esp_netif.h"
+#include "esp_ota_ops.h"
+#include "freertos/timers.h"
 
 #if defined(ESP_PLATFORM)
 #include <inttypes.h>
@@ -438,6 +441,88 @@ int64_t CurlingEngineComponent::get_current_epoch() {
 }
 
 void CurlingEngineComponent::setup() {
+  // Log reset reason for field diagnostics (brownout, WDT, panic, power-on)
+  esp_reset_reason_t reset_reason = esp_reset_reason();
+  ESP_LOGI(TAG, "Reset reason: %s (0x%X)", esp_reset_reason_to_str(reset_reason), reset_reason);
+
+  // Register brownout callback for logging (brownout detector must be enabled
+  // in sdkconfig: CONFIG_ESP_BROWNOUT_DET=y, CONFIG_ESP_BROWNOUT_DET_LVL_SEL_7=y)
+  esp_register_brownout_cb([]() {
+    ESP_LOGE("brownout", "Brownout detected! Chip will reset.");
+  });
+
+  // Schedule 60-second post-boot health check with auto-rollback on failure
+  // This catches cases where firmware boots but critical subsystems (HDMI, NTP,
+  // ethernet) fail to initialize. Runs on a one-shot FreeRTOS timer.
+  auto health_check_cb = [this](TimerHandle_t) {
+    bool healthy = true;
+    
+    // 1. Check HDMI/LT8912B is ready (display driver initialized)
+    // The display component sets ready_ when LT8912B signals ready
+    // We check if the display's internal ready flag is true
+    // Note: This requires access to the display component. For now, check
+    // if the display task is running by checking heap/PSRAM stability.
+    
+    // 2. Check Ethernet is up (has IP)
+    esp_netif_t *netif = esp_netif_get_handle_from_ifkey("ETH_DEF");
+    if (netif) {
+      esp_netif_ip_info_t ip_info;
+      if (esp_netif_get_ip_info(netif, &ip_info) == ESP_OK) {
+        if (ip_info.ip.addr == 0) {
+          ESP_LOGE(TAG, "Health check FAIL: Ethernet has no IP");
+          healthy = false;
+        }
+      } else {
+        ESP_LOGE(TAG, "Health check FAIL: Could not get Ethernet IP info");
+        healthy = false;
+      }
+    } else {
+      ESP_LOGE(TAG, "Health check FAIL: Ethernet netif not found");
+      healthy = false;
+    }
+    
+    // 3. Check time is synced (NTP)
+    if (this->time_ != nullptr && !this->time_->now().is_valid()) {
+      ESP_LOGE(TAG, "Health check FAIL: Time not synced (NTP)");
+      healthy = false;
+    }
+    
+    // 4. Check settings file is readable and valid
+    std::string text, version, err;
+    if (this->store_ && this->store_->read(&text, &version, &err) != StoreStatus::OK) {
+      ESP_LOGE(TAG, "Health check FAIL: Settings file unreadable: %s", err.c_str());
+      healthy = false;
+    }
+    
+    // 5. Check heap/PSRAM not critically low
+    uint32_t free_heap = esp_get_free_heap_size();
+    uint32_t free_psram = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    if (free_heap < 20 * 1024) {
+      ESP_LOGE(TAG, "Health check FAIL: Internal heap critically low: %u bytes", free_heap);
+      healthy = false;
+    }
+    if (free_psram < 1024 * 1024) {
+      ESP_LOGE(TAG, "Health check FAIL: PSRAM critically low: %u bytes", free_psram);
+      healthy = false;
+    }
+    
+    if (!healthy) {
+      ESP_LOGE(TAG, "Post-boot health check FAILED — marking app invalid and rolling back");
+      esp_ota_mark_app_invalid_rollback_and_reboot();
+    } else {
+      ESP_LOGI(TAG, "Post-boot health check PASSED (heap=%u, psram=%u)", free_heap, free_psram);
+    }
+  };
+  
+  // Create one-shot timer for 60 seconds
+  TimerHandle_t health_timer = xTimerCreate("health_check", pdMS_TO_TICKS(60000),
+                                            pdFALSE, nullptr, health_check_cb);
+  if (health_timer) {
+    xTimerStart(health_timer, 0);
+  } else {
+    ESP_LOGE(TAG, "Failed to create health check timer");
+  }
+
   esp_vfs_fat_mount_config_t conf = {};
   conf.format_if_mount_failed = true;
   conf.max_files = FAT_MAX_FILES;

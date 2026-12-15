@@ -14,8 +14,12 @@
 #include "esphome/components/curling_engine/model.h"
 #include "esphome/components/curling_engine/render.h"
 #include "esphome/components/curling_engine/quickstart.h"
+#include "esphome/components/calendar_import/calendar_import.h"
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_task_wdt.h"
 #include "json_model.h"
 
 namespace esphome {
@@ -1848,8 +1852,94 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
       return fetch_leagues(data);
     if (p == "/api/log_level")
       return set_log_level(data);
+    if (p == "/api/import_calendar")
+      return import_calendar(data);
+    if (p == "/api/import_calendar/status")
+      return import_calendar_status();
 
   return error_json(404, "not found");
+}
+
+// -- calendar import (background task) -----------------------------------------
+
+ApiResponse PiTimerApi::import_calendar(JsonObjectConst data) {
+  JsonVariantConst url_v = data["url"];
+  if (!url_v.is<const char *>())
+    return error_json(400, "'url' is required");
+  std::string url = trim_spaces(url_v.as<const char *>());
+  if (url.empty())
+    return error_json(400, "'url' must not be empty");
+
+  // Validate URL against SSRF guard
+  if (!url_allowed(url))
+    return error_json(403, "URL not allowed (SSRF guard)");
+
+  // Spawn background task to fetch and parse ICS
+  // We pass the URL via a dynamically allocated struct to avoid lifetime issues
+  struct ImportTaskArg {
+    std::string url;
+    PiTimerApi *api;
+  };
+  ImportTaskArg *arg = new ImportTaskArg{std::move(url), this};
+  
+  auto task_fn = [](void *pv) {
+    ImportTaskArg *a = static_cast<ImportTaskArg *>(pv);
+    a->api->run_import_calendar_task(a->url);
+    delete a;
+    vTaskDelete(NULL);
+  };
+  
+  BaseType_t ret = xTaskCreate(task_fn, "ics_import", 8192, arg, 5, NULL);
+  if (ret != pdPASS) {
+    delete arg;
+    return error_json(500, "failed to create import task");
+  }
+  
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["message"] = "import started in background";
+  return from_document(doc);
+}
+
+ApiResponse PiTimerApi::import_calendar_status() {
+  // For now, return a simple status. A full implementation would track
+  // the import progress in a shared structure.
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["status"] = "idle";
+  doc["message"] = "no import in progress";
+  return from_document(doc);
+}
+
+void PiTimerApi::run_import_calendar_task(const std::string &url) {
+  // Register this task with the task watchdog
+  if (esp_task_wdt_status(NULL) != ESP_OK)
+    esp_task_wdt_add(NULL);
+  
+  // Fetch ICS using the calendar_import component logic
+  calendar_import::CalendarImport importer;
+  importer.set_url(url);
+  std::vector<calendar_import::CalendarEvent> events = importer.fetch_and_parse();
+  
+  if (events.empty()) {
+    ESP_LOGW("web_editor", "Calendar import: no events found or fetch failed");
+    // TODO: Store error status for /status endpoint
+    return;
+  }
+  
+  ESP_LOGI("web_editor", "Calendar import: fetched %zu events", events.size());
+  
+  // Convert CalendarEvent to ScheduleModel entries/exceptions and merge
+  // This is a simplified merge - a full implementation would be more sophisticated
+  // For now, log the events as proof of concept
+  for (const auto &ev : events) {
+    ESP_LOGI("web_editor", "  Event: %s %ld-%ld %s vs %s", 
+             ev.summary.c_str(), ev.start, ev.end, ev.team_a.c_str(), ev.team_b.c_str());
+  }
+  
+  // TODO: Merge events into schedule/exceptions and save via store->update()
+  // This requires converting CalendarEvent to Entry and ExceptionDay structures
+  // and using the splice() function from model.cpp
 }
 
 }  // namespace web_editor

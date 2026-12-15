@@ -92,8 +92,30 @@ void Lt8912b::setup() {
     return;
   }
 
+  // GPIO0 (SDA) is a boot strapping pin on ESP32-P4. The LT8912B touch
+  // controller may pull it low at power-on, causing silent boot failure
+  // (download mode). Mitigation: keep LT8912B powered OFF (enable_pin low)
+  // until after I2C bus is initialized, then enable. Also ensure a strong
+  // external pull-up (4.7k) on GPIO0 is present on the U221 add-on board.
   if (this->enable_pin_ != nullptr) {
     this->enable_pin_->setup();
+    this->enable_pin_->digital_write(false);  // keep LT8912B off during early init
+  }
+
+  // Initialize I2C bus first (while LT8912B is powered off)
+  i2c_master_bus_config_t i2c_bus_config{};
+  i2c_bus_config.clk_source = I2C_CLK_SRC_DEFAULT;
+  i2c_bus_config.i2c_port = -1;
+  i2c_bus_config.sda_io_num = (gpio_num_t) this->sda_pin_->get_pin();
+  i2c_bus_config.scl_io_num = (gpio_num_t) this->scl_pin_->get_pin();
+  auto err = i2c_new_master_bus(&i2c_bus_config, &this->i2c_bus_);
+  if (err != ESP_OK) {
+    this->mark_failed_(LOG_STR("i2c_new_master_bus failed"), err);
+    return;
+  }
+
+  // Now power on the LT8912B and wait for it to stabilize
+  if (this->enable_pin_ != nullptr) {
     this->enable_pin_->digital_write(true);
     delay(10);
   }

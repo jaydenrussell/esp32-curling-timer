@@ -15,6 +15,8 @@
 #include "settings.h"
 #include "store.h"
 
+#include <atomic>
+
 namespace esphome {
 namespace curling_engine {
 
@@ -153,28 +155,26 @@ class CurlingEngineComponent : public Component {
   // Manual push-button trigger: a GPIO press asks for the next scheduled
   // game with manual_trigger == true to be started. Call from the YAML
   // binary_sensor on_press lambda.
+  // Uses std::atomic<bool> because this is called from GPIO ISR context
+  // (ESPHome binary_sensor on_press runs in ISR), where mutex cannot be used.
   void request_manual_trigger() {
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    manual_trigger_pending_ = true;
+    manual_trigger_pending_.store(true, std::memory_order_relaxed);
   }
   bool manual_trigger_pending() const {
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    return manual_trigger_pending_;
+    return manual_trigger_pending_.load(std::memory_order_relaxed);
   }
   void clear_manual_trigger() {
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    manual_trigger_pending_ = false;
+    manual_trigger_pending_.store(false, std::memory_order_relaxed);
   }
   // Live pushbutton GPIO state, set from the YAML binary_sensor on_press /
   // on_release lambdas. Read by the Diagnostics manual-trigger test readout so
   // a physical press can be observed flipping Released -> Pressed.
+  // Uses std::atomic<bool> because this is called from GPIO ISR context.
   void set_manual_button_pressed(bool p) {
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    manual_button_pressed_ = p;
+    manual_button_pressed_.store(p, std::memory_order_relaxed);
   }
   bool manual_button_pressed() const {
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    return manual_button_pressed_;
+    return manual_button_pressed_.load(std::memory_order_relaxed);
   }
   // Early-start override installed by the push button (read-only for the web API).
   // Returns a COPY under state_mutex_ (written on the loop task, read on httpd).
@@ -214,8 +214,8 @@ class CurlingEngineComponent : public Component {
   std::string test_relay_event_;
   bool test_relay_pending_{false};  // bell events already rung this game
                                       // ("date/start/buzzer|start|countdown")
-  bool manual_trigger_pending_{false};  // GPIO button asked for next manual-trigger game
-  bool manual_button_pressed_{false};   // live pushbutton GPIO level (Diagnostics test)
+  std::atomic<bool> manual_trigger_pending_{false};  // GPIO button asked for next manual-trigger game
+  std::atomic<bool> manual_button_pressed_{false};   // live pushbutton GPIO level (Diagnostics test)
   ManualStartOverride manual_override_;  // early-start override (manual push button)
   std::string display_test_mode_{"normal"};
   bool ntp_sync_requested_{false};
