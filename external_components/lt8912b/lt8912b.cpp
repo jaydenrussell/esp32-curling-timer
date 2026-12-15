@@ -262,6 +262,15 @@ void Lt8912b::update() {
     (*this->writer_)(*this);
   }
 
+  // Push the whole frame as one atomic transfer instead of dirty regions.
+  // Dirty tracking flushed partial regions that tore on the shared MSPI bus
+  // (flash/PSRAM/DSI), showing up as blue flicker. Whole-frame push matches
+  // the v2026.10.22 driver behaviour that previously eliminated flicker.
+  this->x_low_ = 0;
+  this->y_low_ = 0;
+  this->x_high_ = static_cast<uint16_t>(this->width_ - 1);
+  this->y_high_ = static_cast<uint16_t>(this->height_ - 1);
+
   if (this->panel_ != nullptr) {
     bool ready = esp_lcd_panel_lt8912b_is_ready(this->panel_);
     // Re-detect debounce: a flaky sink/cable/EDID can make is_ready() toggle
