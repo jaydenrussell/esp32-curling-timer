@@ -189,7 +189,7 @@ void Lt8912b::setup() {
   vendor_config.mipi_config.lane_num = 2;
 
   esp_lcd_panel_dev_config_t panel_config{};
-  panel_config.reset_gpio_num = this->reset_pin_ != nullptr ? this->reset_pin_->get_pin() : GPIO_NUM_NC;
+  panel_config.reset_gpio_num = this->reset_pin_ != nullptr ? static_cast<gpio_num_t>(this->reset_pin_->get_pin()) : GPIO_NUM_NC;
   panel_config.rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB;
   panel_config.bits_per_pixel = 24;
   panel_config.flags.reset_active_high = false;
