@@ -253,12 +253,11 @@ void CurlingEngineComponent::run_health_check() {
   if (!healthy) {
     this->health_check_failures_++;
     if (this->health_check_failures_ >= HEALTH_CHECK_MAX_FAILURES) {
-      ESP_LOGE(TAG, "Post-boot health check FAILED (%d/%d) — marking app invalid and rolling back",
+      ESP_LOGE(TAG, "Post-boot health check FAILED (%d/%d) — logging only, no rollback (OTA rollback crashes on ESP32-P4)",
                this->health_check_failures_, HEALTH_CHECK_MAX_FAILURES);
       if (this->health_timer_) {
         xTimerStop(static_cast<TimerHandle_t>(this->health_timer_), 0);
       }
-      esp_ota_mark_app_invalid_rollback_and_reboot();
     } else {
       ESP_LOGE(TAG, "Post-boot health check FAILED (%d/%d) — retrying in 60s",
                this->health_check_failures_, HEALTH_CHECK_MAX_FAILURES);
