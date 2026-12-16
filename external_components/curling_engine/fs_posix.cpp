@@ -137,8 +137,12 @@ class PosixStoreFs : public StoreFs {
             i = slash + 1;
             continue;
           }
-          if (::mkdir(prefix.c_str(), 0755) != 0 && errno != EEXIST)
-            return false;
+          // Try to create it; if mkdir fails, stat once more — ESP-IDF VFS
+          // mount points may not report correctly via errno/EEXIST.
+          if (::mkdir(prefix.c_str(), 0755) != 0) {
+            if (::stat(prefix.c_str(), &st) != 0 || !S_ISDIR(st.st_mode))
+              return false;
+          }
         }
       }
       i = slash + 1;

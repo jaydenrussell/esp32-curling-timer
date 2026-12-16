@@ -328,8 +328,12 @@ StoreStatus SettingsStore::save_locked(const std::string &text,
   st = validate_locked(text, err);
   if (st != StoreStatus::OK)
     return st;
-  if (!backup_locked(err))
-    return StoreStatus::IO;
+  if (!backup_locked(err)) {
+    // Backup failure is non-fatal — settings can still be saved without
+    // a rolling backup. Log a warning but continue with the atomic write.
+    ESP_LOGW(TAG, "backup directory unavailable (%s); saving settings without backup",
+             err ? err->c_str() : "unknown");
+  }
   // ---- atomic write: write to a temporary file, then rename ----
   // This guarantees that the settings file never disappears mid-write,
   // even if power is lost between the two operations.
