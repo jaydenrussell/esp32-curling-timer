@@ -36,6 +36,8 @@ struct QuickStartOptions {
   std::optional<bool> show_progress_through_end;
   bool total_time_includes_untimed_ends{false};
   std::optional<int> countdown_seconds_before;
+  // manual push-button trigger (default from league, or start >= 17:00)
+  std::optional<bool> manual_trigger;
 };
 
 // Add a game starting now lasting duration seconds to today's exception in

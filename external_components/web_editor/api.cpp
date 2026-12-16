@@ -14,7 +14,6 @@
 #include "esphome/components/curling_engine/model.h"
 #include "esphome/components/curling_engine/render.h"
 #include "esphome/components/curling_engine/quickstart.h"
-#include "esphome/components/calendar_import/calendar_import.h"
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
 #include "freertos/FreeRTOS.h"
@@ -710,6 +709,11 @@ ApiResponse PiTimerApi::quick_start(JsonObjectConst data) {
     if (!json_strict_int(data["countdown_seconds_before"], &value) || value < 0)
       return error_json(400, "'countdown_seconds_before' must be a whole number of seconds (0 or more)");
     opts.countdown_seconds_before = static_cast<int>(value);
+  }
+  if (!data["manual_trigger"].isNull()) {
+    if (!data["manual_trigger"].is<bool>())
+      return error_json(400, "'manual_trigger' must be true or false");
+    opts.manual_trigger = data["manual_trigger"].as<bool>();
   }
   Entry added;
   std::string new_version, err;

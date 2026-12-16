@@ -120,17 +120,6 @@ void Lt8912b::setup() {
     delay(10);
   }
 
-  i2c_master_bus_config_t i2c_bus_config{};
-  i2c_bus_config.clk_source = I2C_CLK_SRC_DEFAULT;
-  i2c_bus_config.i2c_port = -1;
-  i2c_bus_config.sda_io_num = (gpio_num_t) this->sda_pin_->get_pin();
-  i2c_bus_config.scl_io_num = (gpio_num_t) this->scl_pin_->get_pin();
-  auto err = i2c_new_master_bus(&i2c_bus_config, &this->i2c_bus_);
-  if (err != ESP_OK) {
-    this->mark_failed_(LOG_STR("i2c_new_master_bus failed"), err);
-    return;
-  }
-
   auto io_config = make_io_config(LT8912B_IO_I2C_MAIN_ADDRESS, this->i2c_frequency_);
   err = esp_lcd_new_panel_io_i2c(this->i2c_bus_, &io_config, &this->io_main_);
   if (err != ESP_OK) {

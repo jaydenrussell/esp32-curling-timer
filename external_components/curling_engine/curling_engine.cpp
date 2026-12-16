@@ -15,11 +15,93 @@
 #include "esp_netif.h"
 #include "esp_ota_ops.h"
 #include "freertos/timers.h"
+#include "esp_brownout.h"
 
 #if defined(ESP_PLATFORM)
 #include <inttypes.h>
 #include "driver/i2c_master.h"
 #endif
+
+// Helper to convert esp_reset_reason_t to string
+static const char *reset_reason_to_str(esp_reset_reason_t reason) {
+  switch (reason) {
+    case ESP_RST_UNKNOWN: return "UNKNOWN";
+    case ESP_RST_POWERON: return "POWER_ON";
+    case ESP_RST_EXT: return "EXTERNAL";
+    case ESP_RST_SW: return "SOFTWARE";
+    case ESP_RST_PANIC: return "PANIC";
+    case ESP_RST_INT_WDT: return "INT_WDT";
+    case ESP_RST_TASK_WDT: return "TASK_WDT";
+    case ESP_RST_WDT: return "WDT";
+    case ESP_RST_DEEPSLEEP: return "DEEPSLEEP";
+    case ESP_RST_BROWNOUT: return "BROWNOUT";
+    case ESP_RST_SDIO: return "SDIO";
+    default: return "OTHER";
+  }
+}
+
+// Static health check callback for FreeRTOS timer (C function pointer required)
+static void health_check_timer_cb(TimerHandle_t timer) {
+  // Retrieve the engine instance from timer ID
+  CurlingEngineComponent *engine = static_cast<CurlingEngineComponent *>(pvTimerGetTimerID(timer));
+  if (!engine) return;
+
+  bool healthy = true;
+  
+  // 1. Check HDMI/LT8912B is ready (display driver initialized)
+  // Note: This requires access to the display component. For now, check
+  // if the display task is running by checking heap/PSRAM stability.
+  
+  // 2. Check Ethernet is up (has IP)
+  esp_netif_t *netif = esp_netif_get_handle_from_ifkey("ETH_DEF");
+  if (netif) {
+    esp_netif_ip_info_t ip_info;
+    if (esp_netif_get_ip_info(netif, &ip_info) == ESP_OK) {
+      if (ip_info.ip.addr == 0) {
+        ESP_LOGE("curling_engine", "Health check FAIL: Ethernet has no IP");
+        healthy = false;
+      }
+    } else {
+      ESP_LOGE("curling_engine", "Health check FAIL: Could not get Ethernet IP info");
+      healthy = false;
+    }
+  } else {
+    ESP_LOGE("curling_engine", "Health check FAIL: Ethernet netif not found");
+    healthy = false;
+  }
+  
+  // 3. Check time is synced (NTP)
+  if (engine->time_ != nullptr && !engine->time_->now().is_valid()) {
+    ESP_LOGE("curling_engine", "Health check FAIL: Time not synced (NTP)");
+    healthy = false;
+  }
+  
+  // 4. Check settings file is readable and valid
+  std::string text, version, err;
+  if (engine->store_ && engine->store_->read(&text, &version, &err) != StoreStatus::OK) {
+    ESP_LOGE("curling_engine", "Health check FAIL: Settings file unreadable: %s", err.c_str());
+    healthy = false;
+  }
+  
+  // 5. Check heap/PSRAM not critically low
+  uint32_t free_heap = esp_get_free_heap_size();
+  uint32_t free_psram = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+  if (free_heap < 20 * 1024) {
+    ESP_LOGE("curling_engine", "Health check FAIL: Internal heap critically low: %lu bytes", (unsigned long)free_heap);
+    healthy = false;
+  }
+  if (free_psram < 1024 * 1024) {
+    ESP_LOGE("curling_engine", "Health check FAIL: PSRAM critically low: %lu bytes", (unsigned long)free_psram);
+    healthy = false;
+  }
+  
+  if (!healthy) {
+    ESP_LOGE("curling_engine", "Post-boot health check FAILED — marking app invalid and rolling back");
+    esp_ota_mark_app_invalid_rollback_and_reboot();
+  } else {
+    ESP_LOGI("curling_engine", "Post-boot health check PASSED (heap=%lu, psram=%lu)", (unsigned long)free_heap, (unsigned long)free_psram);
+  }
+}
 
 namespace esphome {
 namespace curling_engine {

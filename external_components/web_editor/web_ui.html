@@ -1628,8 +1628,10 @@ function buildQuickForm(spec = {}) {
   const replaceBtn = toggleBtn(replaceOn, 'Replace conflicts');
   const manualBtn = toggleBtn(manualOn, 'Manual push-button trigger');
   const gameOptionsRow = el('div', { class: 'row-actions', style: 'margin: 0; gap: 8px; flex-wrap: wrap' },
-    pregameBtn, paceBtn, showProgressBtn, untimedTotalBtn, replaceBtn,
-    isAddonEnabled('pushbutton') ? manualBtn : null);
+    pregameBtn, paceBtn, showProgressBtn, untimedTotalBtn, replaceBtn, manualBtn);
+  // manualBtn is always shown but disabled when pushbutton addon not enabled
+  manualBtn.disabled = !isAddonEnabled('pushbutton');
+  manualBtn.title = isAddonEnabled('pushbutton') ? '' : 'Enable pushbutton addon in Settings to use manual trigger';
   manualBtn.onclick = (event) => { manualOn = !manualOn; event.target.className = 'check-toggle ' + (manualOn ? 'on' : 'off'); refreshPreview(); };
   pregameBtn.onclick = (event) => { pregameOn = !pregameOn; event.target.className = 'check-toggle ' + (pregameOn ? 'on' : 'off'); document.getElementById('pregameField').style.display = pregameOn ? '' : 'none'; refreshPreview(); };
   paceBtn.onclick = (event) => { paceOn = !paceOn; event.target.className = 'check-toggle ' + (paceOn ? 'on' : 'off'); refreshPreview(); };
@@ -1643,7 +1645,7 @@ function buildQuickForm(spec = {}) {
     replace_conflicts: replaceBtn.className.includes('on'),
     show_progress_through_end: showProgressBtn.className.includes('on'),
     total_time_includes_untimed_ends: untimedTotalBtn.className.includes('on'),
-    manual_trigger: isAddonEnabled('pushbutton') && manualBtn.className.includes('on'),
+    manual_trigger: manualBtn.className.includes('on'),
     countdown_seconds_before: minutesToSeconds(countdownSecondsBefore.value) || 0,
   });
 
@@ -1880,11 +1882,13 @@ function buildQuickForm(spec = {}) {
     showProgressOn = !!preset.options.show_progress_through_end;
     untimedTotalOn = !!preset.options.total_time_includes_untimed_ends;
     replaceOn = !!preset.options.replace_conflicts;
+    manualOn = !!preset.options.manual_trigger;
     setToggleState(pregameBtn, pregameOn);
     setToggleState(paceBtn, paceOn);
     setToggleState(showProgressBtn, showProgressOn);
     setToggleState(untimedTotalBtn, untimedTotalOn);
     setToggleState(replaceBtn, replaceOn);
+    setToggleState(manualBtn, manualOn);
 
     applyRelayPreset(startToggles, startDurs, preset.start_relays, preset.start_duration);
     applyRelayPreset(middleToggles, middleDurs, preset.middle_relays, preset.middle_duration);
@@ -2103,6 +2107,11 @@ function buildQuickForm(spec = {}) {
     showProgressBtn.className = 'check-toggle on';
     untimedTotalOn = false;
     untimedTotalBtn.className = 'check-toggle off';
+    // Default manual_trigger to off in UI (backend defaults to start >= 17:00)
+    manualOn = false;
+    manualBtn.className = 'check-toggle off';
+    manualBtn.disabled = !isAddonEnabled('pushbutton');
+    manualBtn.title = isAddonEnabled('pushbutton') ? '' : 'Enable pushbutton addon in Settings to use manual trigger';
     // Pull default output relays from Settings.
     const startRelays = Array.isArray(cv && cv['config.buzzer.ring_at_start']) ? cv['config.buzzer.ring_at_start'] : [];
     const middleRelays = Array.isArray(cv && cv['config.buzzer.countdown.relays']) ? cv['config.buzzer.countdown.relays'] : [];
@@ -2121,6 +2130,12 @@ function buildQuickForm(spec = {}) {
       countdownSecondsBefore.value = String(Math.round(defaultExpirationSecs / 60));
     }
     syncQuickExpirationLimits();
+    // Default manual_trigger to off in UI — league selection will set the actual default
+    manualOn = false;
+    setToggleState(manualBtn, manualOn);
+    // Update disabled state in case addon was enabled/disabled
+    manualBtn.disabled = !isAddonEnabled('pushbutton');
+    manualBtn.title = isAddonEnabled('pushbutton') ? '' : 'Enable pushbutton addon in Settings to use manual trigger';
     refreshPreview();
     form._defaultsApplied = true;
   };
@@ -2134,7 +2149,7 @@ function buildQuickForm(spec = {}) {
   renderQuickPicks();
   refreshPreview();
   form.inputs = { minutes, pregameMin, countdownSecondsBefore, stonesPerEnd, endCount, untimedEnds, name };
-  form.toggles = { pregameBtn, paceBtn, showProgressBtn, untimedTotalBtn, replaceBtn };
+  form.toggles = { pregameBtn, paceBtn, showProgressBtn, untimedTotalBtn, replaceBtn, manualBtn };
   form.relayGroups = [
     { btns: startToggles, durs: startDurs },
     { btns: middleToggles, durs: middleDurs },
@@ -2892,6 +2907,7 @@ function openScheduleGameEditor(dayKey, entries, rerender, editIndex) {
     qf.setToggleState(qf.toggles.untimedTotalBtn, !!league.total_time_includes_untimed_ends);
     qf.setToggleState(qf.toggles.replaceBtn, !!league.replace_conflicts);
     qf.setToggleState(qf.toggles.showProgressBtn, !!league.show_progress_through_end);
+    qf.setToggleState(qf.toggles.manualBtn, !!league.manual_trigger);
     const pregameOn = !!(league.pregame_countdown_seconds || 0);
     qf.setToggleState(qf.toggles.pregameBtn, pregameOn);
     const pgField = document.getElementById('pregameField');
@@ -2917,6 +2933,7 @@ function openScheduleGameEditor(dayKey, entries, rerender, editIndex) {
     qf.setToggleState(qf.toggles.untimedTotalBtn, !!entry.total_time_includes_untimed_ends);
     qf.setToggleState(qf.toggles.replaceBtn, !!entry.replace_conflicts);
     qf.setToggleState(qf.toggles.showProgressBtn, entry.show_progress_through_end !== false);
+    qf.setToggleState(qf.toggles.manualBtn, !!entry.manual_trigger);
     const pregameOn = entry.pregame_countdown != null && entry.pregame_countdown > 0;
     qf.setToggleState(qf.toggles.pregameBtn, pregameOn);
     const pgField = document.getElementById('pregameField');
@@ -2996,6 +3013,7 @@ function openScheduleGameEditor(dayKey, entries, rerender, editIndex) {
         show_progress_through_end: data.show_progress_through_end,
         total_time_includes_untimed_ends: data.total_time_includes_untimed_ends,
         replace_conflicts: data.replace_conflicts,
+        manual_trigger: data.manual_trigger,
         start_relays: data.start_relays || (league ? league.start_relays : null),
         start_duration: data.start_duration || (league ? league.start_duration : null),
         middle_relays: data.middle_relays || (league ? league.middle_relays : null),
@@ -4645,6 +4663,7 @@ function openLeagueModal(league, leagues, onSaved) {
   qf.setToggleState(qf.toggles.showProgressBtn, !!editLeague.show_progress_through_end);
   qf.setToggleState(qf.toggles.replaceBtn, !!editLeague.replace_conflicts);
   qf.setToggleState(qf.toggles.untimedTotalBtn, !!editLeague.total_time_includes_untimed_ends);
+  qf.setToggleState(qf.toggles.manualBtn, !!editLeague.manual_trigger);
   const pregameOn = !!(editLeague.pregame_countdown_seconds || 0);
   qf.setPregame(pregameOn);
   // Relay on/off + duration per output group.

@@ -117,6 +117,12 @@ bool quick_entry(const QuickStartOptions &opts, Entry *out, std::string *err) {
     entry.countdown_seconds_before = *opts.countdown_seconds_before;
   if (opts.pregame_countdown > 0)
     entry.pregame_countdown_override = opts.pregame_countdown;
+  // manual_trigger: use explicit value if provided, otherwise default to false
+  // (league default is applied by the web editor before calling the API)
+  if (opts.manual_trigger.has_value())
+    entry.manual_trigger = *opts.manual_trigger;
+  else
+    entry.manual_trigger = false;
   *out = std::move(entry);
   return true;
 }
