@@ -23,15 +23,15 @@ static bool notify_refresh_ready(esp_lcd_panel_handle_t panel, esp_lcd_dpi_panel
 }
 
 static esp_lcd_panel_io_i2c_config_t make_io_config(uint32_t address, uint32_t frequency) {
-  return {
-      .dev_addr = address,
-      .control_phase_bytes = 1,
-      .dc_bit_offset = 0,
-      .lcd_cmd_bits = 8,
-      .lcd_param_bits = 8,
-      .flags = {.disable_control_phase = 1},
-      .scl_speed_hz = frequency,
-  };
+  esp_lcd_panel_io_i2c_config_t config{};
+  config.dev_addr = address;
+  config.control_phase_bytes = 1;
+  config.dc_bit_offset = 0;
+  config.lcd_cmd_bits = 8;
+  config.lcd_param_bits = 8;
+  config.flags.disable_control_phase = 1;
+  config.scl_speed_hz = frequency;
+  return config;
 }
 
 void Lt8912b::mark_failed_(const LogString *message, esp_err_t err) {
@@ -171,12 +171,12 @@ void Lt8912b::setup() {
           },
       .flags =
           {
-              // NOTE: use_dma2d kept false. Enabling DMA2D (v2026.12.057)
-              // produced a blue flash on every 1 Hz update (regression,
-              // reverted in .059). The fuzzy-display fix is
-              // `execute_from_psram: false` in the YAML, which keeps code out
-              // of PSRAM so instruction fetch never contends with the DPI DMA.
-              .use_dma2d = false,
+              // NOTE: use_dma2d field removed in newer ESP-IDF.
+              // Enabling DMA2D (v2026.12.057) produced a blue flash on every
+              // 1 Hz update (regression, reverted in .059). The fuzzy-display
+              // fix is `execute_from_psram: false` in the YAML, which keeps
+              // code out of PSRAM so instruction fetch never contends with the
+              // DPI DMA.
               .disable_lp = true,
           },
   };
@@ -189,7 +189,7 @@ void Lt8912b::setup() {
   vendor_config.mipi_config.lane_num = 2;
 
   esp_lcd_panel_dev_config_t panel_config{};
-  panel_config.reset_gpio_num = this->reset_pin_ != nullptr ? this->reset_pin_->get_pin() : -1;
+  panel_config.reset_gpio_num = this->reset_pin_ != nullptr ? this->reset_pin_->get_pin() : GPIO_NUM_NC;
   panel_config.rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB;
   panel_config.bits_per_pixel = 24;
   panel_config.flags.reset_active_high = false;
