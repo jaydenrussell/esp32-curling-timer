@@ -594,11 +594,9 @@ void CurlingEngineComponent::setup() {
     } else {
       ESP_LOGI(TAG, "Post-boot health check PASSED (heap=%u, psram=%u)", free_heap, free_psram);
     }
-  };
-  
-  // Create one-shot timer for 60 seconds
+  // Create one-shot timer for 60 seconds using static callback (C function pointer)
   TimerHandle_t health_timer = xTimerCreate("health_check", pdMS_TO_TICKS(60000),
-                                            pdFALSE, nullptr, health_check_cb);
+                                            pdFALSE, this, health_check_timer_cb);
   if (health_timer) {
     xTimerStart(health_timer, 0);
   } else {
