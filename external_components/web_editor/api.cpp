@@ -1875,7 +1875,7 @@ ApiResponse PiTimerApi::import_calendar(JsonObjectConst data) {
     return error_json(400, "'url' must not be empty");
 
   // Validate URL against SSRF guard
-  if (!url_allowed(url))
+  if (!fetch_url_allowed(url))
     return error_json(403, "URL not allowed (SSRF guard)");
 
   // Spawn background task to fetch and parse ICS

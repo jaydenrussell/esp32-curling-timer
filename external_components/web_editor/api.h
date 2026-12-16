@@ -164,6 +164,7 @@ class PiTimerApi {
    ApiResponse rtc_get();
     ApiResponse import_calendar(JsonObjectConst data);
     ApiResponse import_calendar_status();
+    void run_import_calendar_task(const std::string &url);
 
   ApiResponse login(const ApiRequest &req, JsonObjectConst data);
   ApiResponse logout();
