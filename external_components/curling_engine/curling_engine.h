@@ -243,6 +243,12 @@ class CurlingEngineComponent : public Component {
   void *i2c_pahub_{nullptr};
   void *i2c_rtc_{nullptr};
   void *i2c_relay_{nullptr};
+  // Health check retry state: auto-rollback only after N consecutive failures,
+  // so transient network/NTP delays don't trigger a boot loop on first boot.
+  int health_check_failures_{0};
+  static constexpr int HEALTH_CHECK_MAX_FAILURES = 3;
+  void *health_timer_{nullptr};  // FreeRTOS TimerHandle_t, kept as void* to avoid ESP-IDF include in header
+
   bool i2c_ready_{false};
   bool relay_initialized_{false};
 

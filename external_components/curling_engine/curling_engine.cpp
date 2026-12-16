@@ -251,10 +251,24 @@ void CurlingEngineComponent::run_health_check() {
   }
 
   if (!healthy) {
-    ESP_LOGE(TAG, "Post-boot health check FAILED — marking app invalid and rolling back");
-    esp_ota_mark_app_invalid_rollback_and_reboot();
+    this->health_check_failures_++;
+    if (this->health_check_failures_ >= HEALTH_CHECK_MAX_FAILURES) {
+      ESP_LOGE(TAG, "Post-boot health check FAILED (%d/%d) — marking app invalid and rolling back",
+               this->health_check_failures_, HEALTH_CHECK_MAX_FAILURES);
+      if (this->health_timer_) {
+        xTimerStop(static_cast<TimerHandle_t>(this->health_timer_), 0);
+      }
+      esp_ota_mark_app_invalid_rollback_and_reboot();
+    } else {
+      ESP_LOGE(TAG, "Post-boot health check FAILED (%d/%d) — retrying in 60s",
+               this->health_check_failures_, HEALTH_CHECK_MAX_FAILURES);
+    }
   } else {
     ESP_LOGI(TAG, "Post-boot health check PASSED (heap=%lu, psram=%lu)", (unsigned long)free_heap, (unsigned long)free_psram);
+    if (this->health_timer_) {
+      xTimerStop(static_cast<TimerHandle_t>(this->health_timer_), 0);
+    }
+    this->health_check_failures_ = 0;
   }
 }
 
@@ -533,15 +547,15 @@ void CurlingEngineComponent::setup() {
   // Enabled via sdkconfig: CONFIG_ESP_BROWNOUT_DET=y, CONFIG_ESP_BROWNOUT_DET_LVL_SEL_7=y
   // TODO: Add correct brownout callback registration when API is available.
 
-  // Schedule 60-second post-boot health check with auto-rollback on failure
-  // This catches cases where firmware boots but critical subsystems (HDMI, NTP,
-  // ethernet) fail to initialize. Runs on a one-shot FreeRTOS timer.
+  // Schedule post-boot health check with retry logic (auto-rollback after N failures).
+  // Initial delay 120s to give Ethernet/NTP time to come up, then retries every 60s.
+  // Auto-reload timer so it fires repeatedly until the check passes or max failures reached.
   // Uses static callback health_check_timer_cb (defined at file scope) which
   // retrieves the engine instance via pvTimerGetTimerID().
-  TimerHandle_t health_timer = xTimerCreate("health_check", pdMS_TO_TICKS(60000),
-                                            pdFALSE, this, health_check_timer_cb);
-  if (health_timer) {
-    xTimerStart(health_timer, 0);
+  this->health_timer_ = static_cast<void*>(xTimerCreate("health_check", pdMS_TO_TICKS(120000),
+                                                        pdTRUE, this, health_check_timer_cb));
+  if (this->health_timer_) {
+    xTimerStart(static_cast<TimerHandle_t>(this->health_timer_), 0);
   } else {
     ESP_LOGE(TAG, "Failed to create health check timer");
   }
