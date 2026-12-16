@@ -130,6 +130,13 @@ class PosixStoreFs : public StoreFs {
       if (slash > i) {
         prefix += path.substr(i, slash - i);
         if (slash != path.size() || path.back() != '/') {
+          struct stat st {};
+          // Component already exists as a directory (e.g. mount point /flash):
+          // skip mkdir and continue to the next component.
+          if (::stat(prefix.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
+            i = slash + 1;
+            continue;
+          }
           if (::mkdir(prefix.c_str(), 0755) != 0 && errno != EEXIST)
             return false;
         }
