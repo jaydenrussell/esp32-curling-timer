@@ -546,18 +546,11 @@ void CurlingEngineComponent::setup() {
   // Enabled via sdkconfig: CONFIG_ESP_BROWNOUT_DET=y, CONFIG_ESP_BROWNOUT_DET_LVL_SEL_7=y
   // TODO: Add correct brownout callback registration when API is available.
 
-  // Schedule post-boot health check with retry logic (auto-rollback after N failures).
-  // Initial delay 120s to give Ethernet/NTP time to come up, then retries every 60s.
-  // Auto-reload timer so it fires repeatedly until the check passes or max failures reached.
-  // Uses static callback health_check_timer_cb (defined at file scope) which
-  // retrieves the engine instance via pvTimerGetTimerID().
-  this->health_timer_ = static_cast<void*>(xTimerCreate("health_check", pdMS_TO_TICKS(120000),
-                                                        pdTRUE, this, health_check_timer_cb));
-  if (this->health_timer_) {
-    xTimerStart(static_cast<TimerHandle_t>(this->health_timer_), 0);
-  } else {
-    ESP_LOGE(TAG, "Failed to create health check timer");
-  }
+  // Health check timer DISABLED — was causing memory faults at ~120s intervals.
+  // Timer creation removed; run_health_check() can be re-enabled once the fault
+  // is diagnosed. Ethernet/NTP readiness is checked on demand via the web API
+  // instead of an auto-rebooting timer.
+  this->health_timer_ = nullptr;
 
   esp_vfs_fat_mount_config_t conf = {};
   conf.format_if_mount_failed = true;
