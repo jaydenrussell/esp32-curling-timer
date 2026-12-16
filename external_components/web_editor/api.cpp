@@ -14,6 +14,7 @@
 #include "esphome/components/curling_engine/model.h"
 #include "esphome/components/curling_engine/render.h"
 #include "esphome/components/curling_engine/quickstart.h"
+#include "esphome/components/calendar_import/calendar_import.h"
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
 #include "freertos/FreeRTOS.h"
