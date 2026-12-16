@@ -158,4 +158,3 @@ std::vector<CalendarEvent> CalendarImport::fetch_and_parse() {
 
 }  // namespace calendar_import
 }  // namespace esphome
-EOF
