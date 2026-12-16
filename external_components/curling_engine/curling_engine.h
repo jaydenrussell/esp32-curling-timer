@@ -194,6 +194,11 @@ class CurlingEngineComponent : public Component {
   // Allow the web editor to re-trigger hardware detection via POST /api/addons/detection.
   void detect_addons();
 
+  // Run 60-second post-boot health check (called from FreeRTOS timer callback).
+  // Checks: Ethernet IP, NTP sync, settings file, heap/PSRAM.
+  // Triggers auto-rollback on failure.
+  void run_health_check();
+
  protected:
   std::string store_path_{"/flash"};
   mutable std::mutex log_mutex_;
