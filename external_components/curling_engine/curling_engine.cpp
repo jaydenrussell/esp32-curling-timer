@@ -529,11 +529,9 @@ void CurlingEngineComponent::setup() {
   esp_reset_reason_t reset_reason = esp_reset_reason();
   ESP_LOGI(TAG, "Reset reason: %s (0x%X)", reset_reason_to_str(reset_reason), reset_reason);
 
-  // Register brownout callback for logging (brownout detector must be enabled
-  // in sdkconfig: CONFIG_ESP_BROWNOUT_DET=y, CONFIG_ESP_BROWNOUT_DET_LVL_SEL_7=y)
-  esp_register_brownout_cb([]() {
-    ESP_LOGE("brownout", "Brownout detected! Chip will reset.");
-  });
+  // Brownout callback registration - API varies by ESP-IDF version/ESP32-P4.
+  // Enabled via sdkconfig: CONFIG_ESP_BROWNOUT_DET=y, CONFIG_ESP_BROWNOUT_DET_LVL_SEL_7=y
+  // TODO: Add correct brownout callback registration when API is available.
 
   // Schedule 60-second post-boot health check with auto-rollback on failure
   // This catches cases where firmware boots but critical subsystems (HDMI, NTP,
