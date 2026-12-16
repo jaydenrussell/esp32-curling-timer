@@ -22,6 +22,9 @@
 #include "driver/i2c_master.h"
 #endif
 
+namespace esphome {
+namespace curling_engine {
+
 // Helper to convert esp_reset_reason_t to string
 static const char *reset_reason_to_str(esp_reset_reason_t reason) {
   switch (reason) {
@@ -41,6 +44,7 @@ static const char *reset_reason_to_str(esp_reset_reason_t reason) {
 }
 
 // Static health check callback for FreeRTOS timer (C function pointer required)
+// Uses fully qualified names since it's at namespace scope but called from C.
 static void health_check_timer_cb(TimerHandle_t timer) {
   // Retrieve the engine instance from timer ID
   CurlingEngineComponent *engine = static_cast<CurlingEngineComponent *>(pvTimerGetTimerID(timer));
@@ -102,9 +106,6 @@ static void health_check_timer_cb(TimerHandle_t timer) {
     ESP_LOGI("curling_engine", "Post-boot health check PASSED (heap=%lu, psram=%lu)", (unsigned long)free_heap, (unsigned long)free_psram);
   }
 }
-
-namespace esphome {
-namespace curling_engine {
 
 static const char *const TAG = "curling_engine";
 
