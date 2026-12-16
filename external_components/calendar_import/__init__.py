@@ -15,12 +15,13 @@ CONF_ICS_URL = "ics_url"
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(CalendarImport),
-        cv.Required(CONF_ICS_URL): cv.url,
+        cv.Optional(CONF_ICS_URL): cv.url,
     }
 ).extend(cv.COMPONENT_SCHEMA)
 
 
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
-    cg.add(var.set_url(config[CONF_ICS_URL]))
+    if CONF_ICS_URL in config:
+        cg.add(var.set_url(config[CONF_ICS_URL]))
     await cg.register_component(var, config)
