@@ -265,9 +265,21 @@ TEST_CASE("web UI refreshes the backups list after saves") {
 
   // A save creates a backup but does not re-render Diagnostics, so every
   // successful save path must refresh the list or it stays "No backups yet."
-  CHECK(html.find("showMessage('Saved; the display updates within a second', 'ok');\n  refreshBackups();") != std::string::npos);  // settings
-  CHECK(html.find("showMessage('Saved; the display updates within a second', 'ok');\n    refreshBackups();") != std::string::npos);  // raw YAML
-  CHECK(html.find("showMessage('Saved; reloading configuration', 'ok');\n  refreshBackups();") != std::string::npos);  // config
+  // Saves report through savedMessage() so a failed backup is never hidden
+  // behind a plain "Saved".
+  CHECK(html.find("savedMessage(result, 'Saved; the display updates within a second');\n  refreshBackups();") != std::string::npos);  // settings
+  CHECK(html.find("savedMessage(saved, 'Saved; the display updates within a second');\n    refreshBackups();") != std::string::npos);  // raw YAML
+  CHECK(html.find("savedMessage(finalResult, 'Saved; the display updates within a second');\n  refreshBackups();") != std::string::npos);  // config
+  CHECK(html.find("savedMessage(result, 'Saved; reloading configuration');\n  refreshBackups();") != std::string::npos);  // addon toggle
+  CHECK(html.find("savedMessage(r2, 'Saved; reloading configuration'); refreshBackups();") != std::string::npos);  // addon conflict retry
+
+  // The save result must surface a failed backup rather than plain "Saved".
+  CHECK(html.find("result.data.backup_ok === false") != std::string::npos);
+  CHECK(html.find("with no restore point") != std::string::npos);
+
+  // The backups panel must surface the last save's backup failure too.
+  CHECK(html.find("r.data.backup_ok === false") != std::string::npos);
+  CHECK(html.find("Automatic backup failed on the last save") != std::string::npos);
 
   // A failed listing must not masquerade as an empty backup set.
   CHECK(html.find("Couldn't load backups") != std::string::npos);

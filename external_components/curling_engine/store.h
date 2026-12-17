@@ -76,6 +76,23 @@ class SettingsStore {
   StoreStatus backups(std::vector<BackupInfo> *out, std::string *err);
   StoreStatus read_backup(const std::string &name, std::string *text, std::string *err);
 
+  // Result of the automatic backup for the most recent save attempt. The web
+  // editor surfaces this so a failed backup can never pass silently: the
+  // settings still save (the backup is best-effort), but the operator must be
+  // told that no restore point exists for that change.
+  bool last_backup_ok() const {
+    std::lock_guard<std::mutex> guard(lock_);
+    return last_backup_ok_;
+  }
+  bool last_backup_attempted() const {
+    std::lock_guard<std::mutex> guard(lock_);
+    return last_backup_attempted_;
+  }
+  std::string last_backup_error() const {
+    std::lock_guard<std::mutex> guard(lock_);
+    return last_backup_error_;
+  }
+
  private:
   StoreStatus read_unlocked(std::string *text, std::string *version, std::string *err);
   StoreStatus list_backups(std::vector<BackupInfo> *out, std::string *err);
@@ -93,7 +110,10 @@ class SettingsStore {
   std::string tmp_path_;
   std::string backup_dir_;
   int backups_kept_;
-  std::mutex lock_;
+  bool last_backup_ok_ = true;  // no failed backup yet
+  bool last_backup_attempted_ = false;
+  std::string last_backup_error_;
+  mutable std::mutex lock_;
 };
 
 }  // namespace curling_engine

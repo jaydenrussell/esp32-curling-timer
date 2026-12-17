@@ -1244,6 +1244,17 @@ function showMessage(text, kind = 'bad') {
 }
 function clearMessage() { const h = $('header-msg'); if (h) h.classList.add('hidden'); }
 
+// Show the save result, warning when the automatic backup did not run so a
+// change is never reported as safely saved without a restore point.
+function savedMessage(result, okText) {
+  if (result.data && result.data.backup_attempted && result.data.backup_ok === false) {
+    const err = result.data.backup_error || 'unknown';
+    showMessage(`Saved, but the automatic backup failed: ${err} The change is applied with no restore point.`, 'bad');
+    return;
+  }
+  showMessage(okText, 'ok');
+}
+
 async function api(path, body) {
   const options = body === undefined ? {} : {
     method: 'POST',
@@ -4212,11 +4223,11 @@ async function toggleAddon(key, next) {
   if (!result.ok && result.status === 409) {
     await loadConfig();
     const r2 = await api('/api/config', { version: state.configVersion, config: { [`config.addons.${key}`]: next } });
-    if (r2.ok) { showMessage('Saved; reloading configuration', 'ok'); loadConfig(); await renderAddonMarketplace(); if (state.tab === 'config') await renderConfig(); return; }
+    if (r2.ok) { savedMessage(r2, 'Saved; reloading configuration'); refreshBackups(); loadConfig(); await renderAddonMarketplace(); if (state.tab === 'config') await renderConfig(); return; }
     result = r2;
   }
   if (!result.ok) { showMessage(`Not saved: ${result.data.error}`); return; }
-  showMessage('Saved; reloading configuration', 'ok');
+  savedMessage(result, 'Saved; reloading configuration');
   refreshBackups();
   loadConfig();
   await renderAddonMarketplace();
@@ -4242,7 +4253,7 @@ $('config-save').addEventListener('click', async () => {
     if (finalResult.status === 409) return showMessage(finalResult.data.error + ' (Discard reloads the latest version.)');
     return showMessage(`Not saved: ${finalResult.data.error}`);
   }
-  showMessage('Saved; the display updates within a second', 'ok');
+  savedMessage(finalResult, 'Saved; the display updates within a second');
   refreshBackups();
   loadConfig();
 });
@@ -4303,7 +4314,7 @@ $('save').addEventListener('click', async () => {
     if (result.status === 409) return showMessage(result.data.error + ' (Discard reloads the latest version.)');
     return showMessage(`Not saved: ${result.data.error}`);
   }
-  showMessage('Saved; the display updates within a second', 'ok');
+  savedMessage(result, 'Saved; the display updates within a second');
   refreshBackups();
   loadSettings();
 });
@@ -4325,7 +4336,7 @@ async function loadRaw() {
     if ((state.dirty || state.configDirty) && !confirm('You have unsaved changes that will be lost. Continue?')) return;
     const saved = await api('/api/raw', { version: state.raw.version, text: area.value });
     if (!saved.ok) return showMessage(`Not saved: ${saved.data.error}`);
-    showMessage('Saved; the display updates within a second', 'ok');
+    savedMessage(saved, 'Saved; the display updates within a second');
     refreshBackups();
     state.model = null;
     setDirty(false);
@@ -4383,6 +4394,15 @@ async function refreshBackups() {
   if (!list || !empty) return;
   const r = await api('/api/backups');
   const backups = (r.ok && r.data && Array.isArray(r.data.backups)) ? r.data.backups : [];
+  const note = $('backup-note');
+  if (note) {
+    note.replaceChildren();
+    if (r.ok && r.data && r.data.backup_attempted && r.data.backup_ok === false) {
+      note.appendChild(el('div', { class: 'banner warn' },
+        `Automatic backup failed on the last save: ${r.data.backup_error || 'unknown'} `,
+        el('span', {}, 'The settings were saved, but there is no restore point for that change.')));
+    }
+  }
   if (!r.ok) {
     list.replaceChildren();
     list.classList.add('hidden');
@@ -4576,11 +4596,12 @@ async function renderDiagnostics() {
   const backupView = el('pre', { class: 'view hidden', id: 'backup-view' });
   const backupList = el('ul', { class: 'backups', id: 'backup-list' });
   const backupEmpty = el('div', { id: 'backup-empty', class: 'muted', style: 'margin: 0' });
+  const backupNote = el('div', { id: 'backup-note' });
   const section4 = el('div', { class: 'card' },
     el('div', { class: 'section-title' }, 'Backups'),
     el('h3', {}, 'Restore or inspect saved settings'),
     el('p', { class: 'muted small', style: 'margin: 0' }, 'A copy is kept automatically before every change (latest 30). Restore creates a backup of the current file first.'),
-    backupEmpty, backupList, backupView);
+    backupNote, backupEmpty, backupList, backupView);
 
   // ---- Schedule validation: will today's games actually fire? ----
   const valS = state.status;

@@ -323,16 +323,28 @@ StoreStatus SettingsStore::save_locked(const std::string &text,
   }
   if (text == current) {
     *new_version = version;
+    // Nothing changed: no backup is needed. Leave last_backup_ok_/error
+    // describing the last save that actually changed the file.
+    last_backup_attempted_ = false;
     return StoreStatus::OK;
   }
   st = validate_locked(text, err);
   if (st != StoreStatus::OK)
     return st;
+  last_backup_attempted_ = true;
+  last_backup_ok_ = false;
+  last_backup_error_.clear();
+  if (err)
+    err->clear();
   if (!backup_locked(err)) {
+    last_backup_error_ = err ? *err : "unknown";
     // Backup failure is non-fatal — settings can still be saved without
     // a rolling backup. Log a warning but continue with the atomic write.
     ESP_LOGW(TAG, "backup directory unavailable (%s); saving settings without backup",
              err ? err->c_str() : "unknown");
+  } else {
+    last_backup_ok_ = true;
+    last_backup_error_.clear();
   }
   // ---- atomic write: write to a temporary file, then rename ----
   // This guarantees that the settings file never disappears mid-write,

@@ -115,6 +115,25 @@ std::uint64_t inode_of(const stdfs::path &p) {
 }
 #endif
 
+// Wraps a StoreFs and fails only backup copies, simulating an unwritable
+// backup directory while the settings file itself stays writable.
+class NoCopyStoreFs : public StoreFs {
+ public:
+  explicit NoCopyStoreFs(StoreFs *inner) : inner_(inner) {}
+  bool read_bytes(const std::string &path, std::string *out) override { return inner_->read_bytes(path, out); }
+  bool write_bytes(const std::string &path, const std::string &data) override { return inner_->write_bytes(path, data); }
+  bool exists(const std::string &path) override { return inner_->exists(path); }
+  bool remove(const std::string &path) override { return inner_->remove(path); }
+  bool rename(const std::string &from, const std::string &to) override { return inner_->rename(from, to); }
+  bool copy(const std::string &, const std::string &) override { return false; }
+  bool mkdir_p(const std::string &path) override { return inner_->mkdir_p(path); }
+  bool list_files(const std::string &dir, std::vector<std::string> *names) override { return inner_->list_files(dir, names); }
+  bool file_size(const std::string &path, uint64_t *size) override { return inner_->file_size(path, size); }
+
+ private:
+  StoreFs *inner_;
+};
+
 }  // namespace
 
 TEST_CASE ("file_version is sha256hex[:16]") {
@@ -289,4 +308,39 @@ TEST_CASE ("backup mtime parsed from filename stamp") {
   CHECK(list[0].name == crafted);
   CHECK(list[0].size == 1);
   CHECK(list[0].mtime == 0);  // 1970-01-01T00:00:00Z
+}
+
+TEST_CASE("save reports a failed backup but still writes settings") {
+  TempSettingsCase tc;
+  std::string text, version, err;
+  REQUIRE(tc.read(&text, &version) == StoreStatus::OK);
+
+  NoCopyStoreFs failing(tc.fs.get());
+  SettingsStore store(&failing, tc.settings_path.string(), 3);
+  const std::string changed = flip_enabled(text, false);
+  std::string new_version;
+  REQUIRE(store.save(changed, &version, &new_version, &err) == StoreStatus::OK);
+  CHECK(store.last_backup_attempted() == true);
+  CHECK(store.last_backup_ok() == false);
+  CHECK(!store.last_backup_error().empty());
+
+  // The settings themselves were still written; only the backup was skipped.
+  std::string check_text, check_version;
+  REQUIRE(store.read(&check_text, &check_version, &err) == StoreStatus::OK);
+  CHECK(check_text == changed);
+  std::vector<BackupInfo> list;
+  REQUIRE(store.backups(&list, &err) == StoreStatus::OK);
+  CHECK(list.empty());
+}
+
+TEST_CASE("save records a successful backup") {
+  TempSettingsCase tc;
+  std::string text, version, err;
+  REQUIRE(tc.read(&text, &version) == StoreStatus::OK);
+  const std::string changed = flip_enabled(text, false);
+  std::string new_version;
+  REQUIRE(tc.save(changed, &version, &new_version) == StoreStatus::OK);
+  CHECK(tc.store->last_backup_attempted() == true);
+  CHECK(tc.store->last_backup_ok() == true);
+  CHECK(tc.store->last_backup_error().empty());
 }

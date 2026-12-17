@@ -447,6 +447,16 @@ ApiResponse PiTimerApi::get_settings() {
   return from_document(doc);
 }
 
+// Append the automatic-backup result of the save that just happened. A
+// failed backup is non-fatal for the settings write, but the web editor must
+// never show a plain "Saved" when the change has no restore point.
+static void add_backup_result(JsonDocument &doc, SettingsStore *store) {
+  doc["backup_attempted"] = store->last_backup_attempted();
+  doc["backup_ok"] = store->last_backup_ok();
+  if (!store->last_backup_ok())
+    doc["backup_error"] = store->last_backup_error();
+}
+
 ApiResponse PiTimerApi::put_settings(JsonObjectConst data) {
   ScheduleModel model;
   std::string err;
@@ -471,6 +481,7 @@ ApiResponse PiTimerApi::put_settings(JsonObjectConst data) {
   JsonDocument doc;
   doc["ok"] = true;
   doc["version"] = new_version;
+  add_backup_result(doc, engine_->get_store());
   return from_document(doc);
 }
 
@@ -491,6 +502,7 @@ ApiResponse PiTimerApi::set_enabled(JsonObjectConst data) {
   JsonDocument doc;
   doc["ok"] = true;
   doc["version"] = new_version;
+  add_backup_result(doc, engine_->get_store());
   return from_document(doc);
 }
 
@@ -520,6 +532,7 @@ ApiResponse PiTimerApi::put_raw(JsonObjectConst data) {
   JsonDocument doc;
   doc["ok"] = true;
   doc["version"] = new_version;
+  add_backup_result(doc, engine_->get_store());
   return from_document(doc);
 }
 
@@ -555,6 +568,16 @@ ApiResponse PiTimerApi::get_backups() {
     obj["size"] = info.size;
     obj["mtime"] = info.mtime;
   }
+  SettingsStore *store = engine_->get_store();
+  if (store == nullptr) {
+    doc["backup_attempted"] = false;
+    doc["backup_ok"] = true;
+  } else {
+    doc["backup_attempted"] = store->last_backup_attempted();
+    doc["backup_ok"] = store->last_backup_ok();
+    if (!store->last_backup_ok())
+      doc["backup_error"] = store->last_backup_error();
+  }
   return from_document(doc);
 }
 
@@ -589,6 +612,7 @@ ApiResponse PiTimerApi::restore(JsonObjectConst data) {
   JsonDocument doc;
   doc["ok"] = true;
   doc["version"] = new_version;
+  add_backup_result(doc, engine_->get_store());
   return from_document(doc);
 }
 
@@ -734,6 +758,7 @@ ApiResponse PiTimerApi::quick_start(JsonObjectConst data) {
   JsonDocument doc;
   doc["ok"] = true;
   doc["version"] = new_version;
+  add_backup_result(doc, engine_->get_store());
   entry_into_json(doc["entry"].to<JsonObject>(), added);
   doc["buzzer_time"] = trim_spaces(curling_engine::format_time(added.buzzer));
   return from_document(doc);
@@ -763,6 +788,7 @@ ApiResponse PiTimerApi::cancel_quick_start(JsonObjectConst data) {
   JsonDocument doc;
   doc["ok"] = true;
   doc["version"] = new_version;
+  add_backup_result(doc, engine_->get_store());
   return from_document(doc);
 }
 
@@ -1259,6 +1285,7 @@ ApiResponse PiTimerApi::post_config(JsonObjectConst data) {
   JsonDocument doc;
   doc["ok"] = true;
   doc["version"] = new_version;
+  add_backup_result(doc, engine_->get_store());
   return from_document(doc);
 }
 
@@ -1409,6 +1436,7 @@ ApiResponse PiTimerApi::post_leagues(JsonObjectConst data) {
   JsonDocument doc;
   doc["ok"] = true;
   doc["version"] = new_version;
+  add_backup_result(doc, engine_->get_store());
   return from_document(doc);
 }
 
