@@ -234,7 +234,7 @@ input, select, textarea {
 input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 input[type="number"] { -moz-appearance: textfield; }
 input:focus, select:focus, textarea:focus {
-  outline: none; border-color: rgba(34,211,238,0.55);
+  outline: none; border-color: rgba(34,211,238,0.35);
   box-shadow: 0 0 0 3px rgba(20,184,166,0.18); background: rgba(0,0,0,0.3);
 }
 /* Dark dropdown: select needs explicit dark background + light text so the
@@ -663,16 +663,16 @@ pre.view { overflow: auto; max-height: 55vh; border-radius: 14px; padding: 12px;
 }
 .detect-chip.warn .dot { box-shadow: 0 0 10px rgba(251, 191, 36, 0.6); }
 .detect-chip.checking {
-  background: rgba(59, 130, 246, 0.14);
-  color: #bfdbfe;
-  border-color: rgba(59, 130, 246, 0.4);
+  background: rgba(255,255,255,0.08);
+  color: var(--muted);
+  border-color: var(--border);
 }
 .detect-chip.checking .dot {
-  animation: detectPulse 1.2s ease-in-out infinite;
+  animation: detectPulse 0.8s ease-in-out infinite;
 }
 @keyframes detectPulse {
-  0%, 100% { opacity: 0.45; transform: scale(1); }
-  50% { opacity: 0.95; transform: scale(1.25); }
+  0%, 100% { opacity: 0.7; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.1); }
 }
 
 /* Re-detect icon button — subtle, only for auto-addons awaiting detection */
@@ -2203,7 +2203,7 @@ function renderStatus() {
   if (!s) return;
   if (state.fsMode && !state.forceRender) { tick(); return; }
   state.forceRender = false;
-  if (!document.getElementById('status-now')) root.replaceChildren(el('div', { id: 'status-now' }), el('div', { id: 'status-today' }));
+  if (!document.getElementById('status-now')) root.replaceChildren(el('div', { id: 'status-now', style: 'background:var(--bg);min-height:1px;contain:paint' }), el('div', { id: 'status-today', style: 'background:var(--bg);min-height:1px;contain:paint' }));
   if (quickForm) quickForm.classList.toggle('hidden', !s.valid);
   if (!s.valid) {
     $('status-now').replaceChildren(el('div', { class: 'card' },
@@ -2260,7 +2260,7 @@ function renderStatus() {
   }
   let mirror = document.getElementById('display-mirror');
   if (!mirror) {
-    mirror = el('div', { id: 'display-mirror', class: 'display-mirror', style: 'background:#000;color:#fff;position:relative;overflow:hidden;width:100%;max-width:100%;aspect-ratio:16/9;margin:0 auto' });
+    mirror = el('div', { id: 'display-mirror', class: 'display-mirror', style: 'background:#000;color:#fff;position:relative;overflow:hidden;width:100%;max-width:100%;aspect-ratio:16/9;margin:0 auto;contain:paint' });
   }
   const mirrorWrap = el('div', { style: 'grid-column: 1 / -1; max-width: 100%; margin: 0 0 10px' },
     el('div', { class: 'mirror-header', style: 'display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px' },
