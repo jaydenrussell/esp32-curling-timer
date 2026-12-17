@@ -252,3 +252,24 @@ TEST_CASE("generated web UI header carries the progress-bar fix release stamp") 
   CHECK(embedded.find("progress-end-fill") == std::string::npos);
   CHECK(embedded.find(stamped) != std::string::npos);
 }
+
+TEST_CASE("web UI refreshes the backups list after saves") {
+  const std::string root = repo_root();
+  const std::string html = strip_cr(read_file(root + "/external_components/web_editor/web_ui.html"));
+  REQUIRE(!html.empty());
+
+  // Stable ids let the list be updated in place instead of re-rendering the tab.
+  CHECK(html.find("id: 'backup-list'") != std::string::npos);
+  CHECK(html.find("id: 'backup-empty'") != std::string::npos);
+  CHECK(html.find("id: 'backup-view'") != std::string::npos);
+
+  // A save creates a backup but does not re-render Diagnostics, so every
+  // successful save path must refresh the list or it stays "No backups yet."
+  CHECK(html.find("showMessage('Saved; the display updates within a second', 'ok');\n  refreshBackups();") != std::string::npos);  // settings
+  CHECK(html.find("showMessage('Saved; the display updates within a second', 'ok');\n    refreshBackups();") != std::string::npos);  // raw YAML
+  CHECK(html.find("showMessage('Saved; reloading configuration', 'ok');\n  refreshBackups();") != std::string::npos);  // config
+
+  // A failed listing must not masquerade as an empty backup set.
+  CHECK(html.find("Couldn't load backups") != std::string::npos);
+  CHECK(html.find("'No backups yet.'") != std::string::npos);
+}

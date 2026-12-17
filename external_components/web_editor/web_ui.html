@@ -4217,6 +4217,7 @@ async function toggleAddon(key, next) {
   }
   if (!result.ok) { showMessage(`Not saved: ${result.data.error}`); return; }
   showMessage('Saved; reloading configuration', 'ok');
+  refreshBackups();
   loadConfig();
   await renderAddonMarketplace();
   if (state.tab === 'config') await renderConfig();
@@ -4242,6 +4243,7 @@ $('config-save').addEventListener('click', async () => {
     return showMessage(`Not saved: ${finalResult.data.error}`);
   }
   showMessage('Saved; the display updates within a second', 'ok');
+  refreshBackups();
   loadConfig();
 });
 $('config-discard').addEventListener('click', () => { if (confirm('Discard your unsaved config changes?')) loadConfig(); });
@@ -4302,6 +4304,7 @@ $('save').addEventListener('click', async () => {
     return showMessage(`Not saved: ${result.data.error}`);
   }
   showMessage('Saved; the display updates within a second', 'ok');
+  refreshBackups();
   loadSettings();
 });
 $('discard').addEventListener('click', () => { if (confirm('Discard your unsaved changes?')) loadSettings(); });
@@ -4323,6 +4326,7 @@ async function loadRaw() {
     const saved = await api('/api/raw', { version: state.raw.version, text: area.value });
     if (!saved.ok) return showMessage(`Not saved: ${saved.data.error}`);
     showMessage('Saved; the display updates within a second', 'ok');
+    refreshBackups();
     state.model = null;
     setDirty(false);
     loadRaw();
@@ -4351,6 +4355,54 @@ async function loadRaw() {
 
 // ---- history --------------------------------------------------------------
 // ---- diagnostics tab -------------------------------------------------------
+function backupRow(b, view) {
+  return el('li', {},
+    el('span', {}, new Date(b.mtime * 1000).toLocaleString()),
+    el('button', { class: 'btn', onclick: async () => {
+      const got = await api('/api/backups/' + encodeURIComponent(b.name));
+      if (!got.ok) return showMessage((got.data && got.data.error) || 'Failed to load backup', 'bad');
+      view.textContent = got.data.text; view.classList.remove('hidden'); view.scrollIntoView({ behavior: 'smooth' });
+    } }, icon('eye'), 'View'),
+    el('button', { class: 'btn', onclick: async () => {
+      if (!confirm('Restore the settings from ' + new Date(b.mtime * 1000).toLocaleString() + '? The current file is backed up first.')) return;
+      const raw = await api('/api/raw');
+      if (!raw.ok) return showMessage((raw.data && raw.data.error) || 'Failed to read settings', 'bad');
+      const restored = await api('/api/restore', { name: b.name, version: raw.data.version });
+      if (!restored.ok) return showMessage('Not restored: ' + ((restored.data && restored.data.error) || 'unknown'), 'bad');
+      showMessage('Restored; the display updates within a second', 'ok');
+      state.model = null; setDirty(false); renderDiagnostics();
+    } }, icon('restore'), 'Restore'));
+}
+
+// Re-fetch /api/backups and update the list in place. Saves create a backup
+// but do not re-render the Diagnostics tab, so the list would otherwise stay
+// stale ("No backups yet.") until the page is reloaded.
+async function refreshBackups() {
+  const list = $('backup-list');
+  const empty = $('backup-empty');
+  if (!list || !empty) return;
+  const r = await api('/api/backups');
+  const backups = (r.ok && r.data && Array.isArray(r.data.backups)) ? r.data.backups : [];
+  if (!r.ok) {
+    list.replaceChildren();
+    list.classList.add('hidden');
+    empty.replaceChildren(
+      el('span', {}, `Couldn't load backups (${r.status || 'network'}). `),
+      el('button', { class: 'btn sm', onclick: refreshBackups }, 'Retry'));
+    return;
+  }
+  if (backups.length) {
+    list.classList.remove('hidden');
+    list.replaceChildren(...backups.map((b) => backupRow(b, $('backup-view'))));
+    empty.replaceChildren();
+    empty.classList.add('hidden');
+  } else {
+    list.replaceChildren();
+    list.classList.add('hidden');
+    empty.replaceChildren(el('span', {}, 'No backups yet.'));
+  }
+}
+
 async function renderDiagnostics() {
   const root = $('diagnostics-mount');
   if (!root) return; // Settings tab not rendered yet
@@ -4521,31 +4573,14 @@ async function renderDiagnostics() {
       el('a', { class: 'btn', href: '/api/logs', target: '_blank', rel: 'noopener' }, 'Download logs'),
       el('label', { style: 'min-width: 180px' }, 'Log level', levelSelect)));
 
-  const backupsRes = await api('/api/backups');
-  const backups = (backupsRes.ok && backupsRes.data && Array.isArray(backupsRes.data.backups)) ? backupsRes.data.backups : [];
-  const backupView = el('pre', { class: 'view hidden' });
-  const backupList = el('ul', { class: 'backups' }, backups.map((b) => el('li', {},
-    el('span', {}, new Date(b.mtime * 1000).toLocaleString()),
-    el('button', { class: 'btn', onclick: async () => {
-      const got = await api('/api/backups/' + encodeURIComponent(b.name));
-      if (!got.ok) return showMessage((got.data && got.data.error) || 'Failed to load backup', 'bad');
-      backupView.textContent = got.data.text; backupView.classList.remove('hidden'); backupView.scrollIntoView({ behavior: 'smooth' });
-    } }, icon('eye'), 'View'),
-    el('button', { class: 'btn', onclick: async () => {
-      if (!confirm('Restore the settings from ' + new Date(b.mtime * 1000).toLocaleString() + '? The current file is backed up first.')) return;
-      const raw = await api('/api/raw');
-      if (!raw.ok) return showMessage((raw.data && raw.data.error) || 'Failed to read settings', 'bad');
-      const restored = await api('/api/restore', { name: b.name, version: raw.data.version });
-      if (!restored.ok) return showMessage('Not restored: ' + ((restored.data && restored.data.error) || 'unknown'), 'bad');
-      showMessage('Restored; the display updates within a second', 'ok');
-      state.model = null; setDirty(false); renderDiagnostics();
-    } }, icon('restore'), 'Restore'))));
+  const backupView = el('pre', { class: 'view hidden', id: 'backup-view' });
+  const backupList = el('ul', { class: 'backups', id: 'backup-list' });
+  const backupEmpty = el('div', { id: 'backup-empty', class: 'muted', style: 'margin: 0' });
   const section4 = el('div', { class: 'card' },
     el('div', { class: 'section-title' }, 'Backups'),
     el('h3', {}, 'Restore or inspect saved settings'),
     el('p', { class: 'muted small', style: 'margin: 0' }, 'A copy is kept automatically before every change (latest 30). Restore creates a backup of the current file first.'),
-    backups.length ? backupList : el('p', { class: 'muted', style: 'margin:0' }, 'No backups yet.'),
-    backupView);
+    backupEmpty, backupList, backupView);
 
   // ---- Schedule validation: will today's games actually fire? ----
   const valS = state.status;
@@ -4669,6 +4704,7 @@ async function renderDiagnostics() {
       el('div', {}, el('div', { class: 'section-title' }, 'Diagnostics'), el('h3', {}, 'Display, time, and logs')),
       el('span', { class: 'pill' }, 'Troubleshooting')),
     el('div', { class: 'stack' }, section0, sectionMT, section1, section2, section3, section4));
+  refreshBackups();
 }
 
 function openLeagueModal(league, leagues, onSaved) {
