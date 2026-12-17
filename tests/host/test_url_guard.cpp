@@ -1,8 +1,8 @@
 #include "doctest.h"
 
-#include "../../external_components/calendar_import/url_guard.h"
+#include <string>
 
-using esphome::calendar_import::url_allowed;
+#include "../../external_components/calendar_import/url_guard.h"
 
 TEST_CASE ("url_allowed rejects non-http(s) schemes") {
   CHECK_FALSE(url_allowed("ftp://example.com/"));

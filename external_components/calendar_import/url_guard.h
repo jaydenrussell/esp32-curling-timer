@@ -21,7 +21,12 @@ inline bool url_allowed(const std::string &url) {
     host = host.substr(0, colon);
   if (host.empty())
     return false;
-  if (host == "localhost" || host == "127.0.0.1" || host == "::1")
+  if (host == "localhost" || host == "localhost.localdomain" ||
+      host == "ip6-localhost" || host == "ip6-loopback" ||
+      host == "127.0.0.1" || host == "::1")
+    return false;
+  // mDNS/.local names are reserved for the local link; never fetch them.
+  if (host.size() > 6 && host.compare(host.size() - 6, 6, ".local") == 0)
     return false;
   if (host.rfind("127.", 0) == 0)
     return false;

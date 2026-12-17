@@ -112,7 +112,11 @@ TEST_CASE("web quick picks: persistence and completed-message payload are wired"
   CHECK(html.find("localStorage.setItem(QUICK_PRESET_STORAGE_KEY") != std::string::npos);
   CHECK(html.find("const renderQuickPicks = () =>") != std::string::npos);
   CHECK(html.find("Save as quick pick") != std::string::npos);
-  CHECK(html.find("Reset quick picks") != std::string::npos);
+  // Reset was removed from the quick picks card; deleting a built-in hides it
+  // locally until site data is cleared, and the note below documents that.
+  CHECK(html.find("Reset quick picks") == std::string::npos);
+  CHECK(html.find("Quick picks are stored in this browser.") != std::string::npos);
+  CHECK(html.find("clearing this site's data restores the built-in presets") != std::string::npos);
   // The confusing "Completed Message" field was removed from the shared form;
   // presets no longer capture or apply a per-preset completion message.
   CHECK(html.find("'aria-label': 'Completed message'") == std::string::npos);
