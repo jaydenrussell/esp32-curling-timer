@@ -2505,11 +2505,12 @@ function renderStatus() {
     ? rawName.slice(0, MAX_NAME_CHARS - 1) + '\u2026'
     : rawName;
 
-  // Date and time columns never shrink below their content size (no
-  // min-width: 0) so they always display fully. Only the center name
-  // column is allowed to shrink (min-width: 0) and scale down.
+  // Date and time columns size to their natural content width (no max-width,
+  // no overflow clipping) so they NEVER truncate — they always display fully.
+  // Only the center name column (min-width: 0) shrinks and scales down via
+  // fitFooterName() to fit whatever remains.
   if (sm.show_date_time && sm.date_text) {
-    const d = el('div', { style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; max-width: 40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;` }, sm.date_text);
+    const d = el('div', { style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; white-space:nowrap;` }, sm.date_text);
     footerRow.append(d);
   } else footerRow.append(el('div'));
   if (sm.show_game_name && displayName) {
@@ -2517,7 +2518,7 @@ function renderStatus() {
     footerRow.append(nameDiv);
   } else footerRow.append(el('div'));
   if (sm.show_date_time && sm.time_text) {
-    const t = el('div', { id: 'mirror-footer-time', style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:right; max-width: 40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;` }, mirrorClockText());
+    const t = el('div', { id: 'mirror-footer-time', style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:right; white-space:nowrap;` }, mirrorClockText());
     footerRow.append(t);
   } else footerRow.append(el('div'));
   if (footerRow.childElementCount) stage.append(footerRow);
