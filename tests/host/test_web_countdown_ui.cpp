@@ -92,7 +92,7 @@ TEST_CASE("web mirror: countdown colon flashes each second when pregame blink en
   REQUIRE(!html.empty());
   html = strip_cr(html);
 
-  const size_t wag = html.find("const colons = mc.querySelectorAll('.cd-colon')");
+  const size_t wag = html.find("const colons = mc2.querySelectorAll('.cd-colon')");
   REQUIRE(wag != std::string::npos);
   const size_t wag_end = html.find("\n          }", wag);
   REQUIRE(wag_end != std::string::npos);
@@ -139,7 +139,8 @@ TEST_CASE("generated web UI header is release-stamped and browser-safe") {
   // and carry the same release stamp, not just the HTML template.
   CHECK(embedded == expected);
   CHECK(embedded.find("function browserCountdown(") != std::string::npos);
-  CHECK(embedded.find("mc.textContent = browserCountdown(s.countdown);") != std::string::npos);
+  CHECK(embedded.find("mc2.textContent = browserCountdown(s.countdown);") != std::string::npos);
+  CHECK(embedded.find("mc2.textContent = s.countdown;") == std::string::npos);
   CHECK(embedded.find("\xCB\xB8") == std::string::npos);
 }
 
@@ -206,14 +207,20 @@ TEST_CASE("fuzzy-display fixes are applied (audit C1/C3)") {
 
   const std::string lt = strip_cr(read_file(root + "/external_components/lt8912b/lt8912b.cpp"));
   REQUIRE(!lt.empty());
-  // C1: DMA2D stays OFF (it caused a blue flash regression); the fuzzy fix is
-  // execute_from_psram: false above.
-  CHECK(lt.find(".use_dma2d = false") != std::string::npos);
-  // C3: HDMI re-detect reset is serialized against the in-flight DMA AND
-  // debounced so a flapping is_ready() can't cause a blue flash.
-  CHECK(lt.find("xSemaphoreTake(this->io_lock_, pdMS_TO_TICKS(200))") != std::string::npos);
+  // C1: DMA2D is not enabled. The field was removed in newer ESP-IDF; the
+  // comment records the blue-flash regression that motivated the revert. The
+  // fuzzy fix is execute_from_psram: false above.
+  CHECK(lt.find("// NOTE: use_dma2d field removed in newer ESP-IDF.") != std::string::npos);
+  CHECK(lt.find(".use_dma2d = false") == std::string::npos);
+  // C3: HDMI re-detect is debounced (a flapping is_ready() can't trigger a
+  // reset/blue flash) and frame writes are serialized against the in-flight
+  // DSI transfer with a bounded lock timeout.
+  CHECK(lt.find("xSemaphoreTake(this->io_lock_, pdMS_TO_TICKS(100))") != std::string::npos);
   CHECK(lt.find("HDMI_READY_DEBOUNCE") != std::string::npos);
   CHECK(lt.find("hdmi_ready_count_") != std::string::npos);
+  // The old unconditional re-init on signal regain is gone (it caused the
+  // blue flash); a (re)connect only marks the frame dirty.
+  CHECK(lt.find("do NOT re-init the panel") != std::string::npos);
   // L1: the unused 2.76 MB framebuffer is not pre-allocated under LVGL.
   CHECK(lt.find("#if !defined(USE_LVGL)") != std::string::npos);
 }

@@ -113,16 +113,17 @@ TEST_CASE("web mirror: one white progress pill replaces the per-end bar stack") 
   CHECK(html.find("progress-end-fill") == std::string::npos);
   CHECK(html.find("progress-seg") == std::string::npos);
 
-  // HDMI geometry: 85px pill, 8px black frame, 24px radius, white track.
+  // HDMI geometry: 110px pill (8px black frame, 24px radius, white track).
+  // Both the CSS fallback and the inline style were raised 5px in bb8761d.
   const size_t css = html.find(".progress-end-bar {");
   REQUIRE(css != std::string::npos);
   const std::string bar_rule = html.substr(css, html.find('\n', css) - css);
-  CHECK(bar_rule.find("height: 105px") != std::string::npos);
+  CHECK(bar_rule.find("height: 110px") != std::string::npos);
   CHECK(bar_rule.find("background: #fff") != std::string::npos);
   CHECK(bar_rule.find("border: 8px solid #000") != std::string::npos);
   CHECK(bar_rule.find("border-radius: 24px") != std::string::npos);
   CHECK(bar_rule.find("rgba(") == std::string::npos);
-  CHECK(html.find("height:${px(130)}px") != std::string::npos);
+  CHECK(html.find("height:${px(135)}px") != std::string::npos);
 
   // The centre block reserves the web UI progress pill (bottom 89px, height 130px) plus a gap.
   CHECK(html.find("px(89 + 130 + 13)") != std::string::npos);

@@ -277,8 +277,12 @@ TEST_CASE ("live file stays readable after save") {
 TEST_CASE ("backup mtime parsed from filename stamp") {
   TempSettingsCase tc;
   std::error_code ec;
+  // Backups live in <settings dir>/backups (see SettingsStore::backup_dir_),
+  // not beside the live settings file.
+  const stdfs::path backup_dir = tc.dir / "backups";
+  stdfs::create_directories(backup_dir, ec);
   const std::string crafted = "pitimer_settings-19700101-000000-000001.yml";
-  std::ofstream(tc.dir / crafted, std::ios::binary) << "x";
+  std::ofstream(backup_dir / crafted, std::ios::binary) << "x";
   std::vector<BackupInfo> list;
   REQUIRE(tc.backups(&list) == StoreStatus::OK);
   REQUIRE(list.size() == 1);
