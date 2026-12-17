@@ -251,7 +251,22 @@ label { display: block; font-size: 12px; color: var(--muted); margin: 0 0 6px; f
 label.check { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: var(--text); font-weight: 500; }
 label.check input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--primary); }
 .field { margin: 0 0 10px; }
+/* Stacked field — label above field, both left aligned. Use instead of inline
+   label+field in row-actions on mobile-constrained cards. */
+.field-stacked { display: flex; flex-direction: column; gap: 4px; margin: 0 0 10px; width: 100%; }
+.field-stacked > label { margin: 0; font-size: 11px; }
+/* Pillbox + field row — pillbox left, text field right. Both left-aligned
+   within their own halves; the field stretches to fill. */
+.field-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 10px; width: 100%; }
+.field-row > .check-toggle { flex-shrink: 0; }
+.field-row > .field, .field-row > input, .field-row > select { flex: 1; min-width: 0; margin: 0; }
 .row-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 6px; }
+/* Mobile first — stack row-actions children vertically on narrow screens */
+@media (max-width: 640px) {
+  .row-actions { flex-direction: column; align-items: stretch; gap: 8px; }
+  .row-actions > * { width: 100%; }
+  .row-actions > .check-toggle { width: auto; flex-shrink: 0; }
+}
 .duration { display: flex; align-items: center; gap: 8px; }
 .duration input { width: 8ch; min-width: 76px; }
 /* Every numeric field gets a visible +/- control (native spinners are hidden
@@ -360,6 +375,13 @@ details.fold.sched-upcoming > summary .section-title { font-size: 14px; }
 .league-list { border-radius: var(--radius-md); overflow: hidden; }
 .league-row { display: grid; grid-template-columns: 28px 1fr auto auto auto; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 13px; background: transparent; box-shadow: none; }
 .league-row:last-child { border-bottom: 0; }
+/* Mobile first — stack league row vertically on narrow screens */
+@media (max-width: 640px) {
+  .league-row { display: flex; flex-direction: column; gap: 6px; align-items: start; }
+  .league-row > * { grid-column: auto; width: 100%; }
+  .league-row > .btn.icon { align-self: flex-end; width: auto; }
+  .league-row > .pill.quick { align-self: flex-start; }
+}
 .entry {
   display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 10px;
   padding: 14px; border-radius: var(--radius-md); margin-bottom: 10px; align-items: start;
@@ -372,6 +394,14 @@ details.fold.sched-upcoming > summary .section-title { font-size: 14px; }
 .entry .name input { flex: 1; }
 .entry .more { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 8px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08); }
 .entry label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+/* Mobile first — stack entry vertically on narrow screens */
+@media (max-width: 640px) {
+  .entry { display: flex; flex-direction: column; gap: 10px; }
+  .entry .name { order: -1; margin-top: 0; padding-top: 0; border-top: none; }
+  .entry .league, .entry .start, .entry .buzzer, .entry .actions { grid-column: auto; width: 100%; }
+  .entry .more { display: flex; flex-direction: column; gap: 8px; }
+  .entry .more > .field-stacked { width: 100%; }
+}
 
 details.fold { padding: 0; margin: 0 0 12px; border-radius: var(--radius-md); overflow: hidden; }
 details.fold > summary { display: flex; align-items: center; gap: 10px; padding: 14px 16px; cursor: pointer; list-style: none; background: rgba(255,255,255,0.04); font-weight: 700; font-size: 14px; color: var(--text-strong); }
@@ -1243,7 +1273,7 @@ function renderTabs() {
        el('span', { class: 'label' }, title))));
 }
 
-window.addEventListener('resize', () => { renderTabs(); fitMirrorText(); });
+window.addEventListener('resize', () => { renderTabs(); fitMirrorText(); fitFooterName(); });
 async function selectTab(id) {
   state.tab = id;
   renderTabs();
@@ -1627,8 +1657,6 @@ function buildQuickForm(spec = {}) {
   const untimedTotalBtn = toggleBtn(untimedTotalOn, 'Full Game Countdown');
   const replaceBtn = toggleBtn(replaceOn, 'Replace conflicts');
   const manualBtn = toggleBtn(manualOn, 'Manual push-button trigger');
-  const gameOptionsRow = el('div', { class: 'row-actions', style: 'margin: 0; gap: 8px; flex-wrap: wrap' },
-    pregameBtn, paceBtn, showProgressBtn, untimedTotalBtn, replaceBtn, manualBtn);
   // manualBtn is always shown but disabled when pushbutton addon not enabled
   manualBtn.disabled = !isAddonEnabled('pushbutton');
   manualBtn.title = isAddonEnabled('pushbutton') ? '' : 'Enable pushbutton addon in Settings to use manual trigger';
@@ -2059,6 +2087,7 @@ function buildQuickForm(spec = {}) {
       showProgressBtn,
       untimedTotalBtn,
       replaceBtn,
+      manualBtn,
       ...extraToggles),
 
     // Main game settings — field order:
@@ -2467,11 +2496,33 @@ function renderStatus() {
     stage.append(progWrap);
   }
 
-  const footerRow = el('div', { style: `position:absolute; left:${padX}px; right:${padX}px; bottom:${px(4)}px; display:flex; justify-content:space-between; align-items:center;` });
-  if (sm.show_date_time && sm.date_text) footerRow.append(el('div', { style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1;` }, sm.date_text)); else footerRow.append(el('div'));
-  if (sm.show_game_name && sm.game_name) footerRow.append(el('div', { style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:center; flex:1; padding:0 ${px(8)}px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;` }, sm.game_name)); else footerRow.append(el('div', { style: 'flex:1' }));
-  if (sm.show_date_time && sm.time_text) footerRow.append(el('div', { id: 'mirror-footer-time', style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:right;` }, mirrorClockText())); else footerRow.append(el('div'));
+  const footerRow = el('div', { style: `position:absolute; left:${padX}px; right:${padX}px; bottom:${px(4)}px; display:grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center;` });
+  // Character limit for the footer game name as a safety net so extremely
+  // long names are truncated before font-size scaling takes over.
+  const MAX_NAME_CHARS = 48;
+  const rawName = sm.game_name || '';
+  const displayName = rawName.length > MAX_NAME_CHARS
+    ? rawName.slice(0, MAX_NAME_CHARS - 1) + '\u2026'
+    : rawName;
+
+  // Date and time columns never shrink below their content size (no
+  // min-width: 0) so they always display fully. Only the center name
+  // column is allowed to shrink (min-width: 0) and scale down.
+  if (sm.show_date_time && sm.date_text) {
+    const d = el('div', { style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; max-width: 40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;` }, sm.date_text);
+    footerRow.append(d);
+  } else footerRow.append(el('div'));
+  if (sm.show_game_name && displayName) {
+    const nameDiv = el('div', { id: 'mirror-footer-name', 'data-base-font': String(ff), style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:center; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;` }, displayName);
+    footerRow.append(nameDiv);
+  } else footerRow.append(el('div'));
+  if (sm.show_date_time && sm.time_text) {
+    const t = el('div', { id: 'mirror-footer-time', style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:right; max-width: 40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;` }, mirrorClockText());
+    footerRow.append(t);
+  } else footerRow.append(el('div'));
   if (footerRow.childElementCount) stage.append(footerRow);
+
+  if (sm.show_game_name && sm.game_name) fitFooterName();
 
   if (!stage.childElementCount) stage.append(el('div', { style: 'position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#666;' }, '(display idle)'));
   mirror.append(stage);
@@ -2533,6 +2584,10 @@ function tick() {
   const ft = _tickFt;
   if (ft) {
     ft.textContent = mirrorClockText();
+    // Time width changes every second (e.g. "8:00 AM" → "10:00 AM"),
+    // so refit the name font to keep date + name + time from overlapping.
+    const nd = $('mirror-footer-name');
+    if (nd && nd.textContent) fitFooterName();
   }
   if (!_tickBar) _tickBar = document.getElementById('mirror-progress-bar');
   const bar = _tickBar;
@@ -2774,6 +2829,33 @@ function fitText(el, maxFont) {
   const measured = el.scrollWidth || 1;
   const size = Math.max(12, Math.min(maxFont * (avail / measured), maxFont));
   el.style.fontSize = size + 'px';
+}
+
+// fitFooterName: scales the mirror footer game-name font down so the
+// date + name + time footer row never overlaps. Uses CSS grid columns
+// (auto 1fr auto) so side columns can't encroach on the center, then
+// measures the name at base font and shrinks it if it exceeds the
+// remaining center-track width. Minimum floor: 6px.
+function fitFooterName() {
+  const nameDiv = $('mirror-footer-name');
+  const timeDiv = $('mirror-footer-time');
+  if (!nameDiv || !nameDiv.textContent) return;
+  const footerRow = nameDiv.parentElement;
+  if (!footerRow) return;
+  const rowW = footerRow.clientWidth || 0;
+  if (rowW < 10) return;
+  const timeW = timeDiv ? timeDiv.clientWidth || 0 : 0;
+  const dateW = footerRow.children[0] ? footerRow.children[0].clientWidth || 0 : 0;
+  const gap = 12;
+  const availW = Math.max(1, rowW - dateW - timeW - gap * 2 - 16);
+  const ff = Number(nameDiv.dataset.baseFont) || 16;
+  nameDiv.style.fontSize = ff + 'px';
+  let measuredW = nameDiv.scrollWidth || 1;
+  if (measuredW > availW && ff > 6) {
+    const font = Math.max(6, Math.floor(ff * (availW / measuredW) * 0.95));
+    nameDiv.style.fontSize = font + 'px';
+  }
+  nameDiv.dataset.footerFit = String(Number(nameDiv.style.fontSize.replace('px', '')) || ff);
 }
 
 async function launchQuick(payload, options = {}) {
@@ -3123,10 +3205,6 @@ function entryEditor(entries, index, leagues, rerender) {
   };
   endCountInput.onchange = (event) => { endCountInput.value = event.target.value; syncPace(); };
 
-  let manualOn = !!entry.manual_trigger && isAddonEnabled('pushbutton');
-  const manualBtn = toggleBtn(manualOn, 'Manual push-button trigger');
-  manualBtn.onclick = (event) => { const next = !manualOn; manualOn = next; event.target.className = 'check-toggle ' + (next ? 'on' : 'off'); entry.manual_trigger = next; changed(); };
-
   let progressOn = entry.show_progress_through_end === true;
   const progressBtn = toggleBtn(progressOn, 'Show progress through end');
   const skipInput = el('input', { type: 'number', min: 0.1, max: 5, step: 0.1, inputmode: 'decimal', placeholder: '1.4',
@@ -3223,28 +3301,35 @@ function entryEditor(entries, index, leagues, rerender) {
   updateBuzzerEndDisplay();
 
   return el('div', { class: 'entry' },
-    el('div', { class: 'league' }, labelFor('League', leagueSelect)),
-    el('div', { class: 'start' }, labelFor('Start', startTimeInput)),
-    el('div', { class: 'buzzer', style: 'display:flex; align-items:center; gap:12px; flex-wrap:wrap' },
+    // Name row: game name left-aligned, actions right-aligned
+    el('div', { class: 'name' }, labelFor('League name', text('name', 'League name'), 'name'),
+      entry.quick ? el('span', { class: 'pill quick', style: 'align-self: center' }, 'quick') : null),
+    // League — label stacked above field
+    el('div', { class: 'league field-stacked' }, labelFor('League', leagueSelect)),
+    // Start time — label stacked above field
+    el('div', { class: 'start field-stacked' }, labelFor('Start', startTimeInput)),
+    // Buzzer end + duration — pillbox left, field right
+    el('div', { class: 'buzzer field-row' },
       el('span', { style: 'font-size:13px;color:var(--text);font-weight:600' }, 'Game Countdown End: '),
       buzzerEndDisplay,
       el('span', { style: 'font-size:11px;color:var(--text-dim);margin-left:8px' }, 'Duration (min):'),
       durMin),
+    // Delete action
     el('div', { class: 'actions' },
       el('button', { class: 'btn icon danger', type: 'button', title: 'Delete game', onclick: () => { entries.splice(index, 1); changed(); rerender(); } }, '✕')),
-    el('div', { class: 'name' }, labelFor('League name', text('name', 'League name'), 'name'),
-      entry.quick ? el('span', { class: 'pill quick', style: 'align-self: center' }, 'quick') : null),
+    // More options — each field stacked with label above
     el('div', { class: 'more' },
-      pgBtn, pgFields,
-      labelFor('Game Countdown Warning (minutes)', el('input', { type: 'number', min: 0, max: 179, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.countdown_seconds_before != null ? Math.round(entry.countdown_seconds_before / 60) : '', onchange: (event) => { entry.countdown_seconds_before = event.target.value === '' ? null : Math.round(parseInt(event.target.value, 10) * 60) || 0; changed(); } })),
-      el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Minutes before game end when Game Countdown Warning fires. 0 disables.'),
-      labelFor('Header when game completed', text('game_completed', 'default'), 'game_completed'),
-      labelFor('Total ends', endCountInput, 'end_count'),
-      labelFor('Stones per end', el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.stones_per_end != null ? entry.stones_per_end : '', onchange: (event) => { entry.stones_per_end = event.target.value === '' ? null : Math.max(1, parseInt(event.target.value, 10) || 1); changed(); } }), 'stones_per_end'),
-      labelFor('Ends after Game Countdown Warning', el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.untimed_ends != null ? entry.untimed_ends : '', onchange: (event) => { entry.untimed_ends = event.target.value === '' ? null : Math.max(0, parseInt(event.target.value, 10) || 0); changed(); } }), 'untimed_ends'),
-      manualBtn,
-      progressBtn, skipRow,
-      untimedTotalBtn,
+      el('div', { class: 'field-stacked' },
+        el('div', { class: 'field-row', style: 'margin: 0' }, pgBtn, pgFields)),
+      el('div', { class: 'field-stacked' },
+        labelFor('Game Countdown Warning (minutes)', el('input', { type: 'number', min: 0, max: 179, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.countdown_seconds_before != null ? Math.round(entry.countdown_seconds_before / 60) : '', onchange: (event) => { entry.countdown_seconds_before = event.target.value === '' ? null : Math.round(parseInt(event.target.value, 10) * 60) || 0; changed(); } })),
+        el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Minutes before game end when Game Countdown Warning fires. 0 disables.')),
+      el('div', { class: 'field-stacked' }, labelFor('Header when game completed', text('game_completed', 'default'), 'game_completed')),
+      el('div', { class: 'field-stacked' }, labelFor('Total ends', endCountInput, 'end_count')),
+      el('div', { class: 'field-stacked' }, labelFor('Stones per end', el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.stones_per_end != null ? entry.stones_per_end : '', onchange: (event) => { entry.stones_per_end = event.target.value === '' ? null : Math.max(1, parseInt(event.target.value, 10) || 1); changed(); } }), 'stones_per_end')),
+      el('div', { class: 'field-stacked' }, labelFor('Ends after Game Countdown Warning', el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric', placeholder: 'default', value: entry.untimed_ends != null ? entry.untimed_ends : '', onchange: (event) => { entry.untimed_ends = event.target.value === '' ? null : Math.max(0, parseInt(event.target.value, 10) || 0); changed(); } }), 'untimed_ends')),
+      el('div', { class: 'field-stacked' }, progressBtn, skipRow),
+      el('div', { class: 'field-stacked' }, untimedTotalBtn),
       outputsCard));
 }
 
@@ -4577,8 +4662,6 @@ function openLeagueModal(league, leagues, onSaved) {
   // League-specific fields rendered after the preview card (via bottomExtra),
   // keeping the same standardized layout as Quick Game / schedule add-game.
   // The manual-trigger toggle is a pillbox alongside the other game options.
-  const manualBtn = toggleBtn(editLeague.manual_trigger, 'Manual trigger (pushbutton)');
-  manualBtn.onclick = (e) => { editLeague.manual_trigger = !editLeague.manual_trigger; e.target.className = 'check-toggle ' + (editLeague.manual_trigger ? 'on' : 'off'); };
 
   const formatIn = el('input', {
     type: 'text',
@@ -4622,7 +4705,7 @@ function openLeagueModal(league, leagues, onSaved) {
         show_progress_through_end: data.show_progress_through_end,
         total_time_includes_untimed_ends: data.total_time_includes_untimed_ends,
         replace_conflicts: data.replace_conflicts,
-        manual_trigger: editLeague.manual_trigger,
+        manual_trigger: data.manual_trigger,
         start_relays: data.start_relays || [],
         start_duration: data.start_duration || 0,
         middle_relays: data.middle_relays || [],
@@ -4646,7 +4729,6 @@ function openLeagueModal(league, leagues, onSaved) {
     description: editing ? 'Edit existing league settings' : 'Create a new league profile',
     hideQuickPicks: true,
     allowZeroDuration: true,
-    extraToggles: [manualBtn],
     topExtra,
   });
 
@@ -4739,7 +4821,7 @@ async function renderLeagues() {
           lp.manual_trigger && !isAddonEnabled('pushbutton')
             ? el('div', { class: 'muted small' }, 'manual trigger (pushbutton disabled)') : null),
         el('span', { class: 'muted small' }, lp.manual_trigger && isAddonEnabled('pushbutton') ? 'manual' : ''),
-        el('button', { class: 'btn', type: 'button', onclick: () => openLeagueModal(lp, leagues, () => renderLeagues()) }, 'Edit'),
+        el('button', { class: 'btn icon', type: 'button', title: 'Edit league', onclick: () => openLeagueModal(lp, leagues, () => renderLeagues()) }, '✎'),
         el('button', { class: 'btn icon danger', type: 'button', onclick: async () => {
           if (!confirm(`Delete league "${lp.name || ''}"?`)) return;
           const next = leagues.filter((_, i) => i !== idx);
