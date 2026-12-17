@@ -194,9 +194,32 @@ button.btn.primary, .btn-toggle.primary {
 }
 button.btn.primary:hover:not(:disabled), .btn-toggle.primary:hover:not(:disabled) { filter: brightness(1.05); }
 button.btn.danger, .btn-toggle.danger { color: #fecaca; border-color: rgba(248,113,113,0.45); background: rgba(248,113,113,0.08); }
-button.btn.icon { padding: 0; width: 42px; height: 42px; min-height: 42px; border-radius: 12px; }
-button.btn.icon svg { width: 18px; height: 18px; fill: currentColor; }
-button.btn.preset { font-size: 13px; padding: 8px 12px; min-height: 38px; }
+button.btn.icon { padding: 0; width: 42px; height: 42px; min-height: 42px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; }
+button.btn.icon svg { width: 18px; height: 18px; flex: 0 0 auto; fill: currentColor; }
+button.btn.icon.danger { color: #fca5a5; }
+button.btn.icon.danger:hover:not(:disabled) { background: rgba(248,113,113,0.14); border-color: rgba(248,113,113,0.5); }
+button.btn.icon.compact { width: 32px; height: 32px; min-height: 32px; border-radius: 10px; }
+button.btn.icon.compact svg { width: 16px; height: 16px; }
+button.btn.preset { font-size: 13px; padding: 9px 12px; min-height: 42px; }
+
+/* Icon-only action clusters stay inline at every screen size. The pick
+   button in a quick-pick row absorbs the remaining width; edit/delete never
+   drop below it or stack beneath the tap target. */
+.icon-actions { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.quick-pick-list { display: flex; flex-direction: column; gap: 6px; }
+.quick-pick-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.quick-pick-row .btn.preset {
+  flex: 1 1 auto; min-width: 0; justify-content: flex-start; text-align: left;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.quick-pick-row .icon-actions { flex: 0 0 auto; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; }
+.card-head .section-title { margin: 0; }
+.card-head .btn { min-height: 44px; }
+.sched-row { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
+.sched-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; }
+.sched-row .sched-name { flex: 1 1 120px; }
+.sched-row .icon-actions { margin-left: auto; }
 
 /* Modern check-toggle pills: green filled ON with label text; red outline OFF.
    Deliberately NOT the same gradient or sizing as action buttons so they
@@ -370,17 +393,17 @@ body.fs-mode #display-mirror { position: fixed !important; top: 50% !important; 
 .log-verdict.warn { color: var(--warn, #f59e0b); }
 .log-verdict.bad { color: var(--bad); }
 .log-actions { display: flex; gap: 6px; }
-.log-actions .btn.icon { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 details.fold.sched-upcoming > summary .section-title { font-size: 14px; }
 .league-list { border-radius: var(--radius-md); overflow: hidden; }
-.league-row { display: grid; grid-template-columns: 28px 1fr auto auto auto; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 13px; background: transparent; box-shadow: none; }
+.league-row { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 13px; background: transparent; box-shadow: none; }
 .league-row:last-child { border-bottom: 0; }
-/* Mobile first — stack league row vertically on narrow screens */
+.league-info { flex: 1 1 220px; min-width: 0; }
+/* Mobile first — keep the row compact; the action cluster stays attached and
+   wraps as a unit rather than stacking each button on its own line. */
 @media (max-width: 640px) {
-  .league-row { display: flex; flex-direction: column; gap: 6px; align-items: start; }
-  .league-row > * { grid-column: auto; width: 100%; }
-  .league-row > .btn.icon { align-self: flex-end; width: auto; }
-  .league-row > .pill.quick { align-self: flex-start; }
+  .league-row { flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  .league-row > * { width: auto; }
+  .league-row > .icon-actions { margin-left: auto; }
 }
 .entry {
   display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 10px;
@@ -944,6 +967,30 @@ function el(tag, props, ...children) {
     }
   }
   return node;
+}
+// Single icon set for all UI actions. Icons inherit currentColor, so edit and
+// delete buttons share the same size, weight and hover treatment everywhere.
+const ICON_PATHS = {
+  edit: 'M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z',
+  delete: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
+  plus: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
+  save: 'M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm3-16H5v5h7V3z',
+  eye: 'M12 4.5C7 4.5 2.7 7.6 1 12c1.7 4.4 6 7.5 11 7.5s9.3-3.1 11-7.5c-1.7-4.4-6-7.5-11-7.5zm0 12.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  restore: 'M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z',
+  x: 'M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+};
+function icon(name, size = 18) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  svg.setAttribute('fill', 'currentColor');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', ICON_PATHS[name] || ICON_PATHS.edit);
+  svg.append(path);
+  return svg;
 }
 function makeStepper(input, props) {
   const wrap = document.createElement('div');
@@ -1857,7 +1904,7 @@ function buildQuickForm(spec = {}) {
   let presets = [];
   let quickPicksEnabled = false;
   let editingPresetId = null;
-  const presetRow = el('div', { class: 'row-actions', style: 'margin: 0; gap: 8px' });
+  const presetRow = el('div', { class: 'quick-pick-list', style: 'margin: 0' });
   let form = null;
 
   const captureQuickPreset = (id, label) => ({
@@ -1942,12 +1989,16 @@ function buildQuickForm(spec = {}) {
           name.focus();
           name.select();
           showMessage(`Editing quick pick "${preset.label}" — change the name and save.`, 'ok');
-        } }, '✏️');
+        } }, icon('edit'));
       const deleteButton = el('button', { class: 'btn icon danger', type: 'button',
         'aria-label': `Delete quick pick ${preset.label}`,
         title: `Delete "${preset.label}"`,
         onclick: () => {
-          if (!confirm(`Delete quick pick "${preset.label}"?`)) return;
+          const isBuiltin = QUICK_PRESETS.some((item) => item.id === preset.id);
+          const message = isBuiltin
+            ? `Delete built-in quick pick "${preset.label}"? It will be hidden in this browser until site data is cleared.`
+            : `Delete quick pick "${preset.label}"?`;
+          if (!confirm(message)) return;
           storedQuickPresets = storedQuickPresets.filter((item) => item.id !== preset.id);
           if (QUICK_PRESETS.some((item) => item.id === preset.id)) deletedQuickPresetIds.add(preset.id);
           activePresets = mergeQuickPresets(QUICK_PRESETS, storedQuickPresets, deletedQuickPresetIds);
@@ -1960,9 +2011,10 @@ function buildQuickForm(spec = {}) {
           } else {
             showMessage(`Deleted "${preset.label}" for this session, but browser storage could not be updated.`, 'bad');
           }
-        } }, '✕');
+        } }, icon('delete'));
       presets.push(pickButton);
-      rows.push(el('div', { class: 'row-actions', style: 'margin: 0; gap: 4px' }, pickButton, editButton, deleteButton));
+      rows.push(el('div', { class: 'quick-pick-row' }, pickButton,
+        el('div', { class: 'icon-actions' }, editButton, deleteButton)));
     }
     presetRow.replaceChildren(...rows);
     presets.forEach((b) => { b.disabled = !quickPicksEnabled; });
@@ -2005,25 +2057,7 @@ function buildQuickForm(spec = {}) {
     }
   };
 
-  const resetQuickPicks = () => {
-    storedQuickPresets = [];
-    deletedQuickPresetIds.clear();
-    activePresets = mergeQuickPresets(QUICK_PRESETS, storedQuickPresets, deletedQuickPresetIds);
-    let cleared = true;
-    try {
-      localStorage.removeItem(QUICK_PRESET_STORAGE_KEY);
-      localStorage.removeItem(QUICK_PRESET_DELETED_STORAGE_KEY);
-    } catch (err) {
-      cleared = false;
-    }
-    editingPresetId = null;
-    renderQuickPicks();
-    if (cleared) showMessage('Quick picks reset to the four built-in presets.', 'ok');
-    else showMessage('Quick picks reset for this session, but browser storage could not be cleared.', 'bad');
-  };
-
   const savePresetButton = el('button', { class: 'btn', type: 'button', onclick: saveAsQuickPick }, 'Save as quick pick');
-  const resetPresetButton = el('button', { class: 'btn', type: 'button', onclick: resetQuickPicks }, 'Reset quick picks');
   const quickExpirationLimitHint = el('div', { class: 'warn small', style: 'margin-top: 2px; display:none' },
     'Game Countdown Warning cannot exceed Full Game Time — it is clamped to the game duration.');
 
@@ -2070,10 +2104,13 @@ function buildQuickForm(spec = {}) {
     el('p', { class: 'muted small', style: 'margin: 0' }, description),
     // Presets section - keep at the very top per requirements
     !hideQuickPicks && el('div', { class: 'card', style: 'margin: 0; padding: 14px' },
-      el('div', { class: 'section-title', style: 'margin-bottom: 8px' }, 'Quick picks'),
+      el('div', { class: 'card-head' },
+        el('div', { class: 'section-title' }, 'Quick picks'),
+        savePresetButton),
       el('p', { class: 'muted small', style: 'margin: 0 0 10px' }, 'Quick picks fill the form below — nothing starts until you press Start game.'),
       presetRow,
-      el('div', { class: 'row-actions', style: 'margin: 0; gap: 8px' }, savePresetButton, resetPresetButton)),
+      el('p', { class: 'muted small', style: 'margin: 10px 0 0' },
+        "Quick picks are stored in this browser. Deleting one hides it locally; clearing this site's data restores the built-in presets.")),
     // Name shown on display — directly underneath the quick picks (Quick Game / League).
     // Schedule passes its own nameInput (league dropdown + custom name) via topExtra.
     !nameInput && el('div', { class: 'row-actions', style: 'margin: 6px 0 12px' },
@@ -2310,9 +2347,9 @@ function renderStatus() {
           el('span', { class: 'log-name' }, e.name || e.league || 'Game', e.quick ? el('span', { class: 'pill quick' }, 'quick') : null,
             pg ? el('span', { class: 'pill', title: 'The game starts at the scheduled time; the pre-game countdown runs before it' }, pg) : null),
           el('div', { class: 'log-actions' },
-            el('button', { class: 'btn icon sm', type: 'button', title: 'Edit in schedule', onclick: () => openScheduleDay(todayIsoStr) }, '✎'),
-            el('button', { class: 'btn icon sm danger', type: 'button', title: 'Delete game',
-              onclick: () => deleteTodayGame(e.start) }, '✕')));
+            el('button', { class: 'btn icon compact', type: 'button', 'aria-label': 'Edit in schedule', title: 'Edit in schedule', onclick: () => openScheduleDay(todayIsoStr) }, icon('edit')),
+            el('button', { class: 'btn icon compact danger', type: 'button', 'aria-label': 'Delete game', title: 'Delete game',
+              onclick: () => deleteTodayGame(e.start) }, icon('delete'))));
       });
       const todayCount = todayAll.length
         ? (notEnded.length === todayAll.length
@@ -3317,7 +3354,7 @@ function entryEditor(entries, index, leagues, rerender) {
       durMin),
     // Delete action
     el('div', { class: 'actions' },
-      el('button', { class: 'btn icon danger', type: 'button', title: 'Delete game', onclick: () => { entries.splice(index, 1); changed(); rerender(); } }, '✕')),
+      el('button', { class: 'btn icon danger', type: 'button', 'aria-label': 'Delete game', title: 'Delete game', onclick: () => { entries.splice(index, 1); changed(); rerender(); } }, icon('delete'))),
     // More options — each field stacked with label above
     el('div', { class: 'more' },
       el('div', { class: 'field-stacked' },
@@ -3345,7 +3382,7 @@ function pregameLabel(entry) {
 }
 
 // entrySummary: compact calendar-style row for a scheduled game. Shows the
-// start time and league name (organised by time). The edit (✎) button opens the
+// start time and league name (organised by time). The pencil button opens the
 // standard inline editor (openScheduleGameEditor) pre-filled from this entry.
 function entrySummary(entries, index, leagues, rerender) {
   const entry = entries[index];
@@ -3353,16 +3390,17 @@ function entrySummary(entries, index, leagues, rerender) {
   const name = entry.league || entry.name || '(no league)';
   const pg = pregameLabel(entry);
   return el('div', { class: 'card fold sched-entry' },
-    el('div', { class: 'row-actions', style: 'margin:0; gap:10px; align-items:center' },
+    el('div', { class: 'sched-row' },
       el('span', { class: 'sched-time' }, time),
-      el('span', { class: 'sched-name' }, name),
-      pg ? el('span', { class: 'pill', title: 'The game starts at the scheduled time; the pre-game countdown runs before it' }, pg) : null,
-      entry.quick ? el('span', { class: 'pill quick' }, 'quick') : null,
-      el('span', { style: 'flex:1' }),
-      el('button', { class: 'btn icon', type: 'button', title: 'Edit game',
-        onclick: () => openScheduleGameEditor('', entries, rerender, index) }, '✎'),
-      el('button', { class: 'btn icon danger', type: 'button', title: 'Delete game',
-        onclick: () => { entries.splice(index, 1); setDirty(true); rerender(); } }, '✕')));
+      el('div', { class: 'sched-main' },
+        el('span', { class: 'sched-name' }, name),
+        pg ? el('span', { class: 'pill', title: 'The game starts at the scheduled time; the pre-game countdown runs before it' }, pg) : null,
+        entry.quick ? el('span', { class: 'pill quick' }, 'quick') : null),
+      el('div', { class: 'icon-actions' },
+        el('button', { class: 'btn icon', type: 'button', 'aria-label': 'Edit game', title: 'Edit game',
+          onclick: () => openScheduleGameEditor('', entries, rerender, index) }, icon('edit')),
+        el('button', { class: 'btn icon danger', type: 'button', 'aria-label': 'Delete game', title: 'Delete game',
+          onclick: () => { entries.splice(index, 1); setDirty(true); rerender(); } }, icon('delete')))));
 }
 
 function entryList(entries, leagues, rerender) {
@@ -3434,7 +3472,7 @@ function renderSchedule() {
       badge: day === todayWeekday ? el('span', { class: 'pill ok' }, 'today') : null,
       body: [entryList(entries, state.leagues, renderSchedule),
         el('div', { class: 'row-actions' },
-          el('button', { class: 'btn', onclick: () => openScheduleGameEditor(day, entries, renderSchedule) }, '+ Add game'),
+          el('button', { class: 'btn', onclick: () => openScheduleGameEditor(day, entries, renderSchedule) }, icon('plus'), '+ Add game'),
           el('span', { class: 'spacer' }), copyTo)] }));
   }
   const excContainer = el('div', { class: 'stack', style: 'margin-top: 4px' });
@@ -3482,7 +3520,7 @@ function renderExceptions() {
     el('p', { class: 'muted small', style: 'margin: 0' }, 'Replace one day\'s weekly schedule. Leave it with no games for a day without buzzers.'),
     el('div', { class: 'grid2' }, el('label', { for: 'exc-date' }, 'Date', date), el('label', { for: 'exc-note' }, 'Note', note)),
     el('div', { class: 'row-actions' }, prefill,
-      el('button', { class: 'btn primary', type: 'submit' }, 'Add date')));
+      el('button', { class: 'btn primary', type: 'submit' }, icon('plus'), 'Add date')));
 
   const past = m.exceptions.filter((d) => d.date < today);
   let shown = [];
@@ -3511,7 +3549,7 @@ function renderExceptions() {
           oninput: (event) => { day.note = event.target.value.trim(); noteText.textContent = day.note; setDirty(true); } }),
         entryList(day.entries, state.leagues, renderExceptions),
         el('div', { class: 'row-actions' },
-          el('button', { class: 'btn', onclick: () => openScheduleGameEditor(day.date, day.entries, renderExceptions) }, '+ Add game'),
+          el('button', { class: 'btn', onclick: () => openScheduleGameEditor(day.date, day.entries, renderExceptions) }, icon('plus'), '+ Add game'),
           el('span', { class: 'spacer' }),
           el('button', { class: 'btn danger', title: 'Delete this date', onclick: () => {
             if (!confirm(`Delete the exception for ${day.date}? The weekly schedule will apply again.`)) return;
@@ -4481,12 +4519,12 @@ async function renderDiagnostics() {
   const backupView = el('pre', { class: 'view hidden' });
   const backupList = el('ul', { class: 'backups' }, backups.map((b) => el('li', {},
     el('span', {}, new Date(b.mtime * 1000).toLocaleString()),
-    el('button', { class: 'btn icon', onclick: async () => {
+    el('button', { class: 'btn', onclick: async () => {
       const got = await api('/api/backups/' + encodeURIComponent(b.name));
       if (!got.ok) return showMessage((got.data && got.data.error) || 'Failed to load backup', 'bad');
       backupView.textContent = got.data.text; backupView.classList.remove('hidden'); backupView.scrollIntoView({ behavior: 'smooth' });
-    } }, 'View'),
-    el('button', { class: 'btn icon', onclick: async () => {
+    } }, icon('eye'), 'View'),
+    el('button', { class: 'btn', onclick: async () => {
       if (!confirm('Restore the settings from ' + new Date(b.mtime * 1000).toLocaleString() + '? The current file is backed up first.')) return;
       const raw = await api('/api/raw');
       if (!raw.ok) return showMessage((raw.data && raw.data.error) || 'Failed to read settings', 'bad');
@@ -4494,7 +4532,7 @@ async function renderDiagnostics() {
       if (!restored.ok) return showMessage('Not restored: ' + ((restored.data && restored.data.error) || 'unknown'), 'bad');
       showMessage('Restored; the display updates within a second', 'ok');
       state.model = null; setDirty(false); renderDiagnostics();
-    } }, 'Restore'))));
+    } }, icon('restore'), 'Restore'))));
   const section4 = el('div', { class: 'card' },
     el('div', { class: 'section-title' }, 'Backups'),
     el('h3', {}, 'Restore or inspect saved settings'),
@@ -4799,7 +4837,7 @@ async function renderLeagues() {
     el('div', { class: 'section-title' }, 'Leagues'),
     el('h3', {}, 'Add league profile'),
     el('p', { class: 'muted small', style: 'margin: 0 0 10px' }, 'Define reusable league settings (timing, outputs, display options) to apply to scheduled games.'),
-    el('button', { class: 'btn primary', type: 'button', onclick: () => openLeagueModal(null, leagues, () => renderLeagues()) }, '+ Add league profile'));
+    el('button', { class: 'btn primary', type: 'button', onclick: () => openLeagueModal(null, leagues, () => renderLeagues()) }, icon('plus'), '+ Add league profile'));
 
   const list = el('div', { class: 'card league-list' },
     el('div', { class: 'section-title' }, 'Library'),
@@ -4816,20 +4854,21 @@ async function renderLeagues() {
       ].join('  ·  ');
       list.append(el('div', { class: 'league-row' },
         el('span', { class: 'pill quick', 'aria-hidden': 'true' }, '🏆'),
-        el('div', {},
+        el('div', { class: 'league-info' },
           el('div', { class: 'game-name', style: 'font-size:15px' }, lp.name || '(unnamed)'),
           el('div', { class: 'muted small' }, meta),
           lp.manual_trigger && !isAddonEnabled('pushbutton')
             ? el('div', { class: 'muted small' }, 'manual trigger (pushbutton disabled)') : null),
-        el('span', { class: 'muted small' }, lp.manual_trigger && isAddonEnabled('pushbutton') ? 'manual' : ''),
-        el('button', { class: 'btn icon', type: 'button', title: 'Edit league', onclick: () => openLeagueModal(lp, leagues, () => renderLeagues()) }, '✎'),
-        el('button', { class: 'btn icon danger', type: 'button', onclick: async () => {
-          if (!confirm(`Delete league "${lp.name || ''}"?`)) return;
-          const next = leagues.filter((_, i) => i !== idx);
-          if (!(await saveLeagues(next))) return;
-          state.editingLeagueIdx = null;
-          renderLeagues();
-        } }, '✕')));
+        lp.manual_trigger && isAddonEnabled('pushbutton') ? el('span', { class: 'muted small' }, 'manual') : null,
+        el('div', { class: 'icon-actions' },
+          el('button', { class: 'btn icon', type: 'button', 'aria-label': 'Edit league', title: 'Edit league', onclick: () => openLeagueModal(lp, leagues, () => renderLeagues()) }, icon('edit')),
+          el('button', { class: 'btn icon danger', type: 'button', 'aria-label': 'Delete league', title: 'Delete league', onclick: async () => {
+            if (!confirm(`Delete league "${lp.name || ''}"?`)) return;
+            const next = leagues.filter((_, i) => i !== idx);
+            if (!(await saveLeagues(next))) return;
+            state.editingLeagueIdx = null;
+            renderLeagues();
+          } }, icon('delete')))));
     });
   }
 
@@ -4889,7 +4928,7 @@ async function start() {
   // every 1 s from the latest payload): idle bandwidth stays minimal.
   let statusInterval = setInterval(() => { if (state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus(); }, 3000);
   const fsExit = document.createElement('button');
-  fsExit.id = 'fs-exit'; fsExit.className = 'fs-exit'; fsExit.type = 'button'; fsExit.title = 'Exit fullscreen'; fsExit.textContent = '✕';
+  fsExit.id = 'fs-exit'; fsExit.className = 'fs-exit'; fsExit.type = 'button'; fsExit.title = 'Exit fullscreen'; fsExit.setAttribute('aria-label', 'Exit fullscreen'); fsExit.append(icon('x'));
   fsExit.addEventListener('click', () => toggleLiveFullscreen());
   document.body.append(fsExit);
   document.addEventListener('visibilitychange', () => {
