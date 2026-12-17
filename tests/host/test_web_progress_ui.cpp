@@ -113,20 +113,27 @@ TEST_CASE("web mirror: one white progress pill replaces the per-end bar stack") 
   CHECK(html.find("progress-end-fill") == std::string::npos);
   CHECK(html.find("progress-seg") == std::string::npos);
 
-  // HDMI geometry: 110px pill (8px black frame, 24px radius, white track).
-  // Both the CSS fallback and the inline style were raised 5px in bb8761d.
+  // HDMI geometry: 135px pill (8px black frame, 24px radius, white track).
+  // The CSS fallback and the inline style share one height.
   const size_t css = html.find(".progress-end-bar {");
   REQUIRE(css != std::string::npos);
   const std::string bar_rule = html.substr(css, html.find('\n', css) - css);
-  CHECK(bar_rule.find("height: 110px") != std::string::npos);
+  CHECK(bar_rule.find("height: 135px") != std::string::npos);
   CHECK(bar_rule.find("background: #fff") != std::string::npos);
   CHECK(bar_rule.find("border: 8px solid #000") != std::string::npos);
   CHECK(bar_rule.find("border-radius: 24px") != std::string::npos);
   CHECK(bar_rule.find("rgba(") == std::string::npos);
-  CHECK(html.find("height:${px(135)}px") != std::string::npos);
+  CHECK(html.find("const progressHeightPx = 135") != std::string::npos);
+  CHECK(html.find("height:${px(progressHeightPx)}px") != std::string::npos);
 
-  // The centre block reserves the web UI progress pill (bottom 89px, height 130px) plus a gap.
-  CHECK(html.find("px(89 + 130 + 13)") != std::string::npos);
+  // The centre reservation is derived from the pill geometry: bottom 114,
+  // height 135, 13px gap, less the 10px lower-layer lift. No stale literals.
+  CHECK(html.find("const progressBottomPx = 114") != std::string::npos);
+  CHECK(html.find("const progressGapPx = 13") != std::string::npos);
+  CHECK(html.find("const liftPx = 10") != std::string::npos);
+  CHECK(html.find("px(progressBottomPx + progressHeightPx + progressGapPx - liftPx)") != std::string::npos);
+  CHECK(html.find("px(89 + 130 + 13)") == std::string::npos);
+  CHECK(html.find("px(114 + 135 + 13)") == std::string::npos);
 
   // Browser keeps the requested palette; only the skin changed.
   CHECK(html.find(".progress-band.lead { background: #DC3545; }") != std::string::npos);
