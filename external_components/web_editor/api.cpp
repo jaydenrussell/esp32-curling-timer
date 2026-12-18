@@ -423,6 +423,16 @@ ApiResponse PiTimerApi::status() {
     doc["progress_seconds_since_start"] = snap.progress_seconds_since_start;
     doc["progress_game_duration"] = snap.progress_game_duration;
     doc["progress_skip_multiplier"] = snap.progress_skip_multiplier;
+    doc["progress_role_count"] = snap.progress_role_count;
+    doc["progress_format"] = snap.progress_format;
+    doc["progress_team_size"] = snap.progress_team_size;
+    JsonArray weights = doc["progress_weights"].to<JsonArray>();
+    for (int i = 0; i < 4; i++) weights.add(snap.progress_weights[i]);
+    JsonArray slot_widths = doc["progress_slot_widths"].to<JsonArray>();
+    for (int i = 0; i < 4; i++) slot_widths.add(snap.progress_slot_widths[i]);
+    JsonArray band_indices = doc["progress_band_indices"].to<JsonArray>();
+    for (int i = 0; i < 4; i++) band_indices.add(snap.progress_band_indices[i]);
+    doc["progress_legacy_fill"] = snap.progress_legacy_fill;
   }
   return from_document(doc);
 }
@@ -721,6 +731,24 @@ ApiResponse PiTimerApi::quick_start(JsonObjectConst data) {
     if (!json_strict_int(data["stones_per_end"], &value) || value < 1 || value > 10)
       return error_json(400, "'stones_per_end' must be a whole number from 1 to 10");
     opts.stones_per_end = static_cast<int>(value);
+  }
+  if (!data["format"].isNull()) {
+    if (!data["format"].is<const char *>())
+      return error_json(400, "'format' must be a single line of text");
+    std::string value = trim_spaces(data["format"].as<const char *>());
+    opts.format = value.empty() ? std::nullopt : std::optional<std::string>(value);
+  }
+  if (!data["format_detail"].isNull()) {
+    if (!data["format_detail"].is<const char *>())
+      return error_json(400, "'format_detail' must be a single line of text");
+    std::string value = trim_spaces(data["format_detail"].as<const char *>());
+    opts.format_detail = value.empty() ? std::nullopt : std::optional<std::string>(value);
+  }
+  if (!data["team_size"].isNull()) {
+    long long value;
+    if (!json_strict_int(data["team_size"], &value) || value < 0 || value > 10)
+      return error_json(400, "'team_size' must be a whole number from 0 to 10");
+    opts.team_size = static_cast<int>(value);
   }
   if (!data["untimed_ends"].isNull()) {
     long long value;
@@ -1314,6 +1342,7 @@ ApiResponse PiTimerApi::get_leagues() {
     o["pace_enabled"] = lp.pace_enabled;
     o["countdown_seconds_before"] = lp.countdown_seconds_before;
     o["format"] = lp.format;
+    o["format_detail"] = lp.format_detail;
     o["team_size"] = lp.team_size;
     o["manual_trigger"] = lp.manual_trigger;
     o["stones_per_end"] = lp.stones_per_end;
@@ -1370,8 +1399,15 @@ ApiResponse PiTimerApi::post_leagues(JsonObjectConst data) {
                    ? item["countdown_minutes_before"].as<int>() * 60
                    : 0);
     yaml += "    countdown_seconds_before: " + std::to_string(countdown_seconds) + "\n";
-    const char *fmt = item["format"].as<const char *>();
-    yaml += "    format: " + curling_engine::yaml_quote(fmt ? fmt : "") + "\n";
+    const char *fmt = item["format"].is<const char *>() ? item["format"].as<const char *>() : "";
+    if (!item["format"].isNull() && !item["format"].is<const char *>())
+      return error_json(400, "'format' must be a single line of text");
+    yaml += "    format: " + curling_engine::yaml_quote(fmt) + "\n";
+    if (!item["format_detail"].isNull()) {
+      if (!item["format_detail"].is<const char *>())
+        return error_json(400, "'format_detail' must be a single line of text");
+      yaml += "    format_detail: " + curling_engine::yaml_quote(item["format_detail"].as<const char *>()) + "\n";
+    }
     if (!item["team_size"].is<int>())
       return error_json(400, "'team_size' must be a whole number");
     yaml += "    team_size: " + std::to_string(item["team_size"].as<int>()) + "\n";

@@ -39,6 +39,9 @@ struct Entry {
   // quick-start game details (populated by the web UI quick start form)
   std::optional<int> end_count;
   std::optional<int> stones_per_end;
+  std::optional<std::string> format;         // canonical id or legacy free text
+  std::optional<std::string> format_detail;  // custom label
+  std::optional<int> team_size;
   std::optional<int> untimed_ends;
   std::optional<bool> show_progress_through_end;
   std::optional<bool> total_time_includes_untimed_ends;

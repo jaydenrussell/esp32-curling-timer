@@ -10,6 +10,133 @@
 namespace esphome {
 namespace curling_engine {
 
+namespace {
+
+std::string trim_copy(const std::string &value) {
+  size_t begin = 0;
+  while (begin < value.size() && std::isspace(static_cast<unsigned char>(value[begin])))
+    begin++;
+  size_t end = value.size();
+  while (end > begin && std::isspace(static_cast<unsigned char>(value[end - 1])))
+    end--;
+  return value.substr(begin, end - begin);
+}
+
+}  // namespace
+
+// ===========================================================================
+// Game format / progress layout
+// ===========================================================================
+
+GameFormatInfo resolve_game_format(const std::string &format_id,
+                                  const std::string &format_detail,
+                                  int team_size,
+                                  int stones_per_end,
+                                  float skip_multiplier) {
+  GameFormatInfo out;
+  std::string id = trim_copy(format_id);
+  std::string detail = trim_copy(format_detail);
+
+  if (id == "traditional") {
+    out.format = GameFormat::Traditional;
+  } else if (id == "triples") {
+    out.format = GameFormat::Triples;
+  } else if (id == "doubles") {
+    out.format = GameFormat::Doubles;
+  } else if (id == "custom") {
+    out.format = GameFormat::Custom;
+    out.detail = detail;
+  } else if (id.empty()) {
+    // Legacy/blank format: keep the stored team size and stone count and lay
+    // out roles from the team size. No implicit format inference — existing
+    // leagues keep their exact stones/team size instead of being reinterpreted.
+    out.format = GameFormat::Custom;
+    out.detail = detail;
+  } else {
+    // Legacy free text (e.g. "Mixed doubles") preserved as Custom.
+    out.format = GameFormat::Custom;
+    out.detail = detail.empty() ? id : detail;
+  }
+
+  if (out.format == GameFormat::Traditional) {
+    out.team_size = 4;
+    out.stones_per_end = 8;
+  } else if (out.format == GameFormat::Triples) {
+    out.team_size = 3;
+    out.stones_per_end = 6;
+  } else if (out.format == GameFormat::Doubles) {
+    out.team_size = 2;
+    out.stones_per_end = 5;
+  } else {
+    out.team_size = (team_size >= 2 && team_size <= 4) ? team_size : 4;
+    out.stones_per_end = (stones_per_end >= 1 && stones_per_end <= 10) ? stones_per_end : 8;
+  }
+
+  int roles;
+  if (out.format == GameFormat::Traditional)
+    roles = 4;
+  else if (out.format == GameFormat::Triples)
+    roles = 3;
+  else if (out.format == GameFormat::Doubles)
+    roles = 2;
+  else
+    roles = (out.team_size >= 2 && out.team_size <= 4) ? out.team_size : 4;
+  out.role_count = roles;
+
+  int band_for_role[4] = {0, 1, 2, 3};
+  if (roles == 2)
+    band_for_role[0] = 0, band_for_role[1] = 1, band_for_role[2] = -1, band_for_role[3] = -1;
+  else if (roles == 3)
+    band_for_role[0] = 0, band_for_role[1] = 1, band_for_role[2] = 3, band_for_role[3] = -1;
+  for (int i = 0; i < 4; i++)
+    out.layout.band_indices[i] = band_for_role[i];
+
+  // Split the team's stones across roles. The remainder goes to the last
+  // roles, which yields Doubles 5 -> [2, 3] and Triples 6 -> [2, 2, 2].
+  int per[4] = {0, 0, 0, 0};
+  int stones = out.stones_per_end;
+  int base = stones / roles;
+  int remainder = stones % roles;
+  for (int i = 0; i < roles; i++)
+    per[i] = base + (i >= roles - remainder ? 1 : 0);
+  for (int i = 0; i < 4; i++)
+    out.stones_per_role[i] = i < roles ? per[i] : 0;
+
+  const bool legacy = (out.format == GameFormat::Traditional || out.format == GameFormat::Custom) &&
+                      roles == 4 && stones == 8;
+  if (legacy) {
+    out.layout.role_count = 4;
+    out.layout.weights[0] = 1.0f;
+    out.layout.weights[1] = 1.0f;
+    out.layout.weights[2] = 1.0f;
+    out.layout.weights[3] = skip_multiplier > 0.0f ? skip_multiplier : 1.4f;
+    out.layout.slot_widths[0] = 282;
+    out.layout.slot_widths[1] = 282;
+    out.layout.slot_widths[2] = 282;
+    out.layout.slot_widths[3] = 378;
+    out.layout.legacy_fill = true;
+  } else {
+    out.layout.role_count = roles;
+    int total = 0;
+    for (int i = 0; i < roles; i++) total += per[i];
+    int used = 0;
+    for (int i = 0; i < 4; i++) {
+      if (i >= roles) {
+        out.layout.weights[i] = 0.0f;
+        out.layout.slot_widths[i] = 0;
+        continue;
+      }
+      out.layout.weights[i] = static_cast<float>(per[i]);
+      int width = (1224 * per[i] + total / 2) / total;
+      if (i == roles - 1) width = 1224 - used;  // absorb rounding
+      out.layout.slot_widths[i] = width;
+      used += width;
+    }
+    out.layout.legacy_fill = false;
+  }
+  return out;
+}
+
 // ===========================================================================
 // YamlValue helpers
 // ===========================================================================
@@ -1385,6 +1512,24 @@ static bool parse_schedules_into(const YamlValue &src,
           return false;
         }
       }
+      if (entry_v.has("format")) {
+        const YamlValue *v = require_(&entry_v, "format", YType::Str, where.c_str(), err);
+        if (v == nullptr)
+          return false;
+        g.format = v->s;
+      }
+      if (entry_v.has("format_detail")) {
+        const YamlValue *v = require_(&entry_v, "format_detail", YType::Str, where.c_str(), err);
+        if (v == nullptr)
+          return false;
+        g.format_detail = v->s;
+      }
+      if (entry_v.has("team_size")) {
+        const YamlValue *v = require_(&entry_v, "team_size", YType::Int, where.c_str(), err);
+        if (v == nullptr)
+          return false;
+        g.team_size = static_cast<int>(v->i);
+      }
       if (entry_v.has("untimed_ends")) {
         const YamlValue *v = require_(&entry_v, "untimed_ends", YType::Int, where.c_str(), err);
         if (v == nullptr)
@@ -1933,7 +2078,8 @@ bool PiTimerSettings::parse_settings_text(const std::string &text, const std::st
         else if (const YamlValue *cm = lv.find("countdown_minutes_before"); cm && cm->type == YType::Int)
           lp.countdown_seconds_before = static_cast<int>(cm->i) * 60;
         if (const YamlValue *f = lv.find("format"); f && f->type == YType::Str) lp.format = f->s;
-         if (const YamlValue *ts = lv.find("team_size"); ts && ts->type == YType::Int)
+         if (const YamlValue *fd = lv.find("format_detail"); fd && fd->type == YType::Str) lp.format_detail = fd->s;
+        if (const YamlValue *ts = lv.find("team_size"); ts && ts->type == YType::Int)
           lp.team_size = static_cast<int>(ts->i);
         if (const YamlValue *se = lv.find("stones_per_end"); se && se->type == YType::Int)
           lp.stones_per_end = static_cast<int>(se->i);
@@ -1987,6 +2133,9 @@ bool PiTimerSettings::parse_settings_text(const std::string &text, const std::st
               g.manual_trigger = lp.manual_trigger;
               if (!g.end_count.has_value()) g.end_count = lp.end_count;
               if (!g.stones_per_end.has_value()) g.stones_per_end = lp.stones_per_end;
+              if (!g.format.has_value()) g.format = lp.format;
+              if (!g.format_detail.has_value()) g.format_detail = lp.format_detail;
+              if (!g.team_size.has_value()) g.team_size = lp.team_size;
               if (!g.untimed_ends.has_value()) g.untimed_ends = lp.untimed_ends;
               if (!g.show_progress_through_end.has_value())
                 g.show_progress_through_end = lp.show_progress_through_end;
@@ -2022,6 +2171,9 @@ bool PiTimerSettings::parse_settings_text(const std::string &text, const std::st
               g.manual_trigger = lp.manual_trigger;
               if (!g.end_count.has_value()) g.end_count = lp.end_count;
               if (!g.stones_per_end.has_value()) g.stones_per_end = lp.stones_per_end;
+              if (!g.format.has_value()) g.format = lp.format;
+              if (!g.format_detail.has_value()) g.format_detail = lp.format_detail;
+              if (!g.team_size.has_value()) g.team_size = lp.team_size;
               if (!g.untimed_ends.has_value()) g.untimed_ends = lp.untimed_ends;
               if (!g.show_progress_through_end.has_value())
                 g.show_progress_through_end = lp.show_progress_through_end;

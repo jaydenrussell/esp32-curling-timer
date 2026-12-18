@@ -140,6 +140,8 @@ TEST_CASE("web mirror: one white progress pill replaces the per-end bar stack") 
   CHECK(html.find(".progress-band.second { background: #FFC107; }") != std::string::npos);
   CHECK(html.find(".progress-band.vice { background: #0DCaf0; }") != std::string::npos);
   CHECK(html.find(".progress-band.skip { background: #198754; }") != std::string::npos);
+  CHECK(html.find(".progress-band.first-last { background: #DC3545; }") != std::string::npos);
+  CHECK(html.find(".progress-band.middle { background: #FFC107; }") != std::string::npos);
 }
 
 TEST_CASE("web mirror: fill math matches the HDMI progress lambda") {
@@ -149,23 +151,30 @@ TEST_CASE("web mirror: fill math matches the HDMI progress lambda") {
   const std::string tick_fn = function_body(html, "function tick() {");
   REQUIRE(!tick_fn.empty());
   CHECK(tick_fn.find("progress_skip_multiplier") != std::string::npos);
+  CHECK(tick_fn.find("progress_role_count") != std::string::npos);
+  CHECK(tick_fn.find("progress_weights") != std::string::npos);
+  CHECK(tick_fn.find("progress_slot_widths") != std::string::npos);
   CHECK(tick_fn.find("Math.floor(dur / endCount)") != std::string::npos);
   CHECK(tick_fn.find("inEnd * skipMult / endDur") != std::string::npos);
   CHECK(tick_fn.find("scaled = progress * totalW") != std::string::npos);
-  CHECK(tick_fn.find("weights = [1, 1, 1, skipMult]") != std::string::npos);
   CHECK(tick_fn.find("progress-band[data-band=") != std::string::npos);
   CHECK(tick_fn.find("progress-divider[data-div=") != std::string::npos);
   CHECK(tick_fn.find("Math.round(pct)") == std::string::npos);
-  CHECK(tick_fn.find("PROGRESS_BAND_GEOM.map((g) => g[1] / PROGRESS_TRACK_PX * 100)") != std::string::npos);
+  // Fixed slots are only the fallback for older snapshots.
+  CHECK(tick_fn.find("PROGRESS_BAND_GEOM[i][1]") != std::string::npos);
+  CHECK(tick_fn.find("weights = [1, 1, 1, skipMult]") == std::string::npos);
+  CHECK(tick_fn.find("PROGRESS_BAND_GEOM.map((g) => g[1] / PROGRESS_TRACK_PX * 100)") == std::string::npos);
 
   const size_t progress = html.find("// One pill, exactly like HDMI:");
   REQUIRE(progress != std::string::npos);
   const std::string build = html.substr(progress, html.find("\n  }\n", progress) - progress);
   CHECK(build.find("const pct = (v) => v / PROGRESS_TRACK_PX * 100;") != std::string::npos);
-  CHECK(build.find("left:${pct(PROGRESS_BAND_GEOM[i][0])}%") != std::string::npos);
-  CHECK(build.find("left:${pct(PROGRESS_DIV_X[i])}%") != std::string::npos);
-  // Geometry must not be derived from the skip multiplier; only fill is.
+  CHECK(build.find("progressRoleNames(sm.progress_format, sm.progress_team_size, roleCount)") != std::string::npos);
+  CHECK(build.find("starts[i] + widths[i] - 4") != std::string::npos);
+  // Role geometry must not be derived from the skip multiplier; only fill is.
   CHECK(build.find("weights.map((w) => w / totalW * 100)") == std::string::npos);
+  CHECK(build.find("left:${pct(PROGRESS_BAND_GEOM[i][0])}%") == std::string::npos);
+  CHECK(build.find("left:${pct(PROGRESS_DIV_X[i])}%") == std::string::npos);
 }
 
 TEST_CASE("web mirror geometry matches HDMI's fixed pixel slots") {
@@ -190,12 +199,33 @@ TEST_CASE("web mirror geometry matches HDMI's fixed pixel slots") {
   CHECK(html.find("const PROGRESS_TRACK_PX = 1224;") != std::string::npos);
   CHECK(count_occurrences(html, "const PROGRESS_BAND_GEOM =") == 1);
   CHECK(band_x.back() + full_w.back() == 1224);
+
+  // Both renderers consume the snapshot role layout (with the fixed slots as
+  // the legacy fallback) instead of assuming four equal-ish bands.
+  CHECK(yaml.find("s.progress_role_count") != std::string::npos);
+  CHECK(yaml.find("s.progress_weights") != std::string::npos);
+  CHECK(yaml.find("s.progress_slot_widths") != std::string::npos);
+  CHECK(html.find("sm.progress_role_count") != std::string::npos);
+  CHECK(html.find("sm.progress_weights") != std::string::npos);
+  CHECK(html.find("sm.progress_slot_widths") != std::string::npos);
+  CHECK(html.find("sm.progress_band_indices") != std::string::npos);
+  CHECK(html.find("s.progress_band_indices") != std::string::npos);
+  CHECK(yaml.find("s.progress_band_indices") != std::string::npos);
+  // Band mapping is what keeps Skip on the green band for triples.
+  CHECK(yaml.find("band_for_role[i] = have_layout && s.progress_band_indices[i] >= 0") != std::string::npos);
 }
 
 TEST_CASE("status API exposes the progress skip multiplier to the mirror") {
   const std::string api = strip_cr(read_file(repo_root() + "/external_components/web_editor/api.cpp"));
   REQUIRE(!api.empty());
   CHECK(api.find("doc[\"progress_skip_multiplier\"] = snap.progress_skip_multiplier;") != std::string::npos);
+  CHECK(api.find("doc[\"progress_role_count\"] = snap.progress_role_count;") != std::string::npos);
+  CHECK(api.find("doc[\"progress_format\"] = snap.progress_format;") != std::string::npos);
+  CHECK(api.find("doc[\"progress_team_size\"] = snap.progress_team_size;") != std::string::npos);
+  CHECK(api.find("doc[\"progress_weights\"]") != std::string::npos);
+  CHECK(api.find("doc[\"progress_slot_widths\"]") != std::string::npos);
+  CHECK(api.find("doc[\"progress_band_indices\"]") != std::string::npos);
+  CHECK(api.find("doc[\"progress_legacy_fill\"]") != std::string::npos);
 }
 
 TEST_CASE("HDMI bands pre-swap R/B; browser CSS keeps the reference palette") {
@@ -217,6 +247,8 @@ TEST_CASE("HDMI bands pre-swap R/B; browser CSS keeps the reference palette") {
   CHECK(html.find(".progress-band.second { background: #FFC107; }") != std::string::npos);
   CHECK(html.find(".progress-band.vice { background: #0DCaf0; }") != std::string::npos);
   CHECK(html.find(".progress-band.skip { background: #198754; }") != std::string::npos);
+  CHECK(html.find(".progress-band.first-last { background: #DC3545; }") != std::string::npos);
+  CHECK(html.find(".progress-band.middle { background: #FFC107; }") != std::string::npos);
 }
 
 TEST_CASE("generated web UI header carries the progress-bar fix release stamp") {
@@ -288,4 +320,43 @@ TEST_CASE("web UI refreshes the backups list after saves") {
   // A failed listing must not masquerade as an empty backup set.
   CHECK(html.find("Couldn't load backups") != std::string::npos);
   CHECK(html.find("'No backups yet.'") != std::string::npos);
+}
+
+TEST_CASE("HDMI progress re-shows role bands instead of hiding them unconditionally") {
+  const std::string yaml = strip_cr(read_file(repo_root() + "/esphome/curling-timer.yaml"));
+  REQUIRE(!yaml.empty());
+
+  // Band widgets start hidden. The lambda must show a band only when a role
+  // maps to it (triples Skip uses green band 3, cyan band 2 stays hidden) and
+  // the fill loop must re-show every used band — otherwise the bar renders
+  // blank after the first tick.
+  CHECK(yaml.find("auto layout_bands_visible") != std::string::npos);
+  CHECK(yaml.find("bool used = false;") != std::string::npos);
+  CHECK(yaml.find("if (band_for_role[r] == i)") != std::string::npos);
+  CHECK(yaml.find("set_hidden(bands[i], !used)") != std::string::npos);
+  CHECK(yaml.find("set_hidden(bands[band], false)") != std::string::npos);
+  CHECK(yaml.find("set_hidden(divs[i], i >= role_count - 1)") != std::string::npos);
+  CHECK(yaml.find("lv_obj_set_pos(divs[r], starts[r] + slot_w[r] - 4, 0);") != std::string::npos);
+}
+
+TEST_CASE("web format inference preserves free text and Custom team size") {
+  const std::string html = strip_cr(read_file(repo_root() + "/external_components/web_editor/web_ui.html"));
+  REQUIRE(!html.empty());
+
+  // Non-canonical free text must survive as the Custom detail instead of being
+  // dropped when the league/entry/quick pick is edited.
+  CHECK(html.find("function canonicalGameFormatId") != std::string::npos);
+  CHECK(html.find("if (raw) return { value: 'custom', detail: formatDetail || raw };") != std::string::npos);
+  // The league list uses the resolved detail, not only format_detail.
+  CHECK(html.find("Custom — ${fmt.detail}") != std::string::npos);
+
+  // Custom-only team size control, included in quick/schedule payloads.
+  CHECK(html.find("const teamSizeSelect") != std::string::npos);
+  CHECK(html.find("teamSizeField.style.display = custom ? '' : 'none';") != std::string::npos);
+  CHECK(html.find("team_size: Number(teamSizeSelect.value) || 4,") != std::string::npos);
+
+  // League/entry sync restores the stored custom team size when the form opens.
+  CHECK(html.find("const ts = Number(league.team_size);") != std::string::npos);
+  CHECK(html.find("const ts = Number(entry.team_size);") != std::string::npos);
+  CHECK(html.find("const ts = Number(editLeague.team_size);") != std::string::npos);
 }

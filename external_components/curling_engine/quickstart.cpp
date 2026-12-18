@@ -104,6 +104,12 @@ bool quick_entry(const QuickStartOptions &opts, Entry *out, std::string *err) {
     entry.end_count = opts.end_count;
   if (opts.stones_per_end.has_value())
     entry.stones_per_end = opts.stones_per_end;
+  if (opts.format.has_value())
+    entry.format = opts.format;
+  if (opts.format_detail.has_value())
+    entry.format_detail = opts.format_detail;
+  if (opts.team_size.has_value())
+    entry.team_size = opts.team_size;
   if (opts.untimed_ends.has_value())
     entry.untimed_ends = opts.untimed_ends;
   if (opts.show_progress_through_end.has_value())

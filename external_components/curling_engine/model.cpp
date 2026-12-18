@@ -332,6 +332,33 @@ bool entry_from_map(const YamlValue &data, const std::string &where, Entry *out,
     }
     out->stones_per_end = static_cast<int>(v->i);
   }
+  v = data.find("format");
+  out->format = std::nullopt;
+  if (v != nullptr && v->type != YType::Null) {
+    if (v->type != YType::Str) {
+      *err = where + ": format must be a single line of text";
+      return false;
+    }
+    out->format = v->s;
+  }
+  v = data.find("format_detail");
+  out->format_detail = std::nullopt;
+  if (v != nullptr && v->type != YType::Null) {
+    if (v->type != YType::Str) {
+      *err = where + ": format_detail must be a single line of text";
+      return false;
+    }
+    out->format_detail = v->s;
+  }
+  v = data.find("team_size");
+  out->team_size = std::nullopt;
+  if (v != nullptr && v->type != YType::Null) {
+    if (v->type != YType::Int || v->i < 0 || v->i > 10) {
+      *err = where + ": team_size must be a whole number from 0 to 10";
+      return false;
+    }
+    out->team_size = static_cast<int>(v->i);
+  }
   v = data.find("untimed_ends");
   out->untimed_ends = std::nullopt;
   if (v != nullptr && v->type != YType::Null) {
@@ -403,7 +430,7 @@ bool entries_from_yaml(const YamlValue *raw, const std::string &where, std::vect
                                    "game_completed", "header_hold",      "pace_of_play",
                                    "pace_unit_duration", "manual_trigger",
                                    "start_relays", "end_relays", "start_duration", "end_duration",
-                                   "end_count", "stones_per_end", "untimed_ends", "show_progress_through_end",
+                                   "end_count", "stones_per_end", "format", "format_detail", "team_size", "untimed_ends", "show_progress_through_end",
                                    "total_time_includes_untimed_ends", "pregame_countdown", "countdown_seconds_before"};
     std::set<std::string> unknown;
     for (const auto &kv : item->map) {
@@ -712,6 +739,12 @@ std::string render_entry(const Entry &entry) {
     line += ", end_count: " + std::to_string(*entry.end_count);
   if (entry.stones_per_end.has_value())
     line += ", stones_per_end: " + std::to_string(*entry.stones_per_end);
+  if (entry.format.has_value())
+    line += ", format: " + quote(*entry.format);
+  if (entry.format_detail.has_value())
+    line += ", format_detail: " + quote(*entry.format_detail);
+  if (entry.team_size.has_value())
+    line += ", team_size: " + std::to_string(*entry.team_size);
   if (entry.untimed_ends.has_value())
     line += ", untimed_ends: " + std::to_string(*entry.untimed_ends);
   if (entry.show_progress_through_end.has_value())

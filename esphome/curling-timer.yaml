@@ -287,7 +287,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.168
+      ref: v2026.12.169
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -1214,14 +1214,16 @@ interval:
           // Show/hide the frame, track and colored bands.
           lv_obj_t *bands[4] = {id(prog_band0), id(prog_band1), id(prog_band2), id(prog_band3)};
           lv_obj_t *divs[3] = {id(prog_div0), id(prog_div1), id(prog_div2)};
+          // Legacy four-slot geometry (weights 1,1,1,skip_mult). New snapshots
+          // carry per-role weights, slot widths and role count instead.
+          const int band_x[4] = {0, 282, 564, 846};
+          const int div_x[3] = {278, 560, 842};
+          const int full_w[4] = {282, 282, 282, 378};
           // Parent the bands and dividers to the pill once. The pill's
           // clip_corner style then trims their square corners to the rounded
-          // frame, matching the reference's overflow-clip. Coordinates below
-          // are relative to the pill's content area (inside its 8px border).
+          // frame, matching the reference's overflow-clip.
           static bool progress_parented = false;
           if (!progress_parented && id(prog_pill) != nullptr) {
-            const int band_x[4] = {0, 282, 564, 846};
-            const int div_x[3] = {278, 560, 842};
             for (int i = 0; i < 4; i++) {
               if (bands[i] == nullptr) continue;
               lv_obj_set_parent(bands[i], id(prog_pill));
@@ -1236,12 +1238,6 @@ interval:
             }
             progress_parented = true;
           }
-          for (int i = 0; i < 4; i++) {
-            if (bands[i] != nullptr) {
-              if (show) set_hidden(bands[i], false);
-              else set_hidden(bands[i], true);
-            }
-          }
           if (id(prog_border) != nullptr) {
             if (show) set_hidden(id(prog_border), false);
             else set_hidden(id(prog_border), true);
@@ -1250,23 +1246,72 @@ interval:
             if (show) set_hidden(id(prog_pill), false);
             else set_hidden(id(prog_pill), true);
           }
-          // Widths of the four allotted band slots (weights 1,1,1,1.4).
-          const int full_w[4] = {282, 282, 282, 378};
           if (!show) {
+            for (int i = 0; i < 4; i++)
+              if (bands[i] != nullptr) set_hidden(bands[i], true);
             for (int i = 0; i < 3; i++)
               if (divs[i] != nullptr) set_hidden(divs[i], true);
             return;
           }
+          // Role layout from the snapshot; fall back to the legacy slots when
+          // the snapshot predates the new fields. band_indices maps each role
+          // to its colored band (triples skips cyan so Skip stays green).
+          float skip_mult = s.progress_skip_multiplier;
+          const int role_count = (s.progress_role_count > 0 && s.progress_role_count <= 4) ? s.progress_role_count : 4;
+          const bool have_layout = s.progress_role_count > 0 && s.progress_slot_widths[0] > 0;
+          int slot_w[4];
+          float weights[4];
+          int band_for_role[4];
+          for (int i = 0; i < 4; i++) {
+            slot_w[i] = have_layout ? s.progress_slot_widths[i] : full_w[i];
+            weights[i] = have_layout ? s.progress_weights[i] : (i == 3 ? skip_mult : 1.0f);
+            band_for_role[i] = have_layout && s.progress_band_indices[i] >= 0 ? s.progress_band_indices[i] : i;
+          }
+          int starts[4];
+          if (have_layout) {
+            starts[0] = 0;
+            for (int i = 1; i < 4; i++) starts[i] = starts[i - 1] + slot_w[i - 1];
+          } else {
+            for (int i = 0; i < 4; i++) starts[i] = band_x[i];
+          }
+          // The band widgets start hidden. Show only the bands this role layout
+          // uses and hide the rest (triples skips cyan, so band 2 stays hidden
+          // while Skip uses the green band 3), then position/show used bands.
+          // Hiding every band unconditionally would leave the bar blank after
+          // the first tick, so visibility is derived from the role map each tick.
+          auto layout_bands_visible = [&]() {
+            for (int i = 0; i < 4; i++) {
+              if (bands[i] == nullptr) continue;
+              lv_obj_set_height(bands[i], 79);
+              bool used = false;
+              for (int r = 0; r < role_count; r++)
+                if (band_for_role[r] == i) { used = true; break; }
+              set_hidden(bands[i], !used);
+            }
+            for (int i = 0; i < 3; i++) {
+              if (divs[i] == nullptr) continue;
+              lv_obj_set_height(divs[i], 79);
+              set_hidden(divs[i], i >= role_count - 1);
+            }
+          };
+          layout_bands_visible();
           int since = s.progress_seconds_since_start;
           int dur = s.progress_game_duration;
           int ends = s.progress_end_count;
-          float skip_mult = s.progress_skip_multiplier;
+          skip_mult = s.progress_skip_multiplier;
           if (skip_mult <= 0) skip_mult = 1.4f;
           if (dur <= 0 || ends <= 0) {
-            for (int i = 0; i < 4; i++)
-              if (bands[i] != nullptr) lv_obj_set_width(bands[i], full_w[i]);
-            for (int i = 0; i < 3; i++)
-              if (divs[i] != nullptr) set_hidden(divs[i], false);
+            for (int r = 0; r < role_count; r++) {
+              const int band = band_for_role[r];
+              if (bands[band] == nullptr) continue;
+              lv_obj_set_pos(bands[band], starts[r], 0);
+              lv_obj_set_width(bands[band], slot_w[r]);
+            }
+            for (int r = 0; r < role_count - 1; r++)
+              if (divs[r] != nullptr) {
+                lv_obj_set_pos(divs[r], starts[r] + slot_w[r] - 4, 0);
+                set_hidden(divs[r], false);
+              }
             return;
           }
           if (since < 0) since = 0;
@@ -1279,27 +1324,32 @@ interval:
           float progress = (float)in_end * skip_mult / (float)end_dur;
           if (progress < 0) progress = 0;
           if (progress > 1) progress = 1;
-          // Map progress onto weights [1, 1, 1, skip_mult]. Each band grows
-          // from its fixed left edge; the white track shows the remainder.
-          const float weights[4] = {1.0f, 1.0f, 1.0f, skip_mult};
-          const float total = 3.0f + skip_mult;
-          // progress is 0..1 across the whole bar; scale it to the weight sum
-          // so all four bands can fill by the end of an end.
+          float total = 0.0f;
+          for (int i = 0; i < role_count; i++) total += weights[i];
+          if (total <= 0.0f) total = 1.0f;
+          // progress is 0..1 across the whole bar; scale it to the role weight
+          // sum so every band can fill by the end of an end.
           const float scaled = progress * total;
           float before = 0.0f;
-          for (int i = 0; i < 4; i++) {
-            float frac = (scaled - before) / weights[i];
+          for (int r = 0; r < role_count; r++) {
+            const int band = band_for_role[r];
+            float frac = weights[r] > 0.0f ? (scaled - before) / weights[r] : 0.0f;
             if (frac < 0) frac = 0;
             if (frac > 1) frac = 1;
-            before += weights[i];
-            if (bands[i] != nullptr)
-              lv_obj_set_width(bands[i], (int) (frac * full_w[i] + 0.5f));
+            before += weights[r];
+            if (bands[band] != nullptr) {
+              lv_obj_set_pos(bands[band], starts[r], 0);
+              lv_obj_set_width(bands[band], (int) (frac * slot_w[r] + 0.5f));
+              set_hidden(bands[band], false);
+            }
             // A divider is the 4px black right edge of a completed band.
-            if (i < 3 && divs[i] != nullptr) {
-              if (scaled >= before)
-                set_hidden(divs[i], false);
-              else
-                set_hidden(divs[i], true);
+            if (r < 3 && divs[r] != nullptr) {
+              if (scaled >= before) {
+                lv_obj_set_pos(divs[r], starts[r] + slot_w[r] - 4, 0);
+                set_hidden(divs[r], false);
+              } else {
+                set_hidden(divs[r], true);
+              }
             }
           }
       - lvgl.label.update:

@@ -152,6 +152,18 @@ static void entry_into(JsonObject obj, const Entry &entry) {
     obj["stones_per_end"] = *entry.stones_per_end;
   else
     obj["stones_per_end"] = nullptr;
+  if (entry.format.has_value())
+    obj["format"] = *entry.format;
+  else
+    obj["format"] = nullptr;
+  if (entry.format_detail.has_value())
+    obj["format_detail"] = *entry.format_detail;
+  else
+    obj["format_detail"] = nullptr;
+  if (entry.team_size.has_value())
+    obj["team_size"] = *entry.team_size;
+  else
+    obj["team_size"] = nullptr;
   if (entry.untimed_ends.has_value())
     obj["untimed_ends"] = *entry.untimed_ends;
   else
@@ -258,6 +270,28 @@ static bool entry_from_json(JsonObjectConst data, const std::string &where, Entr
     entry->end_count = static_cast<int>(data["end_count"].as<long long>());
   if (!data["stones_per_end"].isNull())
     entry->stones_per_end = static_cast<int>(data["stones_per_end"].as<long long>());
+  if (!data["format"].isNull()) {
+    if (!data["format"].is<const char *>()) {
+      *err = where + ": format must be a single line of text";
+      return false;
+    }
+    entry->format = data["format"].as<const char *>();
+  }
+  if (!data["format_detail"].isNull()) {
+    if (!data["format_detail"].is<const char *>()) {
+      *err = where + ": format_detail must be a single line of text";
+      return false;
+    }
+    entry->format_detail = data["format_detail"].as<const char *>();
+  }
+  if (!data["team_size"].isNull()) {
+    if (!json_is_int(data["team_size"]) || data["team_size"].as<long long>() < 0 ||
+        data["team_size"].as<long long>() > 10) {
+      *err = where + ": team_size must be a whole number from 0 to 10";
+      return false;
+    }
+    entry->team_size = static_cast<int>(data["team_size"].as<long long>());
+  }
   if (!data["untimed_ends"].isNull())
     entry->untimed_ends = static_cast<int>(data["untimed_ends"].as<long long>());
   if (!data["show_progress_through_end"].isNull())

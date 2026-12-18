@@ -64,6 +64,49 @@ static constexpr const char *COUNTDOWN_MODE_TIME_BEFORE_BUZZER = "Time before bu
 // the two canonical strings above. Returns false for an unknown mode.
 bool normalize_countdown_mode(const std::string &value, std::string *mode);
 
+// Game format presets (stones are per team per end).
+//   Traditional: 4 players, 8 stones, 2 per role (lead/second/vice/skip)
+//   Triples:     3 players, 6 stones, 2 per role (lead/middle/skip)
+//   Doubles:     2 players, 5 stones, first/last thrower 2 + middle thrower 3
+//   Custom:      keeps the league's stones/team size; roles follow team size.
+enum class GameFormat : int {
+  Traditional = 0,
+  Triples = 1,
+  Doubles = 2,
+  Custom = 3,
+};
+
+struct ProgressLayout {
+  int role_count{4};
+  float weights[4]{1.0f, 1.0f, 1.0f, 1.4f};
+  int slot_widths[4]{282, 282, 282, 378};
+  // Role index -> pre-created HDMI/web band (0..3) or -1 when unused. The
+  // band palette keeps Lead/First-last red, Second/Middle amber, Vice cyan,
+  // Skip green; 3-role games use bands 0/1/3 so Skip stays green.
+  int band_indices[4]{0, 1, 2, 3};
+  bool legacy_fill{false};
+};
+
+struct GameFormatInfo {
+  GameFormat format{GameFormat::Traditional};
+  std::string detail;  // custom label; empty for known formats
+  int team_size{4};
+  int stones_per_end{8};
+  int role_count{4};
+  int stones_per_role[4]{2, 2, 2, 2};
+  ProgressLayout layout;
+};
+
+// Resolve a league/entry's raw format (canonical id, legacy free text, or
+// empty), custom detail, team size and stones into a concrete layout. Empty
+// format is treated as Custom and preserves the stored team size/stones; unknown
+// non-empty text is Custom with the text kept as the custom detail.
+GameFormatInfo resolve_game_format(const std::string &format_id,
+                                  const std::string &format_detail,
+                                  int team_size,
+                                  int stones_per_end,
+                                  float skip_multiplier);
+
 struct LeagueProfile {
   std::string name;
   int game_duration_minutes{0};
@@ -73,6 +116,7 @@ struct LeagueProfile {
   std::vector<std::string> buzzer_relays;
   int countdown_seconds_before{0};
   std::string format;
+  std::string format_detail;  // custom label; empty for known formats
   int team_size{0};
   // per-end game configuration for progress bar display
   int stones_per_end{8};
@@ -113,6 +157,9 @@ struct PiTimerGame {
   // quick-start game details
   std::optional<int> end_count;
   std::optional<int> stones_per_end;
+  std::optional<std::string> format;         // canonical id or legacy free text
+  std::optional<std::string> format_detail;  // custom label
+  std::optional<int> team_size;
   std::optional<int> untimed_ends;
   std::optional<bool> show_progress_through_end;
   // per-game pre-game countdown override (seconds; absent = use global)

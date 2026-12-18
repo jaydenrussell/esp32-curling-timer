@@ -32,6 +32,9 @@ struct QuickStartOptions {
   // quick-start game details
   std::optional<int> end_count;
   std::optional<int> stones_per_end;
+  std::optional<std::string> format;
+  std::optional<std::string> format_detail;
+  std::optional<int> team_size;
   std::optional<int> untimed_ends;
   std::optional<bool> show_progress_through_end;
   bool total_time_includes_untimed_ends{false};

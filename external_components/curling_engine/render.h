@@ -65,6 +65,14 @@ struct DisplaySnapshot {
   int progress_seconds_since_start{0};
   int progress_game_duration{0};
   float progress_skip_multiplier{1.4f};
+  int progress_format{0};  // GameFormat
+  int progress_stones_per_end{0};
+  int progress_team_size{0};
+  int progress_role_count{0};
+  float progress_weights[4]{1.0f, 1.0f, 1.0f, 1.4f};
+  int progress_slot_widths[4]{282, 282, 282, 378};
+  int progress_band_indices[4]{0, 1, 2, 3};
+  bool progress_legacy_fill{false};
 
   bool show_game_name{false};
   std::string game_name;  // footer centre (FOOTER_COLOR)

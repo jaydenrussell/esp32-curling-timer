@@ -328,6 +328,22 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
       out.progress_seconds_since_start = g.seconds_since_start.value_or(0);
       out.progress_game_duration = g.buzzer - g.start;
       out.progress_skip_multiplier = settings.progress_skip_multiplier;
+      {
+        const GameFormatInfo info = resolve_game_format(
+            g.format.value_or(""), g.format_detail.value_or(""),
+            g.team_size.value_or(0), g.stones_per_end.value_or(0),
+            settings.progress_skip_multiplier);
+        out.progress_format = static_cast<int>(info.format);
+        out.progress_stones_per_end = info.stones_per_end;
+        out.progress_team_size = info.team_size;
+        out.progress_role_count = info.layout.role_count;
+        for (int i = 0; i < 4; i++) {
+          out.progress_weights[i] = info.layout.weights[i];
+          out.progress_slot_widths[i] = info.layout.slot_widths[i];
+          out.progress_band_indices[i] = info.layout.band_indices[i];
+        }
+        out.progress_legacy_fill = info.layout.legacy_fill;
+      }
     }
   }
 

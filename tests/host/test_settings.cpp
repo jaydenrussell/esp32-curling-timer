@@ -637,3 +637,86 @@ TEST_CASE("countdown block with only relays defaults to zero seconds") {
   CHECK(r.s.countdown_mode == "Duration before warning");
   CHECK(r.s.countdown_relays == std::vector<std::string>({"RELAY2"}));
 }
+
+TEST_CASE("resolve_game_format builds per-format role layouts") {
+  using esphome::curling_engine::resolve_game_format;
+  const float skip = 1.4f;
+
+  // Doubles: 2 roles, 5 stones split 2/3, proportional widths.
+  auto dbl = resolve_game_format("doubles", "", 2, 5, skip);
+  CHECK(dbl.format == esphome::curling_engine::GameFormat::Doubles);
+  CHECK(dbl.team_size == 2);
+  CHECK(dbl.stones_per_end == 5);
+  CHECK(dbl.role_count == 2);
+  CHECK(dbl.stones_per_role[0] == 2);
+  CHECK(dbl.stones_per_role[1] == 3);
+  CHECK(dbl.layout.weights[0] == 2.0f);
+  CHECK(dbl.layout.weights[1] == 3.0f);
+  CHECK(dbl.layout.slot_widths[0] == 490);
+  CHECK(dbl.layout.slot_widths[1] == 734);
+  CHECK(dbl.layout.band_indices[0] == 0);
+  CHECK(dbl.layout.band_indices[1] == 1);
+  CHECK_FALSE(dbl.layout.legacy_fill);
+
+  // Triples: 3 roles, 6 stones, 2 each, skip stays on the green band (3).
+  auto tpl = resolve_game_format("triples", "", 3, 6, skip);
+  CHECK(tpl.format == esphome::curling_engine::GameFormat::Triples);
+  CHECK(tpl.team_size == 3);
+  CHECK(tpl.stones_per_end == 6);
+  CHECK(tpl.role_count == 3);
+  CHECK(tpl.stones_per_role[0] == 2);
+  CHECK(tpl.stones_per_role[1] == 2);
+  CHECK(tpl.stones_per_role[2] == 2);
+  CHECK(tpl.layout.slot_widths[0] == 408);
+  CHECK(tpl.layout.slot_widths[1] == 408);
+  CHECK(tpl.layout.slot_widths[2] == 408);
+  CHECK(tpl.layout.band_indices[0] == 0);
+  CHECK(tpl.layout.band_indices[1] == 1);
+  CHECK(tpl.layout.band_indices[2] == 3);
+  CHECK(tpl.layout.band_indices[3] == -1);
+  CHECK_FALSE(tpl.layout.legacy_fill);
+
+  // Traditional: legacy four-slot geometry and skip multiplier weight.
+  auto trad = resolve_game_format("traditional", "", 4, 8, skip);
+  CHECK(trad.format == esphome::curling_engine::GameFormat::Traditional);
+  CHECK(trad.team_size == 4);
+  CHECK(trad.stones_per_end == 8);
+  CHECK(trad.role_count == 4);
+  CHECK(trad.layout.role_count == 4);
+  CHECK(trad.layout.weights[3] == skip);
+  CHECK(trad.layout.slot_widths[0] == 282);
+  CHECK(trad.layout.slot_widths[1] == 282);
+  CHECK(trad.layout.slot_widths[2] == 282);
+  CHECK(trad.layout.slot_widths[3] == 378);
+  CHECK(trad.layout.legacy_fill);
+
+  // Blank format is Custom and preserves stored team size/stones (no inference).
+  auto blank = resolve_game_format("", "", 2, 5, skip);
+  CHECK(blank.format == esphome::curling_engine::GameFormat::Custom);
+  CHECK(blank.detail.empty());
+  CHECK(blank.team_size == 2);
+  CHECK(blank.stones_per_end == 5);
+  CHECK(blank.role_count == 2);
+  CHECK(blank.stones_per_role[0] == 2);
+  CHECK(blank.stones_per_role[1] == 3);
+  CHECK_FALSE(blank.layout.legacy_fill);
+
+  // Legacy free text is Custom with the text preserved as detail, still
+  // keeping the stored stones/team size.
+  auto legacy = resolve_game_format("Mixed doubles", "", 2, 5, skip);
+  CHECK(legacy.format == esphome::curling_engine::GameFormat::Custom);
+  CHECK(legacy.detail == "Mixed doubles");
+  CHECK(legacy.team_size == 2);
+  CHECK(legacy.stones_per_end == 5);
+  CHECK(legacy.role_count == 2);
+  CHECK_FALSE(legacy.layout.legacy_fill);
+
+  // Blank traditional 8/4 still resolves to the legacy four-slot layout.
+  auto blank_trad = resolve_game_format("", "", 4, 8, skip);
+  CHECK(blank_trad.format == esphome::curling_engine::GameFormat::Custom);
+  CHECK(blank_trad.team_size == 4);
+  CHECK(blank_trad.stones_per_end == 8);
+  CHECK(blank_trad.role_count == 4);
+  CHECK(blank_trad.layout.legacy_fill);
+  CHECK(blank_trad.layout.slot_widths[3] == 378);
+}

@@ -804,7 +804,7 @@ button.addon-redetect[hidden] { display: none !important; }
 
 .progress-end-bar { position: relative; height: 135px; border-radius: 24px; overflow: hidden; background: #fff; border: 8px solid #000; width: 100%; box-sizing: border-box; }
 .progress-band { position: absolute; top: 0; height: 100%; }
-.progress-band.lead { background: #DC3545; } .progress-band.second { background: #FFC107; } .progress-band.vice { background: #0DCaf0; } .progress-band.skip { background: #198754; }
+.progress-band.lead { background: #DC3545; } .progress-band.second { background: #FFC107; } .progress-band.vice { background: #0DCaf0; } .progress-band.skip { background: #198754; } .progress-band.first-last { background: #DC3545; } .progress-band.middle { background: #FFC107; }
 .progress-divider { position: absolute; top: 0; height: 100%; background: #000; }
 .version-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background: var(--warn); margin-left:6px; vertical-align:middle; cursor:pointer; }
 
@@ -1140,6 +1140,59 @@ function normalizeLeaguePayload(league) {
   }
   return league;
 }
+const GAME_FORMAT_LABELS = {
+  traditional: 'Traditional 4-person',
+  triples: 'Triples',
+  doubles: 'Doubles',
+  custom: 'Custom',
+};
+const GAME_FORMAT_STONE_PRESETS = { traditional: 8, triples: 6, doubles: 5 };
+function gameFormatLabel(value) {
+  return GAME_FORMAT_LABELS[value] || 'Custom';
+}
+function gameFormatStonePreset(value) {
+  return Object.prototype.hasOwnProperty.call(GAME_FORMAT_STONE_PRESETS, value) ? GAME_FORMAT_STONE_PRESETS[value] : 0;
+}
+const GAME_FORMAT_ID_BY_LABEL = {
+  'traditional 4-person': 'traditional',
+  traditional: 'traditional',
+  triples: 'triples',
+  doubles: 'doubles',
+  custom: 'custom',
+};
+function canonicalGameFormatId(value) {
+  const id = String(value == null ? '' : value).trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(GAME_FORMAT_ID_BY_LABEL, id) ? GAME_FORMAT_ID_BY_LABEL[id] : '';
+}
+// Infer the dropdown value for legacy payloads that have no canonical format.
+// Known stones/team-size combinations map to their format; everything else
+// stays Custom so the stored stones/team size are preserved. Non-canonical
+// text is kept verbatim in the custom detail instead of being dropped.
+function inferGameFormat(format, formatDetail, teamSize, stonesPerEnd) {
+  const raw = format == null ? '' : String(format).trim();
+  const id = canonicalGameFormatId(raw);
+  if (id) return { value: id, detail: formatDetail || '' };
+  if (raw) return { value: 'custom', detail: formatDetail || raw };
+  const stones = stonesPerEnd == null ? 8 : stonesPerEnd;
+  const size = teamSize == null ? 0 : teamSize;
+  if (size === 2 && stones === 5) return { value: 'doubles', detail: '' };
+  if (size === 3 && stones === 6) return { value: 'triples', detail: '' };
+  if (size === 4 && stones === 8) return { value: 'traditional', detail: '' };
+  if (size === 0 && stones === 8) return { value: 'traditional', detail: '' };
+  return { value: 'custom', detail: formatDetail || '' };
+}
+// Role labels for the mirror bands. GameFormat: 0 traditional, 1 triples,
+// 2 doubles, 3 custom. Doubles uses first-last/middle; triples and custom-3
+// use lead/middle/skip; everything else is the traditional four roles.
+function progressRoleNames(format, teamSize, roleCount) {
+  const size = teamSize == null ? 0 : teamSize;
+  if (format === 2 || (format === 3 && size === 2)) return ['first-last', 'middle'];
+  if (format === 1 || (format === 3 && size === 3)) return ['lead', 'middle', 'skip'];
+  // Older snapshots may not carry format/team_size; fall back to the role count.
+  if (roleCount === 3) return ['lead', 'middle', 'skip'];
+  if (roleCount === 2) return ['first-last', 'middle'];
+  return ['lead', 'second', 'vice', 'skip'];
+}
 // The engine uses U+02F8 (raised colon) on HDMI, but browser monospace fonts
 // usually lack it and render a placeholder box. Normalize every browser-mirror
 // countdown to ASCII ':' — simple colon, no wig-wag.
@@ -1407,6 +1460,8 @@ const QUICK_PRESETS = [
     minutes: 7,
     pregame_minutes: 5,
     stones_per_end: 8,
+    format: 'traditional',
+    format_detail: null,
     end_count: 8,
     untimed_ends: 0,
     countdown_seconds_before: 0,
@@ -1432,6 +1487,8 @@ const QUICK_PRESETS = [
     minutes: 75,
     pregame_minutes: 5,
     stones_per_end: 8,
+    format: 'traditional',
+    format_detail: null,
     end_count: 6,
     untimed_ends: 0,
     options: {
@@ -1456,6 +1513,8 @@ const QUICK_PRESETS = [
     minutes: 105,
     pregame_minutes: 5,
     stones_per_end: 8,
+    format: 'traditional',
+    format_detail: null,
     end_count: 8,
     untimed_ends: 0,
     countdown_seconds_before: 0,
@@ -1481,6 +1540,8 @@ const QUICK_PRESETS = [
     minutes: 105,
     pregame_minutes: 5,
     stones_per_end: 5,
+    format: 'doubles',
+    format_detail: null,
     end_count: 8,
     untimed_ends: 0,
     options: {
@@ -1555,6 +1616,8 @@ function normalizeQuickPreset(raw, fallback = null) {
     minutes: 0,
     pregame_minutes: 0,
     stones_per_end: 8,
+    format: 'custom',
+    format_detail: '',
     end_count: 8,
     untimed_ends: 0,
     countdown_seconds_before: 0,
@@ -1587,6 +1650,8 @@ function normalizeQuickPreset(raw, fallback = null) {
     minutes: quickPresetNumber(raw.minutes, base.minutes, 0, 179),
     pregame_minutes: quickPresetNumber(raw.pregame_minutes, base.pregame_minutes, 0, 60),
     stones_per_end: quickPresetInteger(raw.stones_per_end, base.stones_per_end, 1, 10),
+    format: quickPresetText(raw.format, base.format || 'custom'),
+    format_detail: quickPresetText(raw.format_detail, base.format_detail || ''),
     end_count: quickPresetInteger(raw.end_count, base.end_count, 1, 12),
     untimed_ends: quickPresetInteger(raw.untimed_ends, base.untimed_ends, 0, 6),
     countdown_seconds_before: quickPresetInteger(raw.countdown_seconds_before, base.countdown_seconds_before, 0, 100000),
@@ -1703,6 +1768,51 @@ function buildQuickForm(spec = {}) {
   const endCount = el('input', { type: 'number', min: 1, max: 12, step: 1, inputmode: 'numeric', value: '8', 'aria-label': 'Total number of ends' });
   const untimedEnds = el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric', value: '0', 'aria-label': 'Ends after Game Countdown Warning' });
   const countdownSecondsBefore = el('input', { type: 'number', min: 0, max: 179, step: 1, inputmode: 'numeric', value: '0', 'aria-label': 'Game Countdown Warning minutes before buzzer' });
+  // Game format drives the stones-per-end preset and the progress role layout.
+  // Known formats set the preset; Custom keeps the current stones and records
+  // an optional free-text label (legacy format text).
+  const formatSelect = el('select', { 'aria-label': 'Game format' },
+    el('option', { value: 'traditional' }, 'Traditional 4-person'),
+    el('option', { value: 'triples' }, 'Triples'),
+    el('option', { value: 'doubles' }, 'Doubles'),
+    el('option', { value: 'custom' }, 'Custom'));
+  const formatDetailIn = el('input', { type: 'text', maxlength: 40, placeholder: 'e.g. Mixed doubles', 'aria-label': 'Custom format label' });
+  let formatValue = 'traditional';
+  const formatDetailField = el('div', { class: 'field' },
+    labelFor('Custom format label', formatDetailIn),
+    el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Only used when Game format is Custom. Keeps legacy text such as "Mixed doubles".'));
+  formatDetailField.style.display = 'none';
+  const teamSizeSelect = el('select', { 'aria-label': 'Team size' },
+    el('option', { value: '2' }, '2 players'),
+    el('option', { value: '3' }, '3 players'),
+    el('option', { value: '4' }, '4 players'));
+  teamSizeSelect.value = '4';
+  teamSizeSelect.disabled = true;
+  const teamSizeField = el('div', { class: 'field' },
+    labelFor('Team size', teamSizeSelect),
+    el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Only editable when Game format is Custom. Known formats derive team size from the format.'));
+  teamSizeField.style.display = 'none';
+  const applyFormat = (value, detail, keepStones) => {
+    const next = GAME_FORMAT_LABELS[value] ? value : 'custom';
+    formatValue = next;
+    formatSelect.value = next;
+    formatDetailIn.value = detail || '';
+    const custom = next === 'custom';
+    formatDetailField.style.display = custom ? '' : 'none';
+    teamSizeField.style.display = custom ? '' : 'none';
+    teamSizeSelect.disabled = !custom;
+    if (custom) {
+      const current = Number(teamSizeSelect.value);
+      if (current < 2 || current > 4) teamSizeSelect.value = '4';
+    } else {
+      teamSizeSelect.value = next === 'triples' ? '3' : (next === 'doubles' ? '2' : '4');
+    }
+    stonesPerEnd.disabled = !custom;
+    if (!custom && !keepStones) stonesPerEnd.value = String(gameFormatStonePreset(next));
+    refreshPreview();
+  };
+  formatSelect.onchange = () => applyFormat(formatSelect.value, formatDetailIn.value, false);
+  formatDetailIn.addEventListener('input', refreshPreview);
   let pregameOn = true;
   let paceOn = true;
   let showProgressOn = true;
@@ -1863,6 +1973,7 @@ function buildQuickForm(spec = {}) {
       previewLine('Countdown runs', formatTime(countdownTimeSecs) + (untimedTotalBtn.className.includes('on') ? ' (full game)' : '')),
       previewLine('Game Countdown Warning expires', expiresText),
       previewLine('Stones per end', stonesPerEnd.value || 8),
+      previewLine('Game format', formatValue === 'custom' && formatDetailIn.value.trim() ? `Custom — ${formatDetailIn.value.trim()}` : gameFormatLabel(formatValue)),
       previewLine('Total ends', endCount.value || 8),
       previewLine('Ends after Game Countdown Warning', untimed > 0 ? `${untimed} extra end(s) played after the Game Countdown Warning so the game can finish naturally` : 'Game Ends'),
       el('div', { style: 'margin-top:10px;border-top:1px solid rgba(255,255,255,0.10);padding-top:10px' }),
@@ -1926,6 +2037,8 @@ function buildQuickForm(spec = {}) {
     pregame_minutes: quickPresetNumber(pregameMin.value, 0, 0, 60),
     countdown_seconds_before: minutesToSeconds(countdownSecondsBefore.value) || 0,
     stones_per_end: quickPresetInteger(stonesPerEnd.value, 8, 1, 10),
+    format: formatValue,
+    format_detail: formatValue === 'custom' ? (formatDetailIn.value.trim() || null) : null,
     end_count: quickPresetInteger(endCount.value, 8, 1, 12),
     untimed_ends: quickPresetInteger(untimedEnds.value, 0, 0, 6),
     options: options(),
@@ -1958,6 +2071,7 @@ function buildQuickForm(spec = {}) {
     name.value = preset.name || '';
     pregameMin.value = String(preset.pregame_minutes);
     stonesPerEnd.value = String(preset.stones_per_end);
+    applyFormat(preset.format || 'custom', preset.format_detail || '', preset.format === 'custom');
     endCount.value = String(preset.end_count);
     untimedEnds.value = String(preset.untimed_ends);
     countdownSecondsBefore.value = String(Math.round((preset.countdown_seconds_before || 0) / 60));
@@ -2092,6 +2206,11 @@ function buildQuickForm(spec = {}) {
       if (!Number.isFinite(minutesVal) || minutesVal < 0) { showMessage('Game time must be a number of minutes (0 or more)'); return; }
       const seconds = Math.round(minutesVal * 60);
       if (!allowZeroDuration && seconds < 1) { showMessage('Enter a game duration greater than 0 minutes'); return; }
+      const teamSize = Number(teamSizeSelect.value) || 4;
+      if ((Number(stonesPerEnd.value) || 8) < teamSize) {
+        showMessage('Stones per end must be at least the team size');
+        return;
+      }
       onSave({
         seconds,
         name: name.value.trim() || null,
@@ -2106,6 +2225,9 @@ function buildQuickForm(spec = {}) {
         end_duration: relayMaxDuration(endDurs),
         end_count: Number(endCount.value) || 8,
         stones_per_end: Number(stonesPerEnd.value) || 8,
+        format: formatValue,
+        format_detail: formatValue === 'custom' ? (formatDetailIn.value.trim() || null) : null,
+        team_size: Number(teamSizeSelect.value) || 4,
         untimed_ends: Number(untimedEnds.value) || 0,
       });
     } },
@@ -2151,6 +2273,12 @@ function buildQuickForm(spec = {}) {
         labelFor('Total Number of Ends', endCount)),
       el('div', { class: 'field' },
         labelFor('Stones Per End', stonesPerEnd))),
+    // Game format drives the stones-per-end preset and the progress role layout.
+    el('div', { class: 'grid2', style: 'gap: 12px' },
+      el('div', { class: 'field' },
+        labelFor('Game format', formatSelect)),
+      formatDetailField,
+      teamSizeField),
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Ends after Game Countdown Warning', untimedEnds),
       el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Number of ends to complete after Game Countdown Warning. Finish the current end and play the number of ends set here — usually 1 end is common.')),
@@ -2225,7 +2353,8 @@ function buildQuickForm(spec = {}) {
   };
   renderQuickPicks();
   refreshPreview();
-  form.inputs = { minutes, pregameMin, countdownSecondsBefore, stonesPerEnd, endCount, untimedEnds, name };
+  form.inputs = { minutes, pregameMin, countdownSecondsBefore, stonesPerEnd, endCount, untimedEnds, name, format: formatSelect, formatDetail: formatDetailIn, teamSize: teamSizeSelect };
+  form.applyFormat = applyFormat;
   form.toggles = { pregameBtn, paceBtn, showProgressBtn, untimedTotalBtn, replaceBtn, manualBtn };
   form.relayGroups = [
     { btns: startToggles, durs: startDurs },
@@ -2538,14 +2667,56 @@ function renderStatus() {
     // inner track, a white background, and bands that grow from their left
     // edges. No dark overlay and no per-end bar stack.
     const pct = (v) => v / PROGRESS_TRACK_PX * 100;
+    const roleCount = Math.max(1, Math.min(4, Number(sm.progress_role_count) || 4));
+    // Slot geometry/weights and the role→band map come from the snapshot so
+    // doubles/triples/custom match the device; the fixed four-slot geometry
+    // is the fallback for older snapshots. band_indices maps each role to its
+    // colored band (triples skips cyan so Skip stays green).
+    const haveLayout = sm.progress_role_count > 0 && sm.progress_slot_widths && sm.progress_slot_widths[0] > 0;
+    const roleWeights = haveLayout && sm.progress_weights
+      ? sm.progress_weights.map((v) => Number(v))
+      : [];
+    const weightTotal = roleWeights.slice(0, roleCount).reduce((sum, w) => sum + (w > 0 ? w : 0), 0);
+    const widths = [];
+    const starts = [];
+    const bandOf = [];
+    let acc = 0;
+    for (let i = 0; i < 4; i++) {
+      const w = haveLayout && sm.progress_slot_widths[i] != null
+        ? Number(sm.progress_slot_widths[i])
+        : (weightTotal > 0 && roleWeights[i] > 0
+            ? Math.max(0, Math.round((roleWeights[i] / weightTotal) * PROGRESS_TRACK_PX))
+            : PROGRESS_BAND_GEOM[i][1]);
+      widths.push(w);
+      starts.push(acc);
+      acc += w;
+      bandOf.push(haveLayout && sm.progress_band_indices && sm.progress_band_indices[i] != null
+        ? Number(sm.progress_band_indices[i])
+        : i);
+    }
+    const roleNames = progressRoleNames(sm.progress_format, sm.progress_team_size, roleCount);
     const progWrap = el('div', { id: 'mirror-progress', style: `position:absolute; left:${px(20)}px; right:${px(20)}px; bottom:${px(progressBottomPx)}px;` });
     const bar = el('div', { id: 'mirror-progress-bar', class: 'progress-end-bar', style: `width:100%; height:${px(progressHeightPx)}px; border-width:${px(8)}px; border-radius:${px(24)}px;` });
-    const bandNames = ['lead', 'second', 'vice', 'skip'];
-    for (let i = 0; i < 4; i++) {
-      bar.append(el('div', { class: `progress-band ${bandNames[i]}`, 'data-band': String(i), style: `left:${pct(PROGRESS_BAND_GEOM[i][0])}%; width:0%;` }));
+    // One element per colored band slot; hide slots no role maps to.
+    for (let b = 0; b < 4; b++) {
+      let role = -1;
+      for (let i = 0; i < roleCount; i++) {
+        if (bandOf[i] === b) { role = i; break; }
+      }
+      const visible = role >= 0;
+      bar.append(el('div', {
+        class: `progress-band ${visible ? roleNames[role] : 'lead'}`,
+        'data-band': String(b),
+        style: `left:${pct(visible ? starts[role] : 0)}%; width:0%;${visible ? '' : ' display:none;'}`,
+      }));
     }
     for (let i = 0; i < 3; i++) {
-      bar.append(el('div', { class: 'progress-divider', 'data-div': String(i), style: `left:${pct(PROGRESS_DIV_X[i])}%; width:${pct(4)}%; display:none;` }));
+      const visible = i < roleCount - 1;
+      bar.append(el('div', {
+        class: 'progress-divider',
+        'data-div': String(i),
+        style: `left:${pct(starts[i] + widths[i] - 4)}%; width:${pct(4)}%;${visible ? '' : ' display:none;'}`,
+      }));
     }
     progWrap.append(bar);
     stage.append(progWrap);
@@ -2649,16 +2820,33 @@ function tick() {
   const bar = _tickBar;
   if (document.hidden) return;
   if (bar && s && s.show_progress && s.progress_end_count && s.progress_game_duration) {
-    // Mirror the HDMI lambda exactly: integer end duration, reset per end,
-    // fixed slot widths, skip multiplier applied to the fill rate.
+    // Mirror the HDMI lambda: integer end duration, reset per end, skip
+    // multiplier applied to the fill rate. Role weights/slot widths come from
+    // the snapshot so doubles/triples/custom layouts match the device; the
+    // fixed four-slot geometry is the fallback for older snapshots.
     const dur = Number(s.progress_game_duration);
     const endCount = Number(s.progress_end_count);
     const endDur = Math.max(1, Math.floor(dur / endCount));
     const skipRaw = Number(s.progress_skip_multiplier);
     const skipMult = skipRaw > 0 ? skipRaw : 1.4;
-    const totalW = 3 + skipMult;
-    const weights = [1, 1, 1, skipMult];
-    const slotPct = PROGRESS_BAND_GEOM.map((g) => g[1] / PROGRESS_TRACK_PX * 100);
+    const roleCount = Math.max(1, Math.min(4, Number(s.progress_role_count) || 4));
+    const haveLayout = s.progress_role_count > 0 && s.progress_slot_widths && s.progress_slot_widths[0] > 0;
+    const weights = [];
+    const slotPct = [];
+    const starts = [];
+    const bandOf = [];
+    let acc = 0;
+    for (let i = 0; i < 4; i++) {
+      const w = haveLayout && s.progress_slot_widths[i] != null
+        ? Number(s.progress_slot_widths[i])
+        : PROGRESS_BAND_GEOM[i][1];
+      weights.push(haveLayout && s.progress_weights[i] != null ? Number(s.progress_weights[i]) : (i === 3 ? skipMult : 1));
+      slotPct.push(w / PROGRESS_TRACK_PX * 100);
+      starts.push(acc);
+      acc += w;
+      bandOf.push(haveLayout && s.progress_band_indices && s.progress_band_indices[i] != null ? Number(s.progress_band_indices[i]) : i);
+    }
+    const totalW = weights.slice(0, roleCount).reduce((sum, w) => sum + w, 0) || 4;
     const baseSince = (s.progress_seconds_since_start != null) ? Number(s.progress_seconds_since_start) : (s.current && s.current.seconds_since_start != null ? Number(s.current.seconds_since_start) : 0);
     const sinceStart = baseSince + elapsedSinceStatus();
     const since = Math.max(0, Math.min(dur, sinceStart));
@@ -2667,18 +2855,32 @@ function tick() {
     progress = Math.max(0, Math.min(1, progress));
     const scaled = progress * totalW;
     let before = 0;
-    for (let i = 0; i < 4; i++) {
-      let frac = (scaled - before) / weights[i];
+    if (!_tickBands) _tickBands = [0,1,2,3].map(i => bar.querySelector(`.progress-band[data-band="${i}"]`));
+    if (!_tickDivs) _tickDivs = [0,1,2].map(i => bar.querySelector(`.progress-divider[data-div="${i}"]`));
+    for (let i = 0; i < roleCount; i++) {
+      const weight = weights[i];
+      let frac = weight > 0 ? (scaled - before) / weight : 0;
       frac = Math.max(0, Math.min(1, frac));
-      before += weights[i];
-      if (!_tickBands) _tickBands = [0,1,2,3].map(i => bar.querySelector(`.progress-band[data-band="${i}"]`));
-      if (!_tickDivs) _tickDivs = [0,1,2].map(i => bar.querySelector(`.progress-divider[data-div="${i}"]`));
-      const band = _tickBands[i];
-      if (band) band.style.width = `${frac * slotPct[i]}%`;
+      before += weight;
+      const band = _tickBands[bandOf[i]];
+      if (band) {
+        band.style.display = '';
+        band.style.width = `${frac * slotPct[i]}%`;
+      }
       if (i < 3) {
         const div = _tickDivs[i];
         if (div) div.style.display = scaled >= before ? '' : 'none';
       }
+    }
+    // Hide bands and dividers that belong to roles outside this layout
+    // (e.g. the cyan band for triples, where Skip uses the green band).
+    for (let b = 0; b < 4; b++) {
+      if (!_tickBands[b]) continue;
+      if (bandOf.slice(0, roleCount).indexOf(b) < 0) _tickBands[b].style.display = 'none';
+    }
+    for (let d = 0; d < 3; d++) {
+      if (!_tickDivs[d]) continue;
+      _tickDivs[d].style.display = d < roleCount - 1 ? '' : 'none';
     }
   }
   const mc2 = $('mirror-countdown');
@@ -3053,6 +3255,12 @@ function openScheduleGameEditor(dayKey, entries, rerender, editIndex) {
     syncRelayGroup(0, league.start_relays, league.start_duration);
     syncRelayGroup(1, league.middle_relays, league.middle_duration);
     syncRelayGroup(2, league.end_relays, league.end_duration);
+    const fmt = inferGameFormat(league.format, league.format_detail, league.team_size, league.stones_per_end);
+    qf.applyFormat(fmt.value, fmt.detail, fmt.value === 'custom');
+    if (fmt.value === 'custom') {
+      const ts = Number(league.team_size);
+      if (ts >= 2 && ts <= 4) q.inputs.teamSize.value = String(ts);
+    }
     qf.refreshPreview();
   }
 
@@ -3079,6 +3287,12 @@ function openScheduleGameEditor(dayKey, entries, rerender, editIndex) {
     syncRelayGroup(0, entry.start_relays, entry.start_duration);
     syncRelayGroup(1, entry.middle_relays, entry.middle_duration);
     syncRelayGroup(2, entry.end_relays, entry.end_duration);
+    const fmt = inferGameFormat(entry.format, entry.format_detail, entry.team_size, entry.stones_per_end);
+    qf.applyFormat(fmt.value, fmt.detail, fmt.value === 'custom');
+    if (fmt.value === 'custom') {
+      const ts = Number(entry.team_size);
+      if (ts >= 2 && ts <= 4) q.inputs.teamSize.value = String(ts);
+    }
     qf.refreshPreview();
   }
 
@@ -3146,6 +3360,9 @@ function openScheduleGameEditor(dayKey, entries, rerender, editIndex) {
         pregame_countdown: data.pregame_countdown || null,
         end_count: data.end_count || 8,
         stones_per_end: data.stones_per_end || 8,
+        format: data.format || (league ? league.format : null),
+        format_detail: data.format_detail || (league ? league.format_detail : null),
+        team_size: data.team_size != null ? data.team_size : (league ? league.team_size : null),
         untimed_ends: data.untimed_ends || 0,
         countdown_seconds_before: data.countdown_seconds_before || null,
         show_progress_through_end: data.show_progress_through_end,
@@ -3216,6 +3433,9 @@ function entryEditor(entries, index, leagues, rerender) {
     if (league.game_duration_minutes != null && entry.start != null) entry.buzzer = Math.min(entry.start + (league.game_duration_minutes || 0) * 60, 86340);
     if (league.pregame_countdown_seconds != null) entry.pregame_countdown = league.pregame_countdown_seconds;
     if (league.stones_per_end != null) entry.stones_per_end = league.stones_per_end;
+    if (league.format != null) entry.format = league.format;
+    if (league.format_detail != null) entry.format_detail = league.format_detail;
+    if (league.team_size != null) entry.team_size = league.team_size;
     if (league.end_count != null) entry.end_count = league.end_count;
     if (league.untimed_ends != null) entry.untimed_ends = league.untimed_ends;
     if (league.countdown_seconds_before != null) entry.countdown_seconds_before = league.countdown_seconds_before;
@@ -4750,8 +4970,8 @@ function openLeagueModal(league, leagues, onSaved) {
         ? Number(cv['config.buzzer.countdown.seconds_before']) || 0
         : 0;
     })(),
-    format: '',
-    team_size: 0,
+    format: 'traditional',
+    team_size: 4,
     stones_per_end: 8,
     end_count: 8,
     untimed_ends: 0,
@@ -4767,39 +4987,15 @@ function openLeagueModal(league, leagues, onSaved) {
     end_duration: 0
   };
 
-  // League-specific fields rendered after the preview card (via bottomExtra),
-  // keeping the same standardized layout as Quick Game / schedule add-game.
-  // The manual-trigger toggle is a pillbox alongside the other game options.
-
-  const formatIn = el('input', {
-    type: 'text',
-    value: editLeague.format || '',
-    placeholder: 'e.g. Mixed doubles',
-    maxlength: 40,
-    oninput: (event) => { editLeague.format = event.target.value.trim() || null; }
-  });
-  const teamSizeIn = el('input', {
-    type: 'number',
-    min: 1,
-    max: 10,
-    value: editLeague.team_size || '',
-    placeholder: 'e.g. 4',
-    inputmode: 'numeric',
-    oninput: (event) => { editLeague.team_size = parseInt(event.target.value) || null; }
-  });
-
-  // League-specific configuration (Format, Team size) shown near the top,
-  // above the shared game form — not buried under the preview card.
-  const topExtra = [
-    el('div', { class: 'grid2', style: 'margin: 12px 0' },
-      el('div', { class: 'field' },
-        labelFor('Format', formatIn)),
-      el('div', { class: 'field' },
-        labelFor('Team size', teamSizeIn))),
-  ];
+  // Game format / team size live in the shared quick form (format drives the
+  // stones-per-end preset and the progress role layout). No separate
+  // free-text Format or Team size fields here.
 
   const qf = buildQuickForm({
     onSave: async (data) => {
+      const formatValue = qf.format.value;
+      const teamSize = Number(qf.inputs.teamSize.value)
+        || (formatValue === 'triples' ? 3 : (formatValue === 'doubles' ? 2 : 4));
       const profile = {
         name: editLeague.name || data.name || '',
         game_duration_minutes: data.gameMinutes || 0,
@@ -4820,8 +5016,9 @@ function openLeagueModal(league, leagues, onSaved) {
         middle_duration: data.middle_duration || 0,
         end_relays: data.end_relays || [],
         end_duration: data.end_duration || 0,
-        format: formatIn.value.trim() || null,
-        team_size: teamSizeIn ? (parseInt(teamSizeIn.value) || null) : null,
+        format: formatValue === 'custom' ? 'custom' : formatValue,
+          format_detail: formatValue === 'custom' ? (qf.formatDetail.value.trim() || null) : null,
+          team_size: teamSize,
       };
       if (!profile.name) { showMessage('League name required', 'bad'); return; }
       const next = editing ? leagues.map((item, i) => i === idx ? profile : item) : leagues.concat([profile]);
@@ -4837,7 +5034,6 @@ function openLeagueModal(league, leagues, onSaved) {
     description: editing ? 'Edit existing league settings' : 'Create a new league profile',
     hideQuickPicks: true,
     allowZeroDuration: true,
-    topExtra,
   });
 
   // Pre-populate the shared form from editLeague (editing) or defaults (new).
@@ -4846,6 +5042,12 @@ function openLeagueModal(league, leagues, onSaved) {
   inputs.pregameMin.value = formatMinutes(editLeague.pregame_countdown_seconds || 0);
   inputs.endCount.value = String(editLeague.end_count || '');
   inputs.stonesPerEnd.value = String(editLeague.stones_per_end || '');
+  const fmt = inferGameFormat(editLeague.format, editLeague.format_detail, editLeague.team_size, editLeague.stones_per_end);
+  qf.applyFormat(fmt.value, fmt.detail, fmt.value === 'custom');
+  if (fmt.value === 'custom') {
+    const ts = Number(editLeague.team_size);
+    if (ts >= 2 && ts <= 4) inputs.teamSize.value = String(ts);
+  }
   inputs.untimedEnds.value = String(editLeague.untimed_ends || '');
   inputs.countdownSecondsBefore.value = String(Math.round((editLeague.countdown_seconds_before || 0) / 60));
   inputs.name.value = editLeague.name || '';
@@ -4916,7 +5118,12 @@ async function renderLeagues() {
     list.append(el('p', { class: 'muted', style: 'margin:0' }, 'No leagues configured yet.'));
   } else {
     leagues.forEach((lp, idx) => {
+      const fmt = inferGameFormat(lp.format, lp.format_detail, lp.team_size, lp.stones_per_end);
+      const formatText = fmt.value === 'custom' && fmt.detail
+        ? `Custom — ${fmt.detail}`
+        : gameFormatLabel(fmt.value);
       const meta = [
+        formatText,
         lp.game_duration_minutes ? lp.game_duration_minutes + ' min' : 'no duration set',
         (lp.stones_per_end != null ? lp.stones_per_end : 8) + ' stones',
         (lp.end_count != null ? lp.end_count : 8) + ' ends'
