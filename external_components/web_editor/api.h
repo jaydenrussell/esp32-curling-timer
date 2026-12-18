@@ -113,10 +113,13 @@ class RateLimiter {
   }
 };
 
+class WebEditorComponent;
+
 class PiTimerApi {
  public:
-  PiTimerApi(curling_engine::CurlingEngineComponent *engine, WebConfig *config, LoginLimiter *limiter)
-      : engine_(engine), config_(config), limiter_(limiter) {}
+  PiTimerApi(curling_engine::CurlingEngineComponent *engine, WebConfig *config, LoginLimiter *limiter,
+             WebEditorComponent *editor)
+      : engine_(engine), config_(config), limiter_(limiter), editor_(editor) {}
 
   // Route one request; always returns a response ready to send.
   ApiResponse handle(const ApiRequest &req);
@@ -164,16 +167,19 @@ class PiTimerApi {
    ApiResponse get_addon_detection(const ApiRequest &req);
    ApiResponse rtc_set(JsonObjectConst data);
    ApiResponse rtc_get();
+   ApiResponse setup_status();
     ApiResponse import_calendar(JsonObjectConst data);
     ApiResponse import_calendar_status();
     void run_import_calendar_task(const std::string &url);
 
   ApiResponse login(const ApiRequest &req, JsonObjectConst data);
   ApiResponse logout();
+  ApiResponse setup_password(JsonObjectConst data);
 
   curling_engine::CurlingEngineComponent *engine_;
   WebConfig *config_;
   LoginLimiter *limiter_;
+  WebEditorComponent *editor_;
   RateLimiter rate_limiter_;
 
   // Calendar import runs as a background FreeRTOS task. Track whether one is

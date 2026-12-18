@@ -259,7 +259,8 @@ static esp_err_t api_handler(httpd_req_t *req) {
     unavailable.body = "{\"error\":\"web editor not ready\"}";
     return send_response(req, unavailable, request.path);
   }
-  PiTimerApi api(s_editor->engine(), &s_editor->web_config(), &s_editor->login_limiter());
+  PiTimerApi api(s_editor->engine(), &s_editor->web_config(), &s_editor->login_limiter(),
+                 s_editor);
   ApiResponse resp = api.handle(request);
   return send_response(req, resp, request.path);
 }

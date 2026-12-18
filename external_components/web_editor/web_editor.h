@@ -13,6 +13,9 @@
 namespace esphome {
 namespace web_editor {
 
+// Flag file written by curling_engine when GPIO45 is held 10s at boot.
+extern const char *const SETUP_FLAG_FILE;
+
 class WebEditorComponent : public Component {
  public:
   void set_engine(curling_engine::CurlingEngineComponent *engine) { engine_ = engine; }
@@ -28,14 +31,28 @@ class WebEditorComponent : public Component {
   curling_engine::CurlingEngineComponent *engine() { return engine_; }
   uint16_t port() const { return port_; }
 
+  // Save current password hash + secret to NVS. Used by /api/setup_password.
+  bool save_auth_to_nvs();
+
+  // Clear the factory-reset flag file (used by /api/setup_password).
+  void clear_factory_reset_flag();
+
   // One-line state of the web server for diagnostics: "listening on port
   // 8080" once the HTTP server is up, or the reason it is not ("password
   // too short", "httpd_start failed: ..."). Empty until setup() has run.
   std::string status() const { return status_; }
 
+  // Setup mode: active when the hardware factory reset was triggered (GPIO45
+  // held 10s at boot). The password hash is cleared, so the device boots into
+  // setup mode awaiting a new password via POST /api/setup_password.
+  bool setup_mode() const { return setup_mode_; }
+
  protected:
   bool load_auth_from_nvs();
-  bool save_auth_to_nvs();
+  // Check for the factory-reset flag file written by curling_engine. If
+  // present, clear the stored password hash + secret, delete the flag, and
+  // enter setup mode.
+  bool check_factory_reset_flag();
   // Store the state and push it to the diagnostic entity.
   void set_status(const std::string &status);
 
@@ -46,6 +63,7 @@ class WebEditorComponent : public Component {
   LoginLimiter limiter_;
   std::string status_;
   text_sensor::TextSensor *status_sensor_{nullptr};
+  bool setup_mode_{false};
 };
 
 }  // namespace web_editor

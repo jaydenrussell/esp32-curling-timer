@@ -817,15 +817,23 @@ button.addon-redetect[hidden] { display: none !important; }
 <div id="login"><form class="card" id="login-form">
   <h2>Curling Timer <span class="version">{{version}}</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
-  <label for="username">Username</label>
-  <input id="username" type="text" autocomplete="username" placeholder="Username">
   <label for="password">Password</label>
   <input id="password" type="password" autocomplete="current-password" required>
-  <input id="login-username-hidden" type="hidden" value="">
-  <div class="muted small" style="margin-top:8px">Forgot your password? There is no self-service reset — the device is locked out until the password is cleared from NVS (reflash or factory reset). Keep your password recorded somewhere safe.</div>
+  <input id="login-username-hidden" type="hidden" value="curling">
+  <div class="muted small" style="margin-top:8px">Forgot your password? Hold the onboard button (GPIO45) for 10 seconds at boot to factory-reset the device, then set a new password here.</div>
   <div id="login-error" class="banner bad hidden"></div>
   <button class="btn primary" type="submit">Log in</button>
 </form></div>
+
+<div id="setup-form" class="card hidden">
+  <h2>Curling Timer <span class="version">{{version}}</span></h2>
+  <p>Factory reset detected — set a new web editor password. The username is fixed as "curling" and is not used for access control.</p>
+  <label for="setup-password">New password (min 6 characters)</label>
+  <input id="setup-password" type="password" autocomplete="new-password" required>
+  <div id="setup-error" class="banner bad hidden"></div>
+  <button class="btn primary" type="button" id="setup-save">Set password</button>
+  <p class="muted small" style="margin-top:8px">After saving, the device reboots. Log in with your new password.</p>
+</div>
 
 <div id="help-modal" class="modal hidden">
   <div class="modal-backdrop" onclick="const m=document.getElementById('help-modal'); m.classList.add('hidden'); m.classList.remove('show');"></div>
@@ -906,7 +914,7 @@ const ADDONS = [
   { key: 'relays', label: 'Relay outputs', desc: 'M5Stack Unit 4Relay (I2C 0x26) driving the bell circuit + aux, auto-located on the PaHub.', auto: false,
     configPaths: ['config.addons.relays', 'config.relay_count', 'config.relay1_enabled', 'config.relay1_function', 'config.relay2_enabled', 'config.relay2_function', 'config.relay3_enabled', 'config.relay3_function', 'config.relay4_enabled', 'config.relay4_function', 'config.buzzer.ring_at_start', 'config.buzzer.countdown.relays', 'config.buzzer.relays'],
     info: [ 'Relay unit: M5Stack Unit 4Relay at I2C address 0x26', 'Bus: Grove Port B (SDA GPIO53, SCL GPIO54) through the PaHub — channel auto-detected', 'Relay 1 (bell) and Relay 2 (aux) are driven by the schedule engine', 'Each selected output pulses for its own configured/test duration' ] },
-  { key: 'pushbutton', label: 'Manual trigger button', desc: 'GPIO press rings the start relays for the next manually-triggered game.', auto: false,
+  { key: 'pushbutton', label: 'External pushbutton trigger button', desc: 'GPIO press rings the start relays for the next manually-triggered game. GPIO45 is reserved for the hardware factory reset (hold for 10s at boot) and cannot be used.', auto: false,
     configPaths: ['config.addons.pushbutton', 'config.manual_trigger_gpio'],
     info: [ 'Pin: GPIO45 (manual trigger input)', 'Setting: Manual trigger GPIO under Global Settings → Timer' ] },
   { key: 'pahub', label: 'PaHub I2C hub', desc: 'PCA9548A-class 8-channel multiplexer — RTC and relay unit share one Grove port.', auto: true,
@@ -3886,9 +3894,9 @@ const CONFIG_SECTIONS = [
     fields: [
       ['config.enabled', 'bool', 'Timer enabled (master on/off)'],
       ['config.allow_midnight_wrap', 'bool', 'Allow timers past midnight']] },
-  { group: 'Global Settings', title: 'Manual trigger (pushbutton)', hint: 'GPIO press rings the start relays for the next manually-triggered game. Only shown when the pushbutton add-on is enabled.',
+  { group: 'Global Settings', title: 'Manual trigger (external pushbutton)', hint: 'GPIO press rings the start relays for the next manually-triggered game. Only shown when the pushbutton add-on is enabled. GPIO45 is reserved for the hardware factory reset (hold for 10s at boot) and cannot be selected.',
     fields: [
-      ['config.manual_trigger_gpio', 'int', 'Manual trigger GPIO (pushbutton add-on)', 0, 40]] },
+      ['config.manual_trigger_gpio', 'int', 'Manual trigger GPIO (external pushbutton add-on)', 0, 44]] },
   { group: 'Global Settings', title: 'Club Website URL', hint: 'Base website URL of the club (Curling Club Manager). Used to build league/import paths.',
     fields: [
       ['config.club_website_url', 'text', 'Club website URL (Curling Club Manager)']] },
@@ -4999,7 +5007,7 @@ async function renderDiagnostics() {
         : el('p', { class: 'muted', style: 'margin:0' }, 'No games scheduled for today.'));
   }
 
-  // ---- Manual trigger (pushbutton) detector ----
+  // ---- Manual trigger (external pushbutton) detector ----
   const mtEnabled = !!(valS && valS.manual_trigger_enabled);
   const mtPressed = !!(valS && valS.manual_button);
   const mtState = window.__manualBtnState || (window.__manualBtnState = { count: 0, last: 0, prev: mtPressed });
@@ -5007,9 +5015,9 @@ async function renderDiagnostics() {
   const mtPill = el('span', { id: 'manual-btn-state', class: 'pill ' + (mtPressed ? 'ok' : '') },
     mtPressed ? 'Pressed' : 'Released');
   const sectionMT = el('div', { class: 'card' },
-    el('div', { class: 'section-title' }, 'Manual trigger (pushbutton)'),
+    el('div', { class: 'section-title' }, 'Manual trigger (external pushbutton)'),
     el('p', { class: 'muted small', style: 'margin:0' },
-      'Press the physical pushbutton. The indicator flips to "Pressed" and the press counter increments — this confirms the button is wired and being detected.'),
+      'Press the physical external pushbutton (NOT the onboard button — holding that for 10s at boot factory-resets the device). The indicator flips to "Pressed" and the press counter increments — this confirms the button is wired and being detected.'),
     el('div', { class: 'row-actions', style: 'flex-wrap:wrap; gap:8px; margin-top:8px' },
       el('span', { class: 'pill ' + (mtEnabled ? 'ok' : 'bad') }, mtEnabled ? 'add-on enabled' : 'add-on DISABLED'),
       mtPill),

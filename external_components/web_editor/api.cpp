@@ -1265,6 +1265,8 @@ ApiResponse PiTimerApi::post_config(JsonObjectConst data) {
                path.rfind("config.buzzer.end_duration_", 0) == 0) {
       if (!json_strict_int(v, &number) || number < 0 || number > 100000)
         return error_json(422, path + " must be a whole number of seconds or pixels (0 or more)");
+      if (path == "config.manual_trigger_gpio" && number == 45)
+        return error_json(422, "GPIO45 is reserved for the hardware factory reset (hold for 10s at boot) and cannot be used as the manual trigger GPIO");
       yaml = curling_engine::yaml_int(number);
     } else if (path == "config.buzzer.relays" || path == "config.buzzer.ring_at_start" ||
                path == "config.buzzer.countdown.relays") {
@@ -1845,6 +1847,38 @@ ApiResponse PiTimerApi::logout() {
   return resp;
 }
 
+ApiResponse PiTimerApi::setup_password(JsonObjectConst data) {
+  // Only available in setup mode (hardware factory reset was triggered).
+  if (editor_ == nullptr || !editor_->setup_mode())
+    return error_json(403, "device is not in setup mode");
+  JsonVariantConst pwd_v = data["password"];
+  if (!pwd_v.is<const char *>())
+    return error_json(422, "'password' is required");
+  std::string password = pwd_v.as<const char *>();
+  if (password.size() < static_cast<size_t>(MIN_PASSWORD_LENGTH))
+    return error_json(422, "password must be at least " +
+                               std::to_string(MIN_PASSWORD_LENGTH) + " characters");
+  if (!this->web_config_->set_password(password))
+    return error_json(422, "password rejected");
+  if (!this->editor_->save_auth_to_nvs())
+    return error_json(500, "could not store password");
+  // Clear the factory reset flag so normal auth resumes on next boot.
+  this->editor_->clear_factory_reset_flag();
+  // Reboot so the new password takes effect and setup mode exits.
+#ifdef ESP_PLATFORM
+  esp_restart();
+#endif
+  return ok_json("password set — rebooting into normal mode");
+}
+
+ApiResponse PiTimerApi::setup_status() {
+  if (editor_ == nullptr)
+    return error_json(500, "web editor not available");
+  JsonDocument doc;
+  doc["setup_mode"] = editor_->setup_mode();
+  return json_response(doc);
+}
+
 // -- routing ------------------------------------------------------------------
 
 ApiResponse PiTimerApi::handle(const ApiRequest &req) {
@@ -1880,6 +1914,8 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
       return error_json(401, "please log in");
     if (p == "/api/settings")
       return get_settings();
+    if (p == "/api/setup_status")
+      return setup_status();
     if (p == "/api/raw")
       return get_raw();
      if (p == "/api/backups")
@@ -1915,6 +1951,8 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
     return login(req, data);
   if (p == "/api/logout")
     return logout();
+  if (p == "/api/setup_password")
+    return setup_password(data);
   if (!logged_in(req.cookie))
     return error_json(401, "please log in");
   // CSRF gate for every state-changing call after login. The token is

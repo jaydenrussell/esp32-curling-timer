@@ -15,10 +15,12 @@
 #include "esp_netif.h"
 #include "esp_ota_ops.h"
 #include "freertos/timers.h"
+#include "freertos/FreeRTOS.h"
 #include "esp_brownout.h"
 
 #if defined(ESP_PLATFORM)
 #include <inttypes.h>
+#include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #endif
 
@@ -578,6 +580,42 @@ void CurlingEngineComponent::setup() {
   this->store_ = std::make_unique<SettingsStore>(this->fs_.get(), this->settings_path());
   this->ready_ = true;
   this->register_log_callback();
+
+  // Hardware factory reset: hold GPIO45 (KEY_USER / onboard button) for 10
+  // seconds at boot to wipe all settings and the web editor password. Short
+  // presses are handled by the YAML binary_sensor as the manual trigger
+  // external push button. GPIO45 is read raw here (before ESPHome's GPIO
+  // component claims it) so a held button is detected even if the button
+  // config is later removed from the YAML.
+#if defined(ESP_PLATFORM)
+  gpio_set_direction(GPIO_NUM_45, GPIO_MODE_INPUT);
+  gpio_set_pull_mode(GPIO_NUM_45, GPIO_PULLUP_ONLY);
+  if (gpio_get_level(GPIO_NUM_45) == 0) {
+    int held_ms = 0;
+    while (held_ms < 10000 && gpio_get_level(GPIO_NUM_45) == 0) {
+      vTaskDelay(pdMS_TO_TICKS(100));
+      held_ms += 100;
+    }
+    if (held_ms >= 10000) {
+      ESP_LOGW(TAG, "GPIO45 held for 10s at boot — factory reset");
+      // Wipe the settings file so defaults are written on next boot.
+      std::string settings_path = this->settings_path();
+      if (remove(settings_path.c_str()) != 0) {
+        ESP_LOGW(TAG, "failed to remove settings file %s", settings_path.c_str());
+      } else {
+        ESP_LOGI(TAG, "settings file removed");
+      }
+      // Tell web_editor to start in setup mode (clear password, await new one).
+      std::string flag_path = this->store_path_ + "/.needs_setup";
+      FILE *f = fopen(flag_path.c_str(), "w");
+      if (f != nullptr) {
+        fputs("1", f);
+        fclose(f);
+      }
+      esp_restart();
+    }
+  }
+#endif
 
   // Probe the add-on hardware on every boot (first boot included) so the RTC
   // behind the PaHub is usable immediately and the UI shows real presence.

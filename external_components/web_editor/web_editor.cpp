@@ -15,6 +15,8 @@ static const char *const TAG = "web_editor";
 static const char *const NVS_NAMESPACE = "pitimer_web";
 static const char *const NVS_KEY_PASSWORD_HASH = "password_hash";
 static const char *const NVS_KEY_SECRET = "secret";
+static const char *const NVS_KEY_NEEDS_SETUP = "needs_setup";
+const char *const SETUP_FLAG_FILE = "/flash/.needs_setup";
 
 #ifndef WEB_EDITOR_VERSION
 #define WEB_EDITOR_VERSION "unknown"
@@ -64,6 +66,14 @@ void WebEditorComponent::setup() {
     return;
   s_web_editor_setup_done = true;
 
+  // Hardware factory reset flag: curling_engine writes /flash/.needs_setup
+  // when GPIO45 is held for 10s at boot. Clear the stored password and enter
+  // setup mode so a new password can be set via POST /api/setup_password.
+  if (this->check_factory_reset_flag()) {
+    this->setup_mode_ = true;
+    ESP_LOGW(TAG, "factory reset flag set — entering setup mode");
+  }
+
   if (!this->load_auth_from_nvs()) {
     this->set_status("failed: NVS is not available");
     this->mark_failed();
@@ -89,10 +99,13 @@ void WebEditorComponent::setup() {
       ESP_LOGI(TAG, "password (re)hashed from YAML config; existing sessions signed out");
     }
   } else if (!this->web_config_.configured()) {
-    ESP_LOGE(TAG, "no password: set web_editor.password in the YAML config");
-    this->set_status("failed: no web_editor.password in the YAML config");
-    this->mark_failed();
-    return;
+    if (!this->setup_mode_) {
+      ESP_LOGE(TAG, "no password: set web_editor.password in the YAML config");
+      this->set_status("failed: no web_editor.password in the YAML config");
+      this->mark_failed();
+      return;
+    }
+    ESP_LOGW(TAG, "setup mode: no password configured yet — awaiting POST /api/setup_password");
   }
   ESP_LOGI(TAG, "auth ready (session cookie %s, port %u)", SESSION_COOKIE, this->port_);
   esp_netif_init();
@@ -137,6 +150,29 @@ bool WebEditorComponent::save_auth_to_nvs() {
     return false;
   }
   return true;
+}
+
+bool WebEditorComponent::check_factory_reset_flag() {
+  FILE *f = fopen(SETUP_FLAG_FILE, "r");
+  if (f == nullptr)
+    return false;
+  fclose(f);
+  // Flag file exists: clear NVS password hash + secret, delete the flag.
+  nvs_handle_t handle;
+  if (open_web_nvs(&handle)) {
+    nvs_erase_key(handle, NVS_KEY_PASSWORD_HASH);
+    nvs_erase_key(handle, NVS_KEY_SECRET);
+    nvs_commit(handle);
+    nvs_close(handle);
+  }
+  if (remove(SETUP_FLAG_FILE) != 0)
+    ESP_LOGW(TAG, "failed to remove factory reset flag file");
+  return true;
+}
+
+void WebEditorComponent::clear_factory_reset_flag() {
+  if (remove(SETUP_FLAG_FILE) != 0)
+    ESP_LOGW(TAG, "failed to remove factory reset flag file");
 }
 
 void WebEditorComponent::dump_config() {
