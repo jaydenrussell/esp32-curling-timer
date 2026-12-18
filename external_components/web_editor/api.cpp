@@ -31,6 +31,7 @@ using curling_engine::DAY_NAMES;
 using curling_engine::Entry;
 using curling_engine::ExceptionDay;
 using curling_engine::PiTimerSettings;
+using curling_engine::BellRing;
 using curling_engine::DisplaySnapshot;
 using curling_engine::ScheduleModel;
 using curling_engine::SettingsStore;
