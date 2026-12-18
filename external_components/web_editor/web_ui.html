@@ -2259,6 +2259,7 @@ function buildQuickForm(spec = {}) {
   countdownSecondsBefore.id = countdownId;
   if (countdownSecondsBefore._stepWrap) countdownSecondsBefore._stepWrap.id = countdownId + '-wrap';
   const countdownText = el('span', {}, 'Game Countdown Warning (minutes)');
+  const countdownLabel = el('label', { for: countdownId }, countdownText, countdownSecondsBefore);
   const countdownModePill = el('span', { class: 'pill', style: 'font-size:10px;padding:2px 8px;display:inline-block;margin-top:4px' }, '');
   const countdownHint = el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Sets Game Countdown Warning. 0 disables.');
   const countdownExpirationField = el('div', { class: 'field', style: 'margin-bottom: 10px' },
