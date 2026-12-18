@@ -1,5 +1,7 @@
 #include "api.h"
 
+#include "web_editor.h"
+
 #include <cstdio>
 #include <cctype>
 #include <cstdlib>
@@ -1858,7 +1860,7 @@ ApiResponse PiTimerApi::setup_password(JsonObjectConst data) {
   if (password.size() < static_cast<size_t>(MIN_PASSWORD_LENGTH))
     return error_json(422, "password must be at least " +
                                std::to_string(MIN_PASSWORD_LENGTH) + " characters");
-  if (!this->web_config_->set_password(password))
+  if (!this->config_->set_password(password))
     return error_json(422, "password rejected");
   if (!this->editor_->save_auth_to_nvs())
     return error_json(500, "could not store password");
@@ -1868,7 +1870,10 @@ ApiResponse PiTimerApi::setup_password(JsonObjectConst data) {
 #ifdef ESP_PLATFORM
   esp_restart();
 #endif
-  return ok_json("password set — rebooting into normal mode");
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["message"] = "password set — rebooting into normal mode";
+  return from_document(doc);
 }
 
 ApiResponse PiTimerApi::setup_status() {
@@ -1876,7 +1881,7 @@ ApiResponse PiTimerApi::setup_status() {
     return error_json(500, "web editor not available");
   JsonDocument doc;
   doc["setup_mode"] = editor_->setup_mode();
-  return json_response(doc);
+  return from_document(doc);
 }
 
 // -- routing ------------------------------------------------------------------
