@@ -2249,9 +2249,23 @@ function buildQuickForm(spec = {}) {
         "Quick picks are stored in this browser. Deleting one hides it locally; clearing this site's data restores the built-in presets.")),
     // Name shown on display — directly underneath the quick picks (Quick Game / League).
     // Schedule passes its own nameInput (league dropdown + custom name) via topExtra.
-    !nameInput && el('div', { class: 'row-actions', style: 'margin: 6px 0 12px' },
-      el('div', { class: 'field', style: 'min-width: 240px; margin: 0' },
-        labelFor('Name shown on display', name, 'name'))),
+    // Group Game format with Name since both affect what's shown on the display.
+    const nameAndFormatRow = !nameInput
+      ? el('div', { class: 'grid2', style: 'gap: 12px; margin: 6px 0 12px' },
+          el('div', { class: 'field', style: 'min-width: 240px; margin: 0' },
+            labelFor('Name shown on display', name, 'name')),
+          el('div', { class: 'field' },
+            labelFor('Game format', formatSelect)),
+          formatDetailField,
+          teamSizeField)
+      : el('div', { class: 'grid2', style: 'gap: 12px; margin: 6px 0 12px' },
+          el('div', { class: 'field', style: 'min-width: 240px; margin: 0' },
+            labelFor('Name shown on display', name, 'name')),
+          el('div', { class: 'field' },
+            labelFor('Game format', formatSelect)),
+          formatDetailField,
+          teamSizeField);
+    nameAndFormatRow,
     ...topExtra,
     // Game options toggles row (above fields so pregame toggle controls its field)
     el('div', { class: 'row-actions', style: 'margin: 0; gap: 10px; align-items: center; flex-wrap: wrap' },
@@ -2276,12 +2290,6 @@ function buildQuickForm(spec = {}) {
         labelFor('Total Number of Ends', endCount)),
       el('div', { class: 'field' },
         labelFor('Stones Per End', stonesPerEnd))),
-    // Game format drives the stones-per-end preset and the progress role layout.
-    el('div', { class: 'grid2', style: 'gap: 12px' },
-      el('div', { class: 'field' },
-        labelFor('Game format', formatSelect)),
-      formatDetailField,
-      teamSizeField),
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Ends after Game Countdown Warning', untimedEnds),
       el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Number of ends to complete after Game Countdown Warning. Finish the current end and play the number of ends set here — usually 1 end is common.')),
