@@ -2203,6 +2203,25 @@ function buildQuickForm(spec = {}) {
     countdownHint,
     quickExpirationLimitHint);
 
+    // Name shown on display — directly underneath the quick picks (Quick Game / League).
+    // Schedule passes its own nameInput (league dropdown + custom name) via topExtra.
+    // Group Game format with Name since both affect what's shown on the display.
+    const nameAndFormatRow = !nameInput
+      ? el('div', { class: 'grid2', style: 'gap: 12px; margin: 6px 0 12px' },
+          el('div', { class: 'field', style: 'min-width: 240px; margin: 0' },
+            labelFor('Name shown on display', name, 'name')),
+          el('div', { class: 'field' },
+            labelFor('Game format', formatSelect)),
+          formatDetailField,
+          teamSizeField)
+      : el('div', { class: 'grid2', style: 'gap: 12px; margin: 6px 0 12px' },
+          el('div', { class: 'field', style: 'min-width: 240px; margin: 0' },
+            labelFor('Name shown on display', name, 'name')),
+          el('div', { class: 'field' },
+            labelFor('Game format', formatSelect)),
+          formatDetailField,
+          teamSizeField);
+
   form = el('form', { class: 'card', onsubmit: (event) => {
       event.preventDefault();
       const minutesVal = minutes.value === '' ? 0 : Number(minutes.value);
@@ -2247,24 +2266,6 @@ function buildQuickForm(spec = {}) {
       presetRow,
       el('p', { class: 'muted small', style: 'margin: 10px 0 0' },
         "Quick picks are stored in this browser. Deleting one hides it locally; clearing this site's data restores the built-in presets.")),
-    // Name shown on display — directly underneath the quick picks (Quick Game / League).
-    // Schedule passes its own nameInput (league dropdown + custom name) via topExtra.
-    // Group Game format with Name since both affect what's shown on the display.
-    const nameAndFormatRow = !nameInput
-      ? el('div', { class: 'grid2', style: 'gap: 12px; margin: 6px 0 12px' },
-          el('div', { class: 'field', style: 'min-width: 240px; margin: 0' },
-            labelFor('Name shown on display', name, 'name')),
-          el('div', { class: 'field' },
-            labelFor('Game format', formatSelect)),
-          formatDetailField,
-          teamSizeField)
-      : el('div', { class: 'grid2', style: 'gap: 12px; margin: 6px 0 12px' },
-          el('div', { class: 'field', style: 'min-width: 240px; margin: 0' },
-            labelFor('Name shown on display', name, 'name')),
-          el('div', { class: 'field' },
-            labelFor('Game format', formatSelect)),
-          formatDetailField,
-          teamSizeField);
     // Form element array continues below
     nameAndFormatRow,
     ...topExtra,
