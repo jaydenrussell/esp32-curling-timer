@@ -698,29 +698,31 @@ pre.view { overflow: auto; max-height: 55vh; border-radius: 14px; padding: 12px;
   50% { opacity: 1; transform: scale(1.1); }
 }
 
-/* Re-detect icon button — subtle, only for auto-addons awaiting detection */
+/* Re-detect button — clearly visible so users can retry hardware detection. */
 button.addon-redetect {
-  width: 34px;
-  height: 34px;
-  min-height: 32px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--muted);
-  font-size: 16px;
+  width: auto;
+  height: 32px;
+  min-height: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
   line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   transition: all .15s ease;
   cursor: pointer;
   flex-shrink: 0;
-  padding: 0;
+  padding: 0 10px;
 }
 button.addon-redetect:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: var(--text);
-  border-color: var(--border-strong);
+  background: var(--primary-soft);
+  color: var(--text-strong);
+  border-color: var(--primary);
 }
 button.addon-redetect[hidden] { display: none !important; }
 
@@ -820,6 +822,7 @@ button.addon-redetect[hidden] { display: none !important; }
   <label for="password">Password</label>
   <input id="password" type="password" autocomplete="current-password" required>
   <input id="login-username-hidden" type="hidden" value="">
+  <div class="muted small" style="margin-top:8px">Forgot your password? There is no self-service reset — the device is locked out until the password is cleared from NVS (reflash or factory reset). Keep your password recorded somewhere safe.</div>
   <div id="login-error" class="banner bad hidden"></div>
   <button class="btn primary" type="submit">Log in</button>
 </form></div>
@@ -827,15 +830,8 @@ button.addon-redetect[hidden] { display: none !important; }
 <div id="help-modal" class="modal hidden">
   <div class="modal-backdrop" onclick="const m=document.getElementById('help-modal'); m.classList.add('hidden'); m.classList.remove('show');"></div>
   <div class="modal-card card">
-    <h2>Help</h2>
-    <p>ESP32-P4 Curling Timer - countdown, schedule, and relay control for curling games.</p>
-    <ul>
-      <li><strong>Status:</strong> live game countdown and bell state.</li>
-      <li><strong>Quick Start:</strong> start a one-off game immediately.</li>
-      <li><strong>Schedule:</strong> weekly game schedule with date exceptions.</li>
-      <li><strong>Settings:</strong> relay durations, buzzer hold, web UI options.</li>
-      <li><strong>Diagnostics:</strong> device info, network, logs.</li>
-    </ul>
+    <h2 id="help-title">Help</h2>
+    <div id="help-content"></div>
     <button class="btn" onclick="const m=document.getElementById('help-modal'); m.classList.add('hidden'); m.classList.remove('show');">Close</button>
   </div>
 </div>
@@ -843,7 +839,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version">{{version}}</span>
+    <span class="header-version" title="Firmware version">{{version}}</span>
   </div>
   <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
@@ -1297,6 +1293,25 @@ function showMessage(text, kind = 'bad') {
 }
 function clearMessage() { const h = $('header-msg'); if (h) h.classList.add('hidden'); }
 
+// Custom confirm modal matching the design system (replaces native confirm()).
+// Returns a promise that resolves true on OK, false on Cancel/dismiss.
+function confirmModal(message) {
+  return new Promise((resolve) => {
+    const modal = el('div', { class: 'modal show' },
+      el('div', { class: 'modal-backdrop' }),
+      el('div', { class: 'modal-card card' },
+        el('h2', {}, 'Confirm'),
+        el('p', {}, message),
+        el('div', { class: 'row-actions', style: 'justify-content:flex-end;gap:8px' },
+          el('button', { class: 'btn', type: 'button', onclick: () => { document.body.removeChild(modal); resolve(false); } }, 'Cancel'),
+          el('button', { class: 'btn primary', type: 'button', onclick: () => { document.body.removeChild(modal); resolve(true); } }, 'OK')
+        )
+      )
+    );
+    document.body.appendChild(modal);
+  });
+}
+
 // Show the save result, warning when the automatic backup did not run so a
 // change is never reported as safely saved without a restore point.
 function savedMessage(result, okText) {
@@ -1355,7 +1370,7 @@ $('login-form').addEventListener('submit', async (event) => {
   if (!result.ok) {
     $('login-error').textContent = result.data.error;
     $('login-error').classList.remove('hidden');
-    $('login').classList.remove('show');
+    // Keep the login modal visible so the user sees the error and can retry.
     return;
   }
   $('password').value = '';
@@ -1368,7 +1383,25 @@ $('logout').addEventListener('click', async () => {
   _csrfTokenCache = null;
   showLogin();
 });
-$('help').addEventListener('click', () => { const m=document.getElementById('help-modal'); m.classList.remove('hidden'); m.classList.add('show'); });
+$('help').addEventListener('click', () => {
+  const m = document.getElementById('help-modal');
+  const title = document.getElementById('help-title');
+  const content = document.getElementById('help-content');
+  const tabHelp = {
+    status: ['Live countdown and bell state for the current game.', 'Use Quick Start to begin an ad hoc game, or Schedule for planned games.'],
+    quickstart: ['Start a one-off game immediately. Pick a quick preset, review the preview, then press Start game.', 'Nothing starts until you press Start game.'],
+    schedule: ['Weekly game schedule with date exceptions. Open a day to add, edit or delete games.', 'Unsaved changes show in the save bar — press Save & apply before leaving.'],
+    exceptions: ['Date exceptions override the weekly schedule for specific dates (e.g. holidays).', 'Add games for an exception date, or delete it to fall back to weekly.'],
+    leagues: ['League profiles bundle game settings so you can start a league game in one tap.', 'Create, edit or delete leagues here.'],
+    config: ['Device settings: relay durations, buzzer hold, mirror scaling, add-ons.', 'Raw YAML is gated behind the "Show raw YAML (advanced)" toggle.'],
+    diagnostics: ['Device info, network status, backups and restore. Use backups to recover a previous settings file.']
+  };
+  const items = tabHelp[state.tab] || tabHelp.status;
+  title.textContent = `Help — ${NAV_LABELS[state.tab] || 'Status'}`;
+  content.innerHTML = items.map((t) => `<p>${t}</p>`).join('');
+  m.classList.remove('hidden');
+  m.classList.add('show');
+});
 
 // ---- tabs -----------------------------------------------------------------
 function renderTabs() {
@@ -1765,6 +1798,8 @@ function buildQuickForm(spec = {}) {
   const name = nameInput || el('input', { type: 'text', maxlength: 60, placeholder: 'QUICK START', 'aria-label': 'Name shown on display' });
   const pregameMin = minuteInput({ max: 60, value: '5', 'aria-label': 'Pre-game countdown in minutes' });
   const stonesPerEnd = el('input', { type: 'number', min: 1, max: 10, step: 1, inputmode: 'numeric', value: '8', 'aria-label': 'Stones per end' });
+  const stonesError = el('div', { class: 'warn small', style: 'margin-top: 4px; display:none' }, 'Stones per end must be at least the team size.');
+  stonesPerEnd.addEventListener('input', () => { stonesError.style.display = 'none'; });
   const endCount = el('input', { type: 'number', min: 1, max: 12, step: 1, inputmode: 'numeric', value: '8', 'aria-label': 'Total number of ends' });
   const untimedEnds = el('input', { type: 'number', min: 0, max: 6, step: 1, inputmode: 'numeric', value: '0', 'aria-label': 'Ends after Game Countdown Warning' });
   const countdownSecondsBefore = el('input', { type: 'number', min: 0, max: 179, step: 1, inputmode: 'numeric', value: '0', 'aria-label': 'Game Countdown Warning minutes before buzzer' });
@@ -1790,7 +1825,7 @@ function buildQuickForm(spec = {}) {
   teamSizeSelect.disabled = true;
   const teamSizeField = el('div', { class: 'field' },
     labelFor('Team size', teamSizeSelect),
-    el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Only editable when Game format is Custom. Known formats derive team size from the format.'));
+    el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Derived from Game format — not editable unless Game format is Custom.'));
   teamSizeField.style.display = 'none';
   const applyFormat = (value, detail, keepStones) => {
     const next = GAME_FORMAT_LABELS[value] ? value : 'custom';
@@ -1920,6 +1955,7 @@ function buildQuickForm(spec = {}) {
     const countdownMode = cv && cv['config.buzzer.countdown.mode'] != null
       ? normalizeCountdownMode(cv['config.buzzer.countdown.mode'])
       : COUNTDOWN_MODE_DURATION;
+    countdownModePill.textContent = countdownMode === COUNTDOWN_MODE_BUZZER ? 'Mode: warn before buzzer' : 'Mode: warn after elapsed time';
 
     // Dynamic label/hint based on countdown mode
     if (countdownMode === COUNTDOWN_MODE_BUZZER) {
@@ -2118,23 +2154,24 @@ function buildQuickForm(spec = {}) {
       const deleteButton = el('button', { class: 'btn icon danger', type: 'button',
         'aria-label': `Delete quick pick ${preset.label}`,
         title: `Delete "${preset.label}"`,
-        onclick: () => {
+        onclick: async () => {
           const isBuiltin = QUICK_PRESETS.some((item) => item.id === preset.id);
           const message = isBuiltin
             ? `Delete built-in quick pick "${preset.label}"? It will be hidden in this browser until site data is cleared.`
             : `Delete quick pick "${preset.label}"?`;
-          if (!confirm(message)) return;
-          storedQuickPresets = storedQuickPresets.filter((item) => item.id !== preset.id);
-          if (QUICK_PRESETS.some((item) => item.id === preset.id)) deletedQuickPresetIds.add(preset.id);
-          activePresets = mergeQuickPresets(QUICK_PRESETS, storedQuickPresets, deletedQuickPresetIds);
-          const storedSaved = writeStoredQuickPresets(storedQuickPresets);
-          const deletedSaved = writeDeletedQuickPresetIds(deletedQuickPresetIds);
-          if (editingPresetId === preset.id) editingPresetId = null;
-          renderQuickPicks();
-          if (storedSaved && deletedSaved) {
-            showMessage(`Deleted quick pick "${preset.label}".`, 'ok');
-          } else {
-            showMessage(`Deleted "${preset.label}" for this session, but browser storage could not be updated.`, 'bad');
+          if (await confirmModal(message)) {
+            storedQuickPresets = storedQuickPresets.filter((item) => item.id !== preset.id);
+            if (QUICK_PRESETS.some((item) => item.id === preset.id)) deletedQuickPresetIds.add(preset.id);
+            activePresets = mergeQuickPresets(QUICK_PRESETS, storedQuickPresets, deletedQuickPresetIds);
+            const storedSaved = writeStoredQuickPresets(storedQuickPresets);
+            const deletedSaved = writeDeletedQuickPresetIds(deletedQuickPresetIds);
+            if (editingPresetId === preset.id) editingPresetId = null;
+            renderQuickPicks();
+            if (storedSaved && deletedSaved) {
+              showMessage(`Deleted quick pick "${preset.label}".`, 'ok');
+            } else {
+              showMessage(`Deleted "${preset.label}" for this session, but browser storage could not be updated.`, 'bad');
+            }
           }
         } }, icon('delete'));
       presets.push(pickButton);
@@ -2183,6 +2220,35 @@ function buildQuickForm(spec = {}) {
   };
 
   const savePresetButton = el('button', { class: 'btn', type: 'button', onclick: saveAsQuickPick }, 'Save as quick pick');
+  const exportPresetsButton = el('button', { class: 'btn', type: 'button', onclick: exportQuickPresets }, 'Export');
+  const importPresetsButton = el('label', { class: 'btn' }, 'Import',
+    el('input', { type: 'file', accept: '.json', style: 'display:none', onchange: (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const r = new FileReader(); r.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!Array.isArray(parsed)) throw new Error('not an array');
+          const presets = parsed.map((p) => normalizeQuickPreset(p));
+          if (!presets.every(Boolean)) throw new Error('invalid preset');
+          storedQuickPresets = presets;
+          deletedQuickPresetIds = new Set();
+          activePresets = mergeQuickPresets(QUICK_PRESETS, storedQuickPresets, deletedQuickPresetIds);
+          const storedSaved = writeStoredQuickPresets(storedQuickPresets);
+          const deletedSaved = writeDeletedQuickPresetIds(deletedQuickPresetIds);
+          renderQuickPicks();
+          showMessage(storedSaved && deletedSaved ? 'Imported quick picks.' : 'Imported for this session; browser storage could not be updated.', storedSaved && deletedSaved ? 'ok' : 'bad');
+        } catch (err) { showMessage('Invalid preset file.', 'bad'); }
+      }; r.readAsText(file);
+    } }));
+
+
+  function exportQuickPresets() {
+    const blob = new Blob([JSON.stringify(storedQuickPresets, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'curling-timer-quick-presets.json'; a.click();
+    URL.revokeObjectURL(url);
+    showMessage('Exported quick picks.', 'ok');
+  }
   const quickExpirationLimitHint = el('div', { class: 'warn small', style: 'margin-top: 2px; display:none' },
     'Game Countdown Warning cannot exceed Full Game Time — it is clamped to the game duration.');
 
@@ -2193,11 +2259,12 @@ function buildQuickForm(spec = {}) {
   countdownSecondsBefore.id = countdownId;
   if (countdownSecondsBefore._stepWrap) countdownSecondsBefore._stepWrap.id = countdownId + '-wrap';
   const countdownText = el('span', {}, 'Game Countdown Warning (minutes)');
-  const countdownLabel = el('label', { for: countdownId }, countdownText, countdownSecondsBefore);
+  const countdownModePill = el('span', { class: 'pill', style: 'font-size:10px;padding:2px 8px;display:inline-block;margin-top:4px' }, '');
   const countdownHint = el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Sets Game Countdown Warning. 0 disables.');
   const countdownExpirationField = el('div', { class: 'field', style: 'margin-bottom: 10px' },
     countdownLabel,
     countdownHint,
+    countdownModePill,
     quickExpirationLimitHint);
 
     // Name shown on display — directly underneath the quick picks (Quick Game / League).
@@ -2227,7 +2294,8 @@ function buildQuickForm(spec = {}) {
       if (!allowZeroDuration && seconds < 1) { showMessage('Enter a game duration greater than 0 minutes'); return; }
       const teamSize = Number(teamSizeSelect.value) || 4;
       if ((Number(stonesPerEnd.value) || 8) < teamSize) {
-        showMessage('Stones per end must be at least the team size');
+        stonesError.style.display = '';
+        stonesPerEnd.focus();
         return;
       }
       onSave({
@@ -2258,7 +2326,10 @@ function buildQuickForm(spec = {}) {
     !hideQuickPicks && el('div', { class: 'card', style: 'margin: 0; padding: 14px' },
       el('div', { class: 'card-head' },
         el('div', { class: 'section-title' }, 'Quick picks'),
-        savePresetButton),
+        el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' },
+          savePresetButton,
+          exportPresetsButton,
+          importPresetsButton)),
       el('p', { class: 'muted small', style: 'margin: 0 0 10px' }, 'Quick picks fill the form below — nothing starts until you press Start game.'),
       presetRow,
       el('p', { class: 'muted small', style: 'margin: 10px 0 0' },
@@ -2288,7 +2359,8 @@ function buildQuickForm(spec = {}) {
       el('div', { class: 'field' },
         labelFor('Total Number of Ends', endCount)),
       el('div', { class: 'field' },
-        labelFor('Stones Per End', stonesPerEnd))),
+        labelFor('Stones Per End', stonesPerEnd)),
+      stonesError),
     el('div', { class: 'field', style: 'margin-bottom: 10px' },
       labelFor('Ends after Game Countdown Warning', untimedEnds),
       el('div', { class: 'muted small', style: 'margin-top: 4px' }, 'Number of ends to complete after Game Countdown Warning. Finish the current end and play the number of ends set here — usually 1 end is common.')),
@@ -2426,7 +2498,7 @@ function renderStatus() {
       el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Game Countdown End: '), time12h(cur.buzzer)));
     const actions = el('div', { class: 'row-actions', style: 'margin-top:8px' });
     if (cur.quick) actions.append(el('button', { class: 'btn sm', onclick: () => cancelQuick(cur) }, 'Cancel quick start'));
-    actions.append(el('button', { class: 'btn danger sm', onclick: () => toggleEnabled(false) }, 'Disable timer'));
+    actions.append(el('button', { class: 'btn danger sm', onclick: async () => { if (await confirmModal('Disable timer? No bells or buzzers will ring until you re-enable it.')) toggleEnabled(false); } }, 'Disable timer'));
     now.append(header, meta, actions);
   } else {
     now.style.padding = '12px 14px';
@@ -2443,7 +2515,7 @@ function renderStatus() {
           el('span', {}, el('strong', { style: 'color:var(--text); font-weight:600' }, 'Game Countdown End: '), time12h(s.next.buzzer)))
       : el('div', { class: 'muted small' }, 'No more games today');
     now.append(header, meta,
-      el('div', { class: 'row-actions', style: 'margin-top:8px' }, el('button', { class: 'btn danger sm', onclick: () => toggleEnabled(false) }, 'Disable timer')));
+      el('div', { class: 'row-actions', style: 'margin-top:8px' }, el('button', { class: 'btn danger sm', onclick: async () => { if (await confirmModal('Disable timer? No bells or buzzers will ring until you re-enable it.')) toggleEnabled(false); } }, 'Disable timer')));
   }
   let mirror = document.getElementById('display-mirror');
   if (!mirror) {
@@ -2948,7 +3020,7 @@ function tick() {
 }
 
 async function toggleEnabled(enabled) {
-  if (!enabled && !confirm('Disable the timer? The display will show the disabled message and no buzzers will ring.')) return;
+  if (!enabled && !(await confirmModal('Disable the timer? The display will show the disabled message and no buzzers will ring.'))) return;
   const result = await api('/api/enabled', { enabled });
   if (!result.ok) return showMessage(result.data.error);
   showMessage(enabled ? 'Timer enabled' : 'Timer disabled', 'ok');
@@ -3131,7 +3203,7 @@ async function launchQuick(payload, options = {}) {
   const ends = new Date(Date.now() + seconds * 1000);
   const called = title || name;
   const what = called ? `"${called}" (${durationText(seconds)})` : `a ${durationText(seconds)} timer`;
-  if (!confirm(`Start ${what} now? Bell/buzzer at about ${pad(ends.getHours())}:${pad(ends.getMinutes())}:${pad(ends.getSeconds())}.`)) return;
+  if (!(await confirmModal(`Start ${what} now? Bell/buzzer at about ${pad(ends.getHours())}:${pad(ends.getMinutes())}:${pad(ends.getSeconds())}.`))) return;
   if (!state.configVersion) await loadConfig();
   const request = { ...payload, ...options, version: state.configVersion };
   delete request.title;  // display-only label for the confirmation dialog
@@ -3145,7 +3217,7 @@ async function launchQuick(payload, options = {}) {
 }
 
 async function cancelQuick(current) {
-  if (!confirm(`Cancel the quick start timer "${current.name || ''}"?`)) return;
+  if (!(await confirmModal(`Cancel the quick start timer "${current.name || ''}"?`))) return;
   const result = await api('/api/quickstart/cancel', { start: current.start });
   if (!result.ok) return showMessage(result.data.error);
   showMessage('Quick start timer cancelled', 'ok');
@@ -3708,10 +3780,10 @@ function renderSchedule() {
     el('p', { class: 'muted small', style: 'margin: 0' }, 'Each day defines the default games. Date exceptions below replace a specific day.')));
   for (const day of DAYS) {
     const entries = m.schedule[day];
-    const copyTo = el('select', { onchange: (event) => {
+    const copyTo = el('select', { onchange: async (event) => {
       const target = event.target.value;
       event.target.value = '';
-      if (!target || !confirm(`Replace ${target}'s games with a copy of ${day}'s?`)) return;
+      if (!target || !(await confirmModal(`Replace ${target}'s games with a copy of ${day}'s?`))) return;
       m.schedule[target] = structuredClone(entries);
       setDirty(true);
       renderSchedule();
@@ -3775,8 +3847,8 @@ function renderExceptions() {
   const tools = el('div', { class: 'card', style: 'padding: 14px' },
     el('div', { class: 'row-actions', style: 'margin: 0' },
       (() => { const b = toggleBtn(state.showPast, 'Show past dates'); b.onclick = (e) => { state.showPast = !state.showPast; b.className = 'check-toggle ' + (state.showPast ? 'on' : 'off'); renderExceptions(); }; return b; })(),
-      el('button', { class: 'btn danger', disabled: !past.length, onclick: () => {
-        if (!confirm(`Remove ${past.length} past date(s)?`)) return;
+      el('button', { class: 'btn danger', disabled: !past.length, onclick: async () => {
+        if (!(await confirmModal(`Remove ${past.length} past date(s)?`))) return;
         m.exceptions = m.exceptions.filter((d) => d.date >= today);
         setDirty(true);
         renderExceptions();
@@ -3799,8 +3871,8 @@ function renderExceptions() {
         el('div', { class: 'row-actions' },
           el('button', { class: 'btn', onclick: () => openScheduleGameEditor(day.date, day.entries, renderExceptions) }, icon('plus'), '+ Add game'),
           el('span', { class: 'spacer' }),
-          el('button', { class: 'btn danger', title: 'Delete this date', onclick: () => {
-            if (!confirm(`Delete the exception for ${day.date}? The weekly schedule will apply again.`)) return;
+          el('button', { class: 'btn danger', title: 'Delete this date', onclick: async () => {
+            if (!(await confirmModal(`Delete the exception for ${day.date}? The weekly schedule will apply again.`))) return;
             m.exceptions.splice(m.exceptions.indexOf(day), 1); state.openDates.delete(day.date); setDirty(true); renderExceptions(); } }, 'Delete date'))] }));
   }
   const target = state.exceptionsRoot || $('tab-exceptions');
@@ -4487,7 +4559,7 @@ $('config-save').addEventListener('click', async () => {
   refreshBackups();
   loadConfig();
 });
-$('config-discard').addEventListener('click', () => { if (confirm('Discard your unsaved config changes?')) loadConfig(); });
+$('config-discard').addEventListener('click', async () => { if (await confirmModal('Discard your unsaved config changes?')) loadConfig(); });
 
 function checkModel(m) {
   const lists = [...DAYS.map((d) => [d, m.schedule[d]]), ...m.exceptions.map((d) => [d.date, d.entries])];
@@ -4548,7 +4620,7 @@ $('save').addEventListener('click', async () => {
   refreshBackups();
   loadSettings();
 });
-$('discard').addEventListener('click', () => { if (confirm('Discard your unsaved changes?')) loadSettings(); });
+$('discard').addEventListener('click', async () => { if (await confirmModal('Discard your unsaved changes?')) loadSettings(); });
 window.addEventListener('beforeunload', (event) => { if (state.dirty || state.configDirty) event.preventDefault(); });
 
 // ---- raw YAML -------------------------------------------------------------
@@ -4563,7 +4635,9 @@ async function loadRaw() {
     showMessage(check.data.ok ? 'No errors found' : check.data.error, check.data.ok ? 'ok' : 'bad');
   };
   const save = async () => {
-    if ((state.dirty || state.configDirty) && !confirm('You have unsaved changes that will be lost. Continue?')) return;
+    if (state.dirty || state.configDirty) {
+      if (!(await confirmModal('You have unsaved changes that will be lost. Continue?'))) return;
+    }
     const saved = await api('/api/raw', { version: state.raw.version, text: area.value });
     if (!saved.ok) return showMessage(`Not saved: ${saved.data.error}`);
     savedMessage(saved, 'Saved; the display updates within a second');
@@ -4572,7 +4646,16 @@ async function loadRaw() {
     setDirty(false);
     loadRaw();
   };
-  $('tab-config').append(el('div', { class: 'card' },
+  // Raw YAML is gated behind a toggle so non-technical users don't
+  // stumble into it and break settings.
+  let rawYamlVisible = false;
+  const rawToggle = toggleBtn(false, 'Show raw YAML (advanced)');
+  rawToggle.onclick = () => {
+    rawYamlVisible = !rawYamlVisible;
+    rawToggle.className = 'check-toggle ' + (rawYamlVisible ? 'on' : 'off');
+    rawCard.style.display = rawYamlVisible ? '' : 'none';
+  };
+  const rawCard = el('div', { class: 'card', style: 'display:none; margin-top:10px' },
     el('div', { class: 'section-title' }, 'Advanced'),
     el('h3', {}, 'Raw settings file'),
     el('p', { class: 'muted small', style: 'margin: 0' }, 'Full access to every setting (fonts, colours, relays…). Changes are checked before they are applied.'),
@@ -4591,7 +4674,8 @@ async function loadRaw() {
         el('input', { type: 'file', accept: '.yaml,.yml,text/*', style: 'display:none', onchange: (e) => {
           const file = e.target.files[0]; if (!file) return;
           const r = new FileReader(); r.onload = () => { area.value = r.result; }; r.readAsText(file);
-        } })))));
+        } }))));
+  $('tab-config').append(rawToggle, rawCard);
 }
 
 // ---- history --------------------------------------------------------------
@@ -4605,7 +4689,7 @@ function backupRow(b, view) {
       view.textContent = got.data.text; view.classList.remove('hidden'); view.scrollIntoView({ behavior: 'smooth' });
     } }, icon('eye'), 'View'),
     el('button', { class: 'btn', onclick: async () => {
-      if (!confirm('Restore the settings from ' + new Date(b.mtime * 1000).toLocaleString() + '? The current file is backed up first.')) return;
+      if (!(await confirmModal('Restore the settings from ' + new Date(b.mtime * 1000).toLocaleString() + '? The current file is backed up first.'))) return;
       const raw = await api('/api/raw');
       if (!raw.ok) return showMessage((raw.data && raw.data.error) || 'Failed to read settings', 'bad');
       const restored = await api('/api/restore', { name: b.name, version: raw.data.version });
@@ -5149,7 +5233,7 @@ async function renderLeagues() {
         el('div', { class: 'icon-actions' },
           el('button', { class: 'btn icon', type: 'button', 'aria-label': 'Edit league', title: 'Edit league', onclick: () => openLeagueModal(lp, leagues, () => renderLeagues()) }, icon('edit')),
           el('button', { class: 'btn icon danger', type: 'button', 'aria-label': 'Delete league', title: 'Delete league', onclick: async () => {
-            if (!confirm(`Delete league "${lp.name || ''}"?`)) return;
+            if (!(await confirmModal(`Delete league "${lp.name || ''}"?`))) return;
             const next = leagues.filter((_, i) => i !== idx);
             if (!(await saveLeagues(next))) return;
             state.editingLeagueIdx = null;
