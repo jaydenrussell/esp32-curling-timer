@@ -107,8 +107,8 @@ config:
     relay4_function: 'None'
     relay1_enabled: True
     relay2_enabled: True
-    relay3_enabled: True
-    relay4_enabled: True
+    relay3_enabled: False
+    relay4_enabled: False
     # buzzer - Subsection for controlling any connected bell/buzzer
     buzzer:
         # relays - List of PiRelay V2 Shield relays ('RELAYn' where n can be from 1 to 4)

@@ -36,6 +36,15 @@ constexpr int MONDAY_SECS_20260928 = 0;  // 2026-09-28 is a Monday (weekday 0)
 
 }  // namespace
 
+TEST_CASE("relay defaults enable only the two hardware relays") {
+  PiTimerSettings s;
+  CHECK(s.relay_count == 4);
+  CHECK(s.relay1_enabled);
+  CHECK(s.relay2_enabled);
+  CHECK_FALSE(s.relay3_enabled);
+  CHECK_FALSE(s.relay4_enabled);
+}
+
 TEST_CASE("base settings parse") {
   auto r = parse_text(CASE_BASE);
   REQUIRE(r.ok);

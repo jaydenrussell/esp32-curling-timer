@@ -1812,7 +1812,7 @@ function buildQuickForm(spec = {}) {
     refreshPreview();
   };
   formatSelect.onchange = () => applyFormat(formatSelect.value, formatDetailIn.value, false);
-  formatDetailIn.addEventListener('input', refreshPreview);
+  formatDetailIn.addEventListener('input', () => refreshPreview());
   let pregameOn = true;
   let paceOn = true;
   let showProgressOn = true;
@@ -4993,11 +4993,11 @@ function openLeagueModal(league, leagues, onSaved) {
 
   const qf = buildQuickForm({
     onSave: async (data) => {
-      const formatValue = qf.format.value;
+      const formatValue = qf.inputs.format.value;
       const teamSize = Number(qf.inputs.teamSize.value)
         || (formatValue === 'triples' ? 3 : (formatValue === 'doubles' ? 2 : 4));
       const profile = {
-        name: editLeague.name || data.name || '',
+        name: data.name || '',
         game_duration_minutes: data.gameMinutes || 0,
         pregame_countdown_seconds: data.pregame_countdown || 0,
         header_text: editLeague.header_text || null,
@@ -5017,8 +5017,8 @@ function openLeagueModal(league, leagues, onSaved) {
         end_relays: data.end_relays || [],
         end_duration: data.end_duration || 0,
         format: formatValue === 'custom' ? 'custom' : formatValue,
-          format_detail: formatValue === 'custom' ? (qf.formatDetail.value.trim() || null) : null,
-          team_size: teamSize,
+        format_detail: formatValue === 'custom' ? (qf.inputs.formatDetail.value.trim() || null) : null,
+        team_size: teamSize,
       };
       if (!profile.name) { showMessage('League name required', 'bad'); return; }
       const next = editing ? leagues.map((item, i) => i === idx ? profile : item) : leagues.concat([profile]);

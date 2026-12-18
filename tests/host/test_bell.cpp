@@ -14,7 +14,6 @@
 using esphome::curling_engine::bell_check;
 using esphome::curling_engine::BELL_RELAY_1;
 using esphome::curling_engine::BELL_RELAY_2;
-using esphome::curling_engine::BELL_RELAY_3;
 using esphome::curling_engine::BUZZER_GRACE_SECONDS;
 using esphome::curling_engine::PiTimerGame;
 using esphome::curling_engine::PiTimerSettings;
@@ -51,11 +50,21 @@ TEST_CASE("bell rings every defined relay at the zero second") {
   std::string last;
   uint32_t ms = 0;
   // RELAY3 has no hardware here: only RELAY1 contributes a bit.
-  CHECK(bell_check(make_settings(), make_game(0), TODAY, &last, &ms) == (BELL_RELAY_1 | BELL_RELAY_3));
+  CHECK(bell_check(make_settings(), make_game(0), TODAY, &last, &ms) == BELL_RELAY_1);
   CHECK(ms == 2000);
   // ...and the game is remembered.
   CHECK(bell_check(make_settings(), make_game(0), TODAY, &last, &ms) == 0);
   CHECK(ms == 0);
+}
+
+TEST_CASE("bell ignores RELAY3/RELAY4 even when enabled and listed") {
+  PiTimerSettings s = make_settings(true, std::vector<std::string>{"RELAY1", "RELAY2", "RELAY3", "RELAY4"}, 2);
+  s.relay3_enabled = true;
+  s.relay4_enabled = true;
+  std::string last;
+  uint32_t ms = 0;
+  CHECK(bell_check(s, make_game(0), TODAY, &last, &ms) == (BELL_RELAY_1 | BELL_RELAY_2));
+  CHECK(ms == 2000);
 }
 
 TEST_CASE("bell maps RELAY1+RELAY2 to both bits; [] consumes the game silently") {
@@ -79,7 +88,7 @@ TEST_CASE("bell rings when the exact zero second was skipped (grace window)") {
   std::string last;
   uint32_t ms = 0;
   CHECK(bell_check(make_settings(), make_game(-BUZZER_GRACE_SECONDS), TODAY, &last, &ms) ==
-        (BELL_RELAY_1 | BELL_RELAY_3));
+        BELL_RELAY_1);
   CHECK(last == std::string(TODAY) + "/36000");
 }
 
@@ -109,16 +118,16 @@ TEST_CASE("bell is silent when disabled or when there is no game") {
 TEST_CASE("bell rings again for the same start time on a different date") {
   std::string last;
   uint32_t ms = 0;
-  CHECK(bell_check(make_settings(), make_game(0), TODAY, &last, &ms) == (BELL_RELAY_1 | BELL_RELAY_3));
-  CHECK(bell_check(make_settings(), make_game(0), "2026-10-26", &last, &ms) == (BELL_RELAY_1 | BELL_RELAY_3));
+  CHECK(bell_check(make_settings(), make_game(0), TODAY, &last, &ms) == BELL_RELAY_1);
+  CHECK(bell_check(make_settings(), make_game(0), "2026-10-26", &last, &ms) == BELL_RELAY_1);
 }
 
 TEST_CASE("bell rings once per game for back-to-back games on the same day") {
   std::string last;
   uint32_t ms = 0;
-  CHECK(bell_check(make_settings(), make_game(0, 36000), TODAY, &last, &ms) == (BELL_RELAY_1 | BELL_RELAY_3));
+  CHECK(bell_check(make_settings(), make_game(0, 36000), TODAY, &last, &ms) == BELL_RELAY_1);
   // Doubles night: a second game starting at 37200 (10:20).
-  CHECK(bell_check(make_settings(), make_game(0, 37200), TODAY, &last, &ms) == (BELL_RELAY_1 | BELL_RELAY_3));
+  CHECK(bell_check(make_settings(), make_game(0, 37200), TODAY, &last, &ms) == BELL_RELAY_1);
 }
 
 // ---------------------------------------------------------------------------
@@ -296,6 +305,44 @@ TEST_CASE("bell_tick keeps the fired-event log bounded") {
   }
   // The current game's key is still there: the newest date sorts last.
   CHECK(fired.count("2026-10-100/36000/start") == 1);
+}
+
+TEST_CASE("test_relay_ring filters to the two hardware relays") {
+  PiTimerSettings s;
+  s.relays = {"RELAY1", "RELAY3"};
+  s.ring_at_start = {"RELAY2", "RELAY4"};
+  s.countdown_relays = {"RELAY1", "RELAY4"};
+  s.relay_duration = 2;
+  s.relay_start_duration = 3;
+  s.relay_countdown_duration = 4;
+  s.relay_end_duration = 5;
+
+  const BellRing start = test_relay_ring(s, "Game Start");
+  CHECK(start.mask == BELL_RELAY_2);
+  CHECK(start.duration_ms_2 == 3000);
+  CHECK(start.duration_ms == 3000);
+
+  const BellRing warn = test_relay_ring(s, "Countdown Warning");
+  CHECK(warn.mask == BELL_RELAY_1);
+  CHECK(warn.duration_ms_1 == 4000);
+
+  const BellRing end = test_relay_ring(s, "Game End");
+  CHECK(end.mask == BELL_RELAY_1);
+  CHECK(end.duration_ms_1 == 5000);
+
+  // Disabled relays and the absent third/fourth outputs are never pulsed.
+  PiTimerSettings none;
+  none.relays = {"RELAY3", "RELAY4"};
+  CHECK(test_relay_ring(none, "Game End").mask == 0);
+
+  PiTimerSettings off;
+  off.relays = {"RELAY1", "RELAY2"};
+  off.relay1_enabled = false;
+  off.relay2_enabled = false;
+  CHECK(test_relay_ring(off, "Game End").mask == 0);
+
+  const std::vector<std::string> listed = {"RELAY1", "RELAY3", "RELAY4"};
+  CHECK(enabled_relay_list(s, listed) == std::vector<std::string>{"RELAY1"});
 }
 
 TEST_CASE("bell_check still matches pitimer for buzzer-only users") {

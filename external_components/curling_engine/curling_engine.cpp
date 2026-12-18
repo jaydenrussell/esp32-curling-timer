@@ -778,39 +778,13 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
     if (ev == "Game End" && settings.relays.has_value()) relays = *settings.relays;
     else if (ev == "Game Start" && settings.ring_at_start.has_value()) relays = *settings.ring_at_start;
     else if (ev == "Countdown Warning") relays = settings.countdown_relays;
-    int mask = 0;
-    for (const auto &r : relays) {
-      if (r == "RELAY1") mask |= BELL_RELAY_1;
-      else if (r == "RELAY2") mask |= BELL_RELAY_2;
-              else if (r == "RELAY3") mask |= BELL_RELAY_3;
-              else if (r == "RELAY4") mask |= BELL_RELAY_4;
-      else if (r == "RELAY3") mask |= BELL_RELAY_3;
-      else if (r == "RELAY4") mask |= BELL_RELAY_4;
-    }
-    if (mask != 0) {
-      out->mask = mask;
-      const char *ev_key = (ev == "Game Start") ? "start" : (ev == "Countdown Warning") ? "countdown" : "end";
-      for (const auto &r : relays) {
-        int i = 0;
-        if (r == "RELAY1") i = 1;
-        else if (r == "RELAY2") i = 2;
-         else if (r == "RELAY3") i = 3;
-         else if (r == "RELAY4") i = 4;
-        else continue;
-        int dur = relay_event_duration(settings, ev_key, i);
-        if (dur <= 0) dur = settings.relay_duration;
-        uint32_t ms = static_cast<uint32_t>(dur) * 1000U;
-        if (i == 1) out->duration_ms_1 = ms;
-        if (i == 2) out->duration_ms_2 = ms;
-         if (i == 3) out->duration_ms_3 = ms;
-         if (i == 4) out->duration_ms_4 = ms;
-        if (ms > out->duration_ms) out->duration_ms = ms;
-      }
-      ESP_LOGI(TAG, "test relay: event %s, mask %d, r1=%ums r2=%ums", ev.c_str(), mask,
-               static_cast<unsigned>(out->duration_ms_1), static_cast<unsigned>(out->duration_ms_2));
-      return true;
-    }
-    return false;
+    BellRing ring = test_relay_ring(settings, ev);
+    if (ring.mask == 0)
+      return false;
+    *out = ring;
+    ESP_LOGI(TAG, "test relay: event %s, mask %d, r1=%ums r2=%ums", ev.c_str(), ring.mask,
+             static_cast<unsigned>(ring.duration_ms_1), static_cast<unsigned>(ring.duration_ms_2));
+    return true;
   }
   // Manual push-button trigger: the GPIO button asked for the next scheduled
   // game with manual_trigger == true to be started early. Find the first game

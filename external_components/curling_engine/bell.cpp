@@ -5,17 +5,21 @@ namespace curling_engine {
 
 namespace {
 
-int relays_mask(const std::vector<std::string> &relays) {
+// Mask of the enabled, physically present relays in `relays`. RELAY3/RELAY4
+// have no hardware in this build and are never driven, even if enabled.
+int relays_mask(const PiTimerSettings &settings, const std::vector<std::string> &relays) {
   int mask = 0;
   for (const std::string &relay : relays) {
+    int i = 0;
     if (relay == "RELAY1")
-      mask |= BELL_RELAY_1;
+      i = 1;
     else if (relay == "RELAY2")
-      mask |= BELL_RELAY_2;
-    else if (relay == "RELAY3")
-      mask |= BELL_RELAY_3;
-    else if (relay == "RELAY4")
-      mask |= BELL_RELAY_4;
+      i = 2;
+    else
+      continue;
+    if (!relay_enabled(settings, i))
+      continue;
+    mask |= 1 << (i - 1);
   }
   return mask;
 }
@@ -58,6 +62,36 @@ int relay_duration_for(const PiTimerSettings &settings, const char *event, int r
 
 }  // namespace
 
+bool relay_enabled(const PiTimerSettings &settings, int relay_index) {
+  switch (relay_index) {
+    case 1: return settings.relay1_enabled;
+    case 2: return settings.relay2_enabled;
+    case 3: return settings.relay3_enabled;
+    case 4: return settings.relay4_enabled;
+  }
+  return false;
+}
+
+int relays_mask_enabled(const PiTimerSettings &settings, const std::vector<std::string> &relays) {
+  return relays_mask(settings, relays);
+}
+
+std::vector<std::string> enabled_relay_list(const PiTimerSettings &settings, const std::vector<std::string> &relays) {
+  std::vector<std::string> out;
+  for (const std::string &relay : relays) {
+    int i = 0;
+    if (relay == "RELAY1")
+      i = 1;
+    else if (relay == "RELAY2")
+      i = 2;
+    else
+      continue;
+    if (relay_enabled(settings, i))
+      out.push_back(relay);
+  }
+  return out;
+}
+
 int relay_event_duration(const PiTimerSettings &settings, const char *event, int relay_index) {
   int d = relay_duration_for(settings, event, relay_index);
   if (d > 0) return d;
@@ -93,12 +127,38 @@ static void apply_relay_durations(const PiTimerSettings &settings, const char *e
     if (r == "RELAY1") i = 1;
     else if (r == "RELAY2") i = 2;
     else continue;
+    if (!relay_enabled(settings, i)) continue;
     int dur = override_duration > 0 ? override_duration : relay_event_duration(settings, event, i);
     uint32_t ms = static_cast<uint32_t>(dur) * 1000U;
     if (i == 1 && ms > out->duration_ms_1) out->duration_ms_1 = ms;
     if (i == 2 && ms > out->duration_ms_2) out->duration_ms_2 = ms;
     if (ms > out->duration_ms) out->duration_ms = ms;
   }
+}
+
+BellRing test_relay_ring(const PiTimerSettings &settings, const std::string &event) {
+  BellRing out{};
+  const std::vector<std::string> *relays = nullptr;
+  const char *key = "end";
+  if (event == "Game Start") {
+    key = "start";
+    relays = settings.ring_at_start.has_value() ? &*settings.ring_at_start : nullptr;
+  } else if (event == "Countdown Warning") {
+    key = "countdown";
+    relays = &settings.countdown_relays;
+  } else {
+    key = "end";
+    relays = settings.relays.has_value() ? &*settings.relays : nullptr;
+  }
+  if (relays == nullptr || relays->empty())
+    return out;
+  out.mask = relays_mask(settings, *relays);
+  if (out.mask == 0)
+    return BellRing{};
+  apply_relay_durations(settings, key, *relays, &out);
+  if (out.duration_ms == 0)
+    return BellRing{};
+  return out;
 }
 
 int bell_check(const PiTimerSettings &settings, const std::optional<PiTimerGame> &game,
@@ -117,7 +177,7 @@ int bell_check(const PiTimerSettings &settings, const std::optional<PiTimerGame>
     *last_key = key;
   int mask = 0;
   if (settings.relays.has_value())
-    mask = relays_mask(*settings.relays);
+    mask = relays_mask(settings, *settings.relays);
   if (mask != 0 && duration_ms != nullptr) {
     int dur = event_duration(settings, "end", *settings.relays);
     if (dur <= 0) dur = settings.relay_duration;
@@ -149,7 +209,7 @@ bool bell_tick(const PiTimerSettings &settings, const std::optional<PiTimerGame>
     else if (settings.ring_at_start.has_value())
       start_relays = &(*settings.ring_at_start);
     if (start_relays != nullptr && !start_relays->empty()) {
-      mask |= relays_mask(*start_relays);
+      mask |= relays_mask(settings, *start_relays);
       int override_d = (game->start_duration_override.has_value() && *game->start_duration_override > 0)
                            ? *game->start_duration_override : 0;
       apply_relay_durations(settings, "start", *start_relays, out, override_d);
@@ -171,7 +231,7 @@ bool bell_tick(const PiTimerSettings &settings, const std::optional<PiTimerGame>
       if (game->middle_relays_override.has_value() && !game->middle_relays_override->empty())
         warn_relays = &(*game->middle_relays_override);
       if (!warn_relays->empty()) {
-        mask |= relays_mask(*warn_relays);
+        mask |= relays_mask(settings, *warn_relays);
         int override_d = (game->middle_duration_override.has_value() && *game->middle_duration_override > 0)
                              ? *game->middle_duration_override : 0;
         apply_relay_durations(settings, "countdown", *warn_relays, out, override_d);
@@ -186,7 +246,7 @@ bool bell_tick(const PiTimerSettings &settings, const std::optional<PiTimerGame>
     else if (settings.relays.has_value())
       end_relays = &(*settings.relays);
     if (end_relays != nullptr && !end_relays->empty()) {
-      mask |= relays_mask(*end_relays);
+      mask |= relays_mask(settings, *end_relays);
       int override_d = (game->end_duration_override.has_value() && *game->end_duration_override > 0)
                            ? *game->end_duration_override : 0;
       apply_relay_durations(settings, "end", *end_relays, out, override_d);

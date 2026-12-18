@@ -1701,8 +1701,8 @@ void PiTimerSettings::reset() {
   relay4_function = "None";
   relay1_enabled = true;
   relay2_enabled = true;
-  relay3_enabled = true;
-  relay4_enabled = true;
+  relay3_enabled = false;
+  relay4_enabled = false;
   pregame_countdown = 0;
   pregame_blink = false;
   allow_midnight_wrap = false;

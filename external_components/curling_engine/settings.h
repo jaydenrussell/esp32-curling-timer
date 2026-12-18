@@ -256,8 +256,8 @@ class PiTimerSettings {
   std::string relay4_function{"None"};
   bool relay1_enabled{true};
   bool relay2_enabled{true};
-  bool relay3_enabled{true};
-  bool relay4_enabled{true};
+  bool relay3_enabled{false};
+  bool relay4_enabled{false};
   std::map<std::string, std::vector<PiTimerGame>> schedules;
   std::map<std::string, std::vector<PiTimerGame>> exceptions;
   std::vector<LeagueProfile> leagues;

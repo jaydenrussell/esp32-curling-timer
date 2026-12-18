@@ -10,6 +10,7 @@
 #include <netdb.h>
 #include <arpa/inet.h>
 
+#include "esphome/components/curling_engine/bell.h"
 #include "esphome/components/curling_engine/config_edit.h"
 #include "esphome/components/curling_engine/model.h"
 #include "esphome/components/curling_engine/render.h"
@@ -848,26 +849,25 @@ ApiResponse PiTimerApi::test_relay(const std::string &client_address, JsonObject
   if (!valid_settings(&live, &bad))
     return bad;
   const PiTimerSettings &s = live.settings;
-  std::vector<std::string> relays;
+  std::vector<std::string> configured;
   if (event == "Game End" && s.relays.has_value())
-    relays = *s.relays;
+    configured = *s.relays;
   else if (event == "Game Start" && s.ring_at_start.has_value())
-    relays = *s.ring_at_start;
+    configured = *s.ring_at_start;
   else if (event == "Countdown Warning")
-    relays = s.countdown_relays;
+    configured = s.countdown_relays;
+  // Report only the relays that will actually be driven: RELAY3/RELAY4 have
+  // no hardware in this build and disabled relays are never pulsed.
+  std::vector<std::string> relays = enabled_relay_list(s, configured);
+  BellRing ring = test_relay_ring(s, event);
+  if (ring.mask == 0)
+    relays.clear();
   JsonDocument doc;
   doc["ok"] = true;
   doc["event"] = event;
   JsonArray arr = doc["relays"].to<JsonArray>();
   for (const auto &r : relays) arr.add(r);
-  int duration = 0;
-  if (event == "Game Start")
-    duration = s.relay_start_duration;
-  else if (event == "Countdown Warning")
-    duration = s.relay_countdown_duration;
-  else if (event == "Game End")
-    duration = s.relay_end_duration;
-  doc["duration"] = duration;
+  doc["duration"] = ring.duration_ms / 1000;
   return from_document(doc);
 }
 
