@@ -2265,6 +2265,7 @@ function buildQuickForm(spec = {}) {
             labelFor('Game format', formatSelect)),
           formatDetailField,
           teamSizeField);
+    // Form element array continues below
     nameAndFormatRow,
     ...topExtra,
     // Game options toggles row (above fields so pregame toggle controls its field)

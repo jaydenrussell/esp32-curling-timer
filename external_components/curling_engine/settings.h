@@ -9,6 +9,7 @@
 // several of them). Validity follows Python: valid=false until a parse
 // completes, set true only at the end.
 
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
