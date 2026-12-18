@@ -26,11 +26,16 @@ namespace {
 
 class PosixStoreFs : public StoreFs {
  public:
+   int last_errno() const override { return last_errno_; }
+   int last_errno_ = 0;
+
    bool read_bytes(const std::string &path, std::string *out) override {
      ESP_LOGD(TAG, "open read %s", path.c_str());
      int fd = ::open(path.c_str(), O_RDONLY);
-    if (fd < 0)
-      return false;
+     if (fd < 0) {
+       last_errno_ = errno;
+       return false;
+     }
     out->clear();
     char buf[4096];
     ssize_t n;
@@ -40,14 +45,18 @@ class PosixStoreFs : public StoreFs {
     if (n < 0)
       ok = false;
     ::close(fd);
+    if (!ok)
+      last_errno_ = errno;
     return ok;
   }
 
    bool write_bytes(const std::string &path, const std::string &data) override {
      ESP_LOGD(TAG, "open write %s (%u bytes)", path.c_str(), (unsigned)data.size());
      int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (fd < 0)
-      return false;
+     if (fd < 0) {
+       last_errno_ = errno;
+       return false;
+     }
     size_t off = 0;
     bool ok = true;
     while (off < data.size()) {
@@ -63,6 +72,7 @@ class PosixStoreFs : public StoreFs {
       ssize_t n = ::write(fd, data.data() + off, chunk);
       if (n <= 0) {
         ok = false;
+        last_errno_ = errno;
         break;
       }
       off += static_cast<size_t>(n);
@@ -100,6 +110,10 @@ class PosixStoreFs : public StoreFs {
    bool rename(const std::string &from, const std::string &to) override {
      ESP_LOGD(TAG, "rename %s -> %s", from.c_str(), to.c_str());
      bool r = ::rename(from.c_str(), to.c_str()) == 0;
+     if (r)
+       last_errno_ = 0;
+     else
+       last_errno_ = errno;
 #ifdef ESP_PLATFORM
      vTaskDelay(1);
 #endif
@@ -115,6 +129,7 @@ class PosixStoreFs : public StoreFs {
 
    bool mkdir_p(const std::string &path) override {
      ESP_LOGD(TAG, "mkdir_p %s", path.c_str());
+     last_errno_ = 0;
      if (path.empty())
       return false;
     std::string prefix;
@@ -140,15 +155,22 @@ class PosixStoreFs : public StoreFs {
           // Try to create it; if mkdir fails, stat once more — ESP-IDF VFS
           // mount points may not report correctly via errno/EEXIST.
           if (::mkdir(prefix.c_str(), 0755) != 0) {
-            if (::stat(prefix.c_str(), &st) != 0 || !S_ISDIR(st.st_mode))
+            if (::stat(prefix.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
+              last_errno_ = errno;
               return false;
+            }
           }
         }
       }
       i = slash + 1;
     }
     struct stat st {};
-    return ::stat(path.c_str(), &st) == 0 && S_ISDIR(st.st_mode);
+    if (::stat(path.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
+      last_errno_ = errno;
+      return false;
+    }
+    last_errno_ = 0;
+    return true;
   }
 
   bool list_files(const std::string &dir, std::vector<std::string> *names) override {

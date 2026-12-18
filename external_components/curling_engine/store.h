@@ -39,6 +39,9 @@ class StoreFs {
   // Plain file names (not paths), regular files only; order irrelevant.
   virtual bool list_files(const std::string &dir, std::vector<std::string> *names) = 0;
   virtual bool file_size(const std::string &path, uint64_t *size) = 0;
+  // errno from the last failed operation (0 when the last call succeeded or
+  // the backend does not report it); used to explain backup failures.
+  virtual int last_errno() const { return 0; }
 };
 
 StoreFs *make_std_store_fs();
@@ -92,6 +95,17 @@ class SettingsStore {
     std::lock_guard<std::mutex> guard(lock_);
     return last_backup_error_;
   }
+  // Directory backups currently live in: <settings dir>/backups unless the
+  // preferred subdirectory could not be created and the settings directory
+  // was used instead (sticky fallback).
+  std::string backup_dir() const {
+    std::lock_guard<std::mutex> guard(lock_);
+    return backup_dir_;
+  }
+  std::string settings_dir() const {
+    std::lock_guard<std::mutex> guard(lock_);
+    return dir_;
+  }
 
  private:
   StoreStatus read_unlocked(std::string *text, std::string *version, std::string *err);
@@ -110,10 +124,16 @@ class SettingsStore {
   std::string tmp_path_;
   std::string backup_dir_;
   int backups_kept_;
+  // Once the preferred backups subdirectory cannot be created we keep backups
+  // next to the settings file instead of failing every save; this is sticky
+  // so the list never switches directories under the operator.
+  bool backup_dir_fallback_ = false;
   bool last_backup_ok_ = true;  // no failed backup yet
   bool last_backup_attempted_ = false;
   std::string last_backup_error_;
   mutable std::mutex lock_;
+
+  bool ensure_backup_dir(std::string *err);
 };
 
 }  // namespace curling_engine

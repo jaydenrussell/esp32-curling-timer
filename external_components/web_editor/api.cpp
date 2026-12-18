@@ -572,11 +572,20 @@ ApiResponse PiTimerApi::get_backups() {
   if (store == nullptr) {
     doc["backup_attempted"] = false;
     doc["backup_ok"] = true;
+    doc["backup_dir"] = "";
+    doc["backup_expected_dir"] = "";
   } else {
     doc["backup_attempted"] = store->last_backup_attempted();
     doc["backup_ok"] = store->last_backup_ok();
     if (!store->last_backup_ok())
       doc["backup_error"] = store->last_backup_error();
+    // Where backups actually live. When this differs from the expected
+    // <settings dir>/backups the store fell back to the settings directory
+    // because the subdirectory could not be created; the UI says so so the
+    // operator is never confused by backups appearing in an unexpected place.
+    doc["backup_dir"] = store->backup_dir();
+    doc["backup_expected_dir"] =
+        store->settings_dir() + "/" + curling_engine::BACKUP_DIR_NAME;
   }
   return from_document(doc);
 }

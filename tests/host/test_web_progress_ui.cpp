@@ -280,6 +280,10 @@ TEST_CASE("web UI refreshes the backups list after saves") {
   // The backups panel must surface the last save's backup failure too.
   CHECK(html.find("r.data.backup_ok === false") != std::string::npos);
   CHECK(html.find("Automatic backup failed on the last save") != std::string::npos);
+  // When the preferred backups folder cannot be created the store falls
+  // back to the settings directory; say so instead of hiding the location.
+  CHECK(html.find("r.data.backup_dir !== r.data.backup_expected_dir") != std::string::npos);
+  CHECK(html.find("Backups are stored in") != std::string::npos);
 
   // A failed listing must not masquerade as an empty backup set.
   CHECK(html.find("Couldn't load backups") != std::string::npos);

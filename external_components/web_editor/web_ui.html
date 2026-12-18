@@ -4397,6 +4397,11 @@ async function refreshBackups() {
   const note = $('backup-note');
   if (note) {
     note.replaceChildren();
+    if (r.ok && r.data && r.data.backup_dir && r.data.backup_expected_dir &&
+        r.data.backup_dir !== r.data.backup_expected_dir) {
+      note.appendChild(el('p', { class: 'muted small', style: 'margin:0 0 8px' },
+        `Backups are stored in ${r.data.backup_dir}: the ${r.data.backup_expected_dir} folder could not be created.`));
+    }
     if (r.ok && r.data && r.data.backup_attempted && r.data.backup_ok === false) {
       note.appendChild(el('div', { class: 'banner warn' },
         `Automatic backup failed on the last save: ${r.data.backup_error || 'unknown'} `,

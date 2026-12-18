@@ -134,6 +134,68 @@ class NoCopyStoreFs : public StoreFs {
   StoreFs *inner_;
 };
 
+// Fails mkdir_p on the preferred backup subdirectory only; the settings
+// directory (the fallback location) stays writable.
+class FallbackStoreFs : public StoreFs {
+ public:
+  FallbackStoreFs(StoreFs *inner, std::string preferred)
+      : inner_(inner), preferred_(std::move(preferred)) {}
+
+  bool mkdir_p(const std::string &path) override {
+    // The store builds <dir>/backups with a mixed separator on Windows
+    // (dir_ keeps its native separator); compare separator-normalized paths.
+    std::string wanted = preferred_;
+    std::string have = path;
+    for (char &c : wanted)
+      if (c == '\\')
+        c = '/';
+    for (char &c : have)
+      if (c == '\\')
+        c = '/';
+    if (have == wanted) {
+      ++preferred_mkdir_calls_;
+      return false;
+    }
+    return inner_->mkdir_p(path);
+  }
+  int preferred_mkdir_calls() const { return preferred_mkdir_calls_; }
+
+  bool read_bytes(const std::string &path, std::string *out) override { return inner_->read_bytes(path, out); }
+  bool write_bytes(const std::string &path, const std::string &data) override { return inner_->write_bytes(path, data); }
+  bool exists(const std::string &path) override { return inner_->exists(path); }
+  bool remove(const std::string &path) override { return inner_->remove(path); }
+  bool rename(const std::string &from, const std::string &to) override { return inner_->rename(from, to); }
+  bool copy(const std::string &from, const std::string &to) override { return inner_->copy(from, to); }
+  bool list_files(const std::string &dir, std::vector<std::string> *names) override { return inner_->list_files(dir, names); }
+  bool file_size(const std::string &path, uint64_t *size) override { return inner_->file_size(path, size); }
+
+ private:
+  StoreFs *inner_;
+  std::string preferred_;
+  int preferred_mkdir_calls_ = 0;
+};
+
+// Fails every mkdir_p, simulating a filesystem that refuses to create any
+// directory (read-only or full volume) while file writes still work.
+class FailMkdirStoreFs : public StoreFs {
+ public:
+  explicit FailMkdirStoreFs(StoreFs *inner) : inner_(inner) {}
+
+  bool mkdir_p(const std::string &) override { return false; }
+
+  bool read_bytes(const std::string &path, std::string *out) override { return inner_->read_bytes(path, out); }
+  bool write_bytes(const std::string &path, const std::string &data) override { return inner_->write_bytes(path, data); }
+  bool exists(const std::string &path) override { return inner_->exists(path); }
+  bool remove(const std::string &path) override { return inner_->remove(path); }
+  bool rename(const std::string &from, const std::string &to) override { return inner_->rename(from, to); }
+  bool copy(const std::string &from, const std::string &to) override { return inner_->copy(from, to); }
+  bool list_files(const std::string &dir, std::vector<std::string> *names) override { return inner_->list_files(dir, names); }
+  bool file_size(const std::string &path, uint64_t *size) override { return inner_->file_size(path, size); }
+
+ private:
+  StoreFs *inner_;
+};
+
 }  // namespace
 
 TEST_CASE ("file_version is sha256hex[:16]") {
@@ -343,4 +405,67 @@ TEST_CASE("save records a successful backup") {
   CHECK(tc.store->last_backup_attempted() == true);
   CHECK(tc.store->last_backup_ok() == true);
   CHECK(tc.store->last_backup_error().empty());
+}
+
+TEST_CASE("backup falls back to the settings directory when the subdirectory cannot be created") {
+  TempSettingsCase tc;
+  std::string text, version;
+  REQUIRE(tc.read(&text, &version) == StoreStatus::OK);
+  const std::string preferred = (tc.dir / "backups").string();
+  FallbackStoreFs failing(tc.fs.get(), preferred);
+  SettingsStore store(&failing, tc.settings_path.string(), 3);
+
+  const std::string changed = flip_enabled(text, false);
+  std::string new_version, err;
+  REQUIRE(store.save(changed, &version, &new_version, &err) == StoreStatus::OK);
+  CHECK(store.last_backup_attempted());
+  CHECK(store.last_backup_ok());
+  CHECK(store.last_backup_error().empty());
+
+  // The backup lives next to the settings file (no backups/ subdirectory)
+  // and is restorable through the normal list/read path.
+  CHECK(!stdfs::exists(tc.dir / "backups"));
+  bool backup_in_root = false;
+  for (const auto &entry : stdfs::directory_iterator(tc.dir)) {
+    std::error_code ec;
+    if (entry.is_regular_file(ec) && !ec &&
+        entry.path().filename().string().rfind("pitimer_settings-", 0) == 0)
+      backup_in_root = true;
+  }
+  CHECK(backup_in_root);
+
+  std::vector<BackupInfo> list;
+  REQUIRE(store.backups(&list, &err) == StoreStatus::OK);
+  REQUIRE(list.size() == 1);
+  std::string backup_text;
+  REQUIRE(store.read_backup(list[0].name, &backup_text, &err) == StoreStatus::OK);
+  CHECK(backup_text == text);
+
+  // The fallback is sticky: the preferred subdirectory is not retried.
+  const std::string restored = flip_enabled(changed, true);
+  std::string new_version2;
+  REQUIRE(store.save(restored, &new_version, &new_version2, &err) == StoreStatus::OK);
+  CHECK(failing.preferred_mkdir_calls() == 1);
+  CHECK(store.last_backup_ok());
+}
+
+TEST_CASE("failed backup directory reports an error while settings still save") {
+  TempSettingsCase tc;
+  std::string text, version;
+  REQUIRE(tc.read(&text, &version) == StoreStatus::OK);
+  FailMkdirStoreFs failing(tc.fs.get());
+  SettingsStore store(&failing, tc.settings_path.string(), 3);
+
+  const std::string changed = flip_enabled(text, false);
+  std::string new_version, err;
+  REQUIRE(store.save(changed, &version, &new_version, &err) == StoreStatus::OK);
+  CHECK(store.last_backup_attempted());
+  CHECK(store.last_backup_ok() == false);
+  CHECK(store.last_backup_error().find("cannot create backup directory") != std::string::npos);
+
+  // The settings themselves were still written; only the restore point is
+  // missing, and the error explains why.
+  std::string check_text, check_version;
+  REQUIRE(store.read(&check_text, &check_version, &err) == StoreStatus::OK);
+  CHECK(check_text == changed);
 }

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 
 #include "settings.h"
@@ -286,16 +287,54 @@ StoreStatus SettingsStore::validate(const std::string &text, std::string *err) {
   return validate_locked(text, err);
 }
 
-bool SettingsStore::backup_locked(std::string *err) {
-  if (!fs_->mkdir_p(backup_dir_)) {
-    if (err)
-      *err = "cannot create backup directory " + backup_dir_;
-    return false;
+bool SettingsStore::ensure_backup_dir(std::string *err) {
+  if (backup_dir_fallback_) {
+    if (!fs_->mkdir_p(dir_)) {
+      if (err)
+        *err = "cannot write backups next to the settings file in " + dir_;
+      return false;
+    }
+    return true;
   }
+  if (fs_->mkdir_p(backup_dir_))
+    return true;
+  const int saved_errno = fs_->last_errno();
+  // The directory may exist even when mkdir_p's final check rejects it (some
+  // VFS/FAT builds report a fresh directory inconsistently); confirm by
+  // listing before giving up on the preferred location.
+  std::vector<std::string> probe;
+  if (fs_->list_files(backup_dir_, &probe))
+    return true;
+  // Fall back to the settings directory. Creating files there is proven to
+  // work (the settings file itself is saved), so backups still happen when
+  // the FAT/VFS refuses to create the subdirectory.
+  const std::string preferred = backup_dir_;
+  if (fs_->mkdir_p(dir_)) {
+    backup_dir_ = dir_;
+    backup_dir_fallback_ = true;
+    ESP_LOGW(TAG, "cannot create backup directory %s (%s); storing backups next to the settings file in %s",
+             preferred.c_str(), saved_errno ? std::strerror(saved_errno) : "unknown",
+             dir_.c_str());
+    return true;
+  }
+  if (err) {
+    *err = "cannot create backup directory " + preferred;
+    if (saved_errno)
+      *err += std::string(": ") + std::strerror(saved_errno);
+  }
+  return false;
+}
+
+bool SettingsStore::backup_locked(std::string *err) {
+  if (!ensure_backup_dir(err))
+    return false;
   std::string name = backup_name();
   if (!fs_->copy(path_, backup_dir_ + "/" + name)) {
-    if (err)
+    if (err) {
       *err = "cannot write backup " + name;
+      if (fs_->last_errno())
+        *err += std::string(": ") + std::strerror(fs_->last_errno());
+    }
     return false;
   }
   std::vector<BackupInfo> list;
