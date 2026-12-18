@@ -239,7 +239,8 @@ bool bell_tick(const PiTimerSettings &settings, const std::optional<PiTimerGame>
     }
   }
   // Buzzer (pitimer buzz_if_due). Per-game end_relays/end_duration override wins.
-  if (until >= -1 && until <= 0 && fires("buzzer")) {
+  // Same skip-tolerant grace as bell_check: [-BUZZER_GRACE_SECONDS, 0].
+  if (until >= -BUZZER_GRACE_SECONDS && until <= 0 && fires("buzzer")) {
     const std::vector<std::string> *end_relays = nullptr;
     if (game->end_relays_override.has_value() && !game->end_relays_override->empty())
       end_relays = &(*game->end_relays_override);

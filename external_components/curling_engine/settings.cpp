@@ -1565,6 +1565,11 @@ static bool parse_schedules_into(const YamlValue &src,
         if (v == nullptr)
           return false;
         g.countdown_seconds_before = static_cast<int>(v->i);
+        if (g.countdown_seconds_before < 0 || g.countdown_seconds_before > MAX_GAME_SECONDS) {
+          *err = "'countdown_seconds_before' must be from 0 to " +
+                 std::to_string(MAX_GAME_SECONDS) + " for " + day;
+          return false;
+        }
       }
 
       // Apply per-league pace_of_play override when the game name matches a league

@@ -12,6 +12,8 @@
 #include <utility>
 #include <vector>
 
+#include "freertos/portmacro.h"
+
 #include "auth.h"
 #include "esphome/components/curling_engine/curling_engine.h"
 #include "esphome/components/curling_engine/model.h"
@@ -173,6 +175,11 @@ class PiTimerApi {
   WebConfig *config_;
   LoginLimiter *limiter_;
   RateLimiter rate_limiter_;
+
+  // Calendar import runs as a background FreeRTOS task. Track whether one is
+  // active so duplicate imports can't pile up and /status can report it.
+  portMUX_TYPE import_lock_{};
+  bool import_active_{false};
 };
 
 }  // namespace web_editor

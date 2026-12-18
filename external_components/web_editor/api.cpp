@@ -834,6 +834,15 @@ ApiResponse PiTimerApi::cancel_quick_start(JsonObjectConst data) {
 ApiResponse PiTimerApi::test_relay(const std::string &client_address, JsonObjectConst data) {
   static std::map<std::string, long long> last_test_ms;
   long long now_ms = static_cast<long long>(std::time(nullptr)) * 1000LL;
+  // Prune stale entries so the map cannot grow without bound from one-time
+  // callers. Each call sweeps entries older than the TTL.
+  static constexpr long long PRUNE_TTL_MS = 3600LL * 1000LL; // 1 hour
+  for (auto mit = last_test_ms.begin(); mit != last_test_ms.end();) {
+    if (now_ms - mit->second > PRUNE_TTL_MS)
+      mit = last_test_ms.erase(mit);
+    else
+      ++mit;
+  }
   auto it = last_test_ms.find(client_address);
   if (it != last_test_ms.end() && now_ms - it->second < 2000) {
     return error_json(429, "test relay rate limited, wait a moment");
@@ -1052,10 +1061,16 @@ ApiResponse PiTimerApi::get_config() {
   cfg["config.footer.time_font_size"] = s.time_font_size;  cfg["config.footer.time_color"] = s.time_color;
   cfg["config.footer.color"] = s.footer_color;
   cfg["config.background_color"] = s.background_color;
+  const int start_durations[4] = {s.relay_start_duration_1, s.relay_start_duration_2,
+                                  s.relay_start_duration_3, s.relay_start_duration_4};
+  const int countdown_durations[4] = {s.relay_countdown_duration_1, s.relay_countdown_duration_2,
+                                      s.relay_countdown_duration_3, s.relay_countdown_duration_4};
+  const int end_durations[4] = {s.relay_end_duration_1, s.relay_end_duration_2,
+                                s.relay_end_duration_3, s.relay_end_duration_4};
   for (int i = 1; i <= 4; i++) {
-    cfg["config.buzzer.start_duration_" + std::to_string(i)] = *(&s.relay_start_duration_1 + (i - 1));
-    cfg["config.buzzer.countdown_duration_" + std::to_string(i)] = *(&s.relay_countdown_duration_1 + (i - 1));
-    cfg["config.buzzer.end_duration_" + std::to_string(i)] = *(&s.relay_end_duration_1 + (i - 1));
+    cfg["config.buzzer.start_duration_" + std::to_string(i)] = start_durations[i - 1];
+    cfg["config.buzzer.countdown_duration_" + std::to_string(i)] = countdown_durations[i - 1];
+    cfg["config.buzzer.end_duration_" + std::to_string(i)] = end_durations[i - 1];
   }
   {
     std::string _t, _v, _e;
@@ -1493,8 +1508,12 @@ namespace {
 struct HttpFetch {
   std::string buf;
   bool done{false};
+  bool truncated{false};
   esp_err_t err{ESP_OK};
 };
+
+// Hard cap on fetched body: abort the fetch instead of silently truncating.
+static constexpr size_t MAX_FETCH_BODY = 200000;
 
 static esp_err_t http_event_handler(esp_http_client_event_t *evt) {
   auto *fetch = static_cast<HttpFetch *>(evt->user_data);
@@ -1503,8 +1522,12 @@ static esp_err_t http_event_handler(esp_http_client_event_t *evt) {
       fetch->err = ESP_FAIL;
       break;
     case HTTP_EVENT_ON_DATA:
-      if (fetch->buf.size() < 200000)
-        fetch->buf.append(static_cast<const char *>(evt->data), evt->data_len);
+      if (fetch->buf.size() + evt->data_len > MAX_FETCH_BODY) {
+        fetch->truncated = true;
+        fetch->err = ESP_ERR_NO_MEM;
+        break;
+      }
+      fetch->buf.append(static_cast<const char *>(evt->data), evt->data_len);
       break;
     case HTTP_EVENT_ON_FINISH:
       fetch->done = true;
@@ -1658,7 +1681,9 @@ static std::optional<std::string> server_fetch(const std::string &url) {
   esp_err_t err = esp_http_client_perform(client);
   int status = esp_http_client_get_status_code(client);
   esp_http_client_cleanup(client);
-  if (err != ESP_OK || status < 200 || status >= 300) return std::nullopt;
+  if (fetch.err != ESP_OK || fetch.truncated || err != ESP_OK || status < 200 ||
+      status >= 300)
+    return std::nullopt;
   return fetch.buf;
 }
 
@@ -1953,6 +1978,16 @@ ApiResponse PiTimerApi::import_calendar(JsonObjectConst data) {
   if (!fetch_url_allowed(url))
     return error_json(403, "URL not allowed (SSRF guard)");
 
+  // Only one calendar import at a time: prevent unbounded background tasks
+  // from exhausting FreeRTOS tasks and heap.
+  portENTER_CRITICAL(&import_lock_);
+  if (import_active_) {
+    portEXIT_CRITICAL(&import_lock_);
+    return error_json(409, "calendar import already in progress");
+  }
+  import_active_ = true;
+  portEXIT_CRITICAL(&import_lock_);
+
   // Spawn background task to fetch and parse ICS
   // We pass the URL via a dynamically allocated struct to avoid lifetime issues
   struct ImportTaskArg {
@@ -1970,6 +2005,9 @@ ApiResponse PiTimerApi::import_calendar(JsonObjectConst data) {
   
   BaseType_t ret = xTaskCreate(task_fn, "ics_import", 8192, arg, 5, NULL);
   if (ret != pdPASS) {
+    portENTER_CRITICAL(&import_lock_);
+    import_active_ = false;
+    portEXIT_CRITICAL(&import_lock_);
     delete arg;
     return error_json(500, "failed to create import task");
   }
@@ -1981,12 +2019,13 @@ ApiResponse PiTimerApi::import_calendar(JsonObjectConst data) {
 }
 
 ApiResponse PiTimerApi::import_calendar_status() {
-  // For now, return a simple status. A full implementation would track
-  // the import progress in a shared structure.
+  portENTER_CRITICAL(&import_lock_);
+  const bool active = import_active_;
+  portEXIT_CRITICAL(&import_lock_);
   JsonDocument doc;
   doc["ok"] = true;
-  doc["status"] = "idle";
-  doc["message"] = "no import in progress";
+  doc["status"] = active ? "active" : "idle";
+  doc["message"] = active ? "import in progress" : "no import in progress";
   return from_document(doc);
 }
 
@@ -1994,7 +2033,19 @@ void PiTimerApi::run_import_calendar_task(const std::string &url) {
   // Register this task with the task watchdog
   if (esp_task_wdt_status(NULL) != ESP_OK)
     esp_task_wdt_add(NULL);
-  
+
+  // Always clear the active flag when this task exits, on any path (the task
+  // returns naturally; vTaskDelete is called by the wrapper lambda).
+  struct ImportGuard {
+    PiTimerApi *api;
+    ~ImportGuard() {
+      portENTER_CRITICAL(&api->import_lock_);
+      api->import_active_ = false;
+      portEXIT_CRITICAL(&api->import_lock_);
+    }
+  };
+  ImportGuard guard{this};
+
   // Fetch ICS using the calendar_import component logic
   calendar_import::CalendarImport importer;
   importer.set_url(url);
