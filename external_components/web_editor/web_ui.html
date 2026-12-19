@@ -460,6 +460,13 @@ details.fold.sched-entry .fold-body { padding: 8px 14px 14px; border-top: 1px so
 #login h2 { font-size: 24px; text-transform: none; letter-spacing: -0.01em; color: var(--text-strong); }
 #login p { color: var(--muted); }
 #login input { width: 100%; margin: 0 0 12px; }
+/* Visually hidden but still in the accessibility tree: satisfies password-form
+   username-field a11y guidance without displaying a username that is not used. */
+.vh { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+#setup-form { width: 100%; max-width: 360px; border-radius: 22px; padding: 24px; }
+#setup-form h2 { font-size: 24px; text-transform: none; letter-spacing: -0.01em; color: var(--text-strong); }
+#setup-form p { color: var(--muted); }
+#setup-form input { width: 100%; margin: 0 0 12px; }
 pre.view { overflow: auto; max-height: 55vh; border-radius: 14px; padding: 12px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: rgba(0,0,0,0.25); }
 .backups { list-style: none; padding: 0; margin: 0; border-radius: var(--radius-md); overflow: hidden; }
 .backups li { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-bottom: 1px solid rgba(255,255,255,0.08); flex-wrap: wrap; font-size: 13px; }
@@ -819,21 +826,24 @@ button.addon-redetect[hidden] { display: none !important; }
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="password">Password</label>
   <input id="password" type="password" autocomplete="current-password" required>
-  <input id="login-username-hidden" type="hidden" value="curling">
+  <label for="username" class="vh">Username</label>
+  <input id="username" type="text" value="curling" class="vh" autocomplete="username" tabindex="-1">
   <div class="muted small" style="margin-top:8px">Forgot your password? Hold the onboard button (GPIO45) for 10 seconds at boot to factory-reset the device, then set a new password here.</div>
   <div id="login-error" class="banner bad hidden"></div>
   <button class="btn primary" type="submit">Log in</button>
 </form></div>
 
-<div id="setup-form" class="card hidden">
+<form id="setup-form" class="card hidden">
   <h2>Curling Timer <span class="version">{{version}}</span></h2>
   <p>Factory reset detected — set a new web editor password. The username is fixed as "curling" and is not used for access control.</p>
   <label for="setup-password">New password (min 6 characters)</label>
   <input id="setup-password" type="password" autocomplete="new-password" required>
+  <label for="setup-username" class="vh">Username</label>
+  <input id="setup-username" type="text" value="curling" class="vh" autocomplete="username" tabindex="-1">
   <div id="setup-error" class="banner bad hidden"></div>
-  <button class="btn primary" type="button" id="setup-save">Set password</button>
+  <button class="btn primary" type="submit" id="setup-save">Set password</button>
   <p class="muted small" style="margin-top:8px">After saving, the device reboots. Log in with your new password.</p>
-</div>
+</form>
 
 <div id="help-modal" class="modal hidden">
   <div class="modal-backdrop" onclick="const m=document.getElementById('help-modal'); m.classList.add('hidden'); m.classList.remove('show');"></div>
@@ -1331,6 +1341,46 @@ function savedMessage(result, okText) {
   showMessage(okText, 'ok');
 }
 
+// ---- setup mode (hardware factory reset: GPIO45 held 10s at boot) --------
+let _setupMode = false;
+let authed = false;
+
+// Setup status is public (returns only a boolean); it lets the UI detect a
+// device that booted into setup mode and show the password-set form instead
+// of the login form.
+async function checkSetupMode() {
+  try {
+    const r = await api('/api/setup_status');
+    if (r.ok && r.data && r.data.setup_mode) { _setupMode = true; return true; }
+  } catch (e) { /* unreachable/transient — fall through to normal login */ }
+  return false;
+}
+
+$('setup-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const btn = $('setup-save');
+  const err = $('setup-error');
+  btn.disabled = true; btn.textContent = 'Saving...';
+  err.classList.add('hidden');
+  const result = await api('/api/setup_password', { password: $('setup-password').value });
+  btn.disabled = false; btn.textContent = 'Set password';
+  if (!result.ok) {
+    err.textContent = result.data.error || 'could not set password';
+    err.classList.remove('hidden');
+    return;
+  }
+  err.textContent = 'Password set — rebooting into normal mode...';
+  err.classList.remove('hidden');
+  setTimeout(() => location.reload(), 1500);
+});
+
+async function loadInitialData() {
+  await loadConfig();
+  if (!state.model) await loadSettings();
+  selectTab(state.tab);
+  loadStatus();
+}
+
 async function api(path, body) {
   const options = body === undefined ? {} : {
     method: 'POST',
@@ -1351,8 +1401,15 @@ async function api(path, body) {
     return { ok: false, status: 0, data: { error: 'cannot reach the timer, check the network' } };
   }
   const data = await response.json().catch(() => ({ error: `unexpected response (${response.status})` }));
-  if (response.status === 401 && path !== '/api/login') showLogin();
-  if (response.status === 403 && path !== '/api/login') showLogin();
+  if (response.ok && path !== '/api/setup_status' && path !== '/api/login') authed = true;
+  if (response.status === 401 && path !== '/api/login') {
+    authed = false;
+    if (!_setupMode) showLogin();
+  }
+  if (response.status === 403 && path !== '/api/login') {
+    authed = false;
+    if (!_setupMode) showLogin();
+  }
   return { ok: response.ok, status: response.status, data };
 }
 
@@ -1384,7 +1441,9 @@ $('login-form').addEventListener('submit', async (event) => {
   $('password').value = '';
   $('login-error').classList.add('hidden');
   $('login').classList.remove('show');
-  start();
+  authed = true;
+  await loadInitialData();
+  startPolling();
 });
 $('logout').addEventListener('click', async () => {
   await api('/api/logout', {});
@@ -5289,37 +5348,63 @@ async function renderLeagues() {
 
 // ---- start up -------------------------------------------------------------
 let started = false;
+let pollingStarted = false;
+
+function startPolling() {
+  if (pollingStarted) return;
+  pollingStarted = true;
+  // 1s tick (clock/countdown local; only refresh from server when authenticated).
+  (function loop() {
+    if (authed && state.tab === 'status' && !document.hidden) tick();
+    setTimeout(loop, 1000 - (performance.now() % 1000));
+  })();
+  // Poll status every 3 s (tick() still updates clock/countdown locally
+  // every 1 s from the latest payload): idle bandwidth stays minimal.
+  let statusInterval = setInterval(() => {
+    if (authed && state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus();
+  }, 3000);
+  document.addEventListener('visibilitychange', () => {
+    clearInterval(statusInterval);
+    statusInterval = setInterval(() => {
+      if (authed && state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus();
+    }, document.hidden ? 5000 : 3000);
+  });
+  document.addEventListener('visibilitychange', () => { if (authed && !document.hidden && state.tab === 'status') { refreshModelOnFocus(); loadStatus(); } });
+  // Refresh when the window/tab regains focus so the Today's games list is
+  // current the moment it is viewed (page load already calls loadStatus()).
+  window.addEventListener('focus', () => { if (authed && state.tab === 'status') { refreshModelOnFocus(); loadStatus(); } });
+}
+
 async function start() {
   renderTabs();  // render shell immediately for fastest LCP
   if (started) return;
   started = true;
-  // Defer data loading until after initial paint (LCP optimization).
-  // Config and status are fetched on a macrotask so the browser can paint
-  // the empty shell first, then fill it in.
-  setTimeout(async () => {
-    await loadConfig();
-    if (!state.model) await loadSettings();  // model powers the Upcoming/History cards
-    selectTab(state.tab);
-    loadStatus();
-  }, 0);
-  (function loop() { if (state.tab === 'status' && !document.hidden) tick(); setTimeout(loop, 1000 - (performance.now() % 1000)); })();
-  // Poll status every 3 s (tick() still updates clock/countdown locally
-  // every 1 s from the latest payload): idle bandwidth stays minimal.
-  let statusInterval = setInterval(() => { if (state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus(); }, 3000);
+  // Fullscreen exit button (harmless when not authenticated).
   const fsExit = document.createElement('button');
   fsExit.id = 'fs-exit'; fsExit.className = 'fs-exit'; fsExit.type = 'button'; fsExit.title = 'Exit fullscreen'; fsExit.setAttribute('aria-label', 'Exit fullscreen'); fsExit.append(icon('x'));
   fsExit.addEventListener('click', () => toggleLiveFullscreen());
   document.body.append(fsExit);
-  document.addEventListener('visibilitychange', () => {
-    clearInterval(statusInterval);
-    statusInterval = setInterval(() => { if (state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus(); }, document.hidden ? 5000 : 3000);
-  });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && state.tab === 'status') { refreshModelOnFocus(); loadStatus(); } });
-  // Refresh when the window/tab regains focus so the Today's games list is
-  // current the moment it is viewed (page load already calls loadStatus()).
-  window.addEventListener('focus', () => { if (state.tab === 'status') { refreshModelOnFocus(); loadStatus(); } });
+  // Defer data loading until after initial paint (LCP optimization).
+  // If not authenticated yet, probe with a single endpoint so an unauthenticated
+  // page load produces at most one 401 (login form) — never a burst of them —
+  // and polling stays off until a successful login calls startPolling().
+  setTimeout(async () => {
+    if (authed) { await loadInitialData(); startPolling(); return; }
+    await loadConfig().catch(() => {});
+    if (authed) { await loadInitialData(); startPolling(); }
+  }, 0);
 }
-start();
+
+(async function boot() {
+  renderTabs();
+  if (await checkSetupMode()) {
+    $('login').classList.remove('show');
+    $('setup-form').classList.remove('hidden');
+    const pw = $('setup-password'); if (pw) pw.focus();
+    return;
+  }
+  start();
+})();
 </script>
 </body>
 </html>

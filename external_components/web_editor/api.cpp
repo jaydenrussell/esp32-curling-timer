@@ -1915,12 +1915,12 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
         return error_json(401, "please log in");
       return get_logs();
     }
+    if (p == "/api/setup_status")
+      return setup_status();  // public: returns only the setup_mode boolean, no secrets
     if (!logged_in(req.cookie))
       return error_json(401, "please log in");
     if (p == "/api/settings")
       return get_settings();
-    if (p == "/api/setup_status")
-      return setup_status();
     if (p == "/api/raw")
       return get_raw();
      if (p == "/api/backups")
