@@ -54,6 +54,11 @@ To ship new component code:
    that commit, so the components the device gets are exactly the ones this
    YAML was written against.
 
+App/web-UI releases can use a custom v-prefixed tag, e.g.
+`v2026.12.178-webui`, as long as it still matches the `v*` trigger in
+`.github/workflows/release.yml`. A non-`v` tag (such as the earlier
+`webui-sports-v1.0.0`) will not run the ESPHome build/release workflow.
+
 The "Web Editor" diagnostic entity shows which component the device actually
 runs: `listening on port 8080 (web_editor 2026-10-22.1)`.
 
