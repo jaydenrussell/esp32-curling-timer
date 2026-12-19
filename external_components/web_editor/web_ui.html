@@ -1306,8 +1306,9 @@ function showMessage(text, kind = 'bad') {
       msg.style.marginRight = '8px';
     }
   }
+  updateSavebars();
   clearTimeout(messageTimer);
-  if (kind === 'ok') messageTimer = setTimeout(() => { box.classList.add('hidden'); for (const id of ['savebar', 'config-savebar']) { const m = $(id)?.querySelector('.save-msg'); if (m) m.textContent = ''; } }, 4000);
+  if (kind === 'ok') messageTimer = setTimeout(() => { box.classList.add('hidden'); for (const id of ['savebar', 'config-savebar']) { const m = $(id)?.querySelector('.save-msg'); if (m) m.textContent = ''; } updateSavebars(); }, 4000);
 }
 function clearMessage() { const h = $('header-msg'); if (h) h.classList.add('hidden'); }
 
@@ -1484,7 +1485,7 @@ function renderTabs() {
        el('span', { class: 'label' }, title))));
 }
 
-window.addEventListener('resize', () => { renderTabs(); fitMirrorText(); fitFooterName(); });
+window.addEventListener('resize', () => { renderTabs(); fitMirrorText(); fitFooterName(); updateSavebars(); });
 async function selectTab(id) {
   state.tab = id;
   renderTabs();
@@ -3346,7 +3347,15 @@ function refreshModelOnFocus() {
 function updateSavebars() {
   $('config-savebar').classList.toggle('show', state.configDirty);
   $('savebar').classList.toggle('show', state.dirty);
-  $('savebar').style.bottom = state.configDirty ? `${$('config-savebar').offsetHeight}px` : '0px';
+  // Keep fixed savebars above the persistent bottom nav. The nav's bottom
+  // edge is its distance from the viewport bottom (including its bottom
+  // offset); add the existing 12px savebar gutter.
+  const nav = $('bottom-nav');
+  const navSpace = nav && nav.offsetHeight
+    ? nav.getBoundingClientRect().bottom + nav.offsetHeight + 12
+    : 12;
+  $('config-savebar').style.bottom = `${navSpace}px`;
+  $('savebar').style.bottom = state.configDirty ? `${navSpace + $('config-savebar').offsetHeight}px` : `${navSpace}px`;
 }
 
 function setDirty(dirty) {
