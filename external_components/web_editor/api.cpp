@@ -1884,6 +1884,50 @@ ApiResponse PiTimerApi::setup_status() {
   return from_document(doc);
 }
 
+ApiResponse PiTimerApi::factory_reset(JsonObjectConst data) {
+  if (editor_ == nullptr || engine_ == nullptr)
+    return error_json(500, "web editor or engine not available");
+  // Require password confirmation (same password used to log in).
+  JsonVariantConst pwd_v = data["password"];
+  if (!pwd_v.is<const char *>())
+    return error_json(422, "'password' is required");
+  std::string password = pwd_v.as<const char *>();
+  if (!check_password(password, this->config_->password_hash()))
+    return error_json(401, "wrong password");
+  JsonVariantConst scope_v = data["scope"];
+  std::string scope = scope_v.is<const char *>() ? scope_v.as<const char *>() : "settings";
+  if (scope != "settings" && scope != "all")
+    return error_json(422, "'scope' must be 'settings' or 'all'");
+  // Wipe the settings file so defaults are written on next boot.
+  std::string settings_path = engine_->settings_path();
+  if (engine_->get_store_fs()->remove(settings_path))
+    ESP_LOGI(TAG, "factory reset: settings file removed (%s)", settings_path.c_str());
+  else
+    ESP_LOGW(TAG, "factory reset: settings file not present (%s)", settings_path.c_str());
+  if (scope == "all") {
+    // Clear stored web password + secret, write setup flag, reboot into setup
+    // mode so a new password can be set via POST /api/setup_password.
+    if (!editor_->clear_nvs_password())
+      return error_json(500, "could not clear the stored web password from NVS");
+    // Derive the store directory from the settings path and write the flag.
+    size_t slash = settings_path.find_last_of('/');
+    std::string store_dir = (slash == std::string::npos) ? "." : settings_path.substr(0, slash);
+    std::string flag_path = store_dir + "/.needs_setup";
+    FILE *f = fopen(flag_path.c_str(), "w");
+    if (f == nullptr)
+      return error_json(500, "could not write factory-reset flag");
+    fputs("1", f);
+    fclose(f);
+    ESP_LOGW(TAG, "factory reset (all): password cleared, setup flag written");
+  }
+  ESP_LOGW(TAG, "factory reset: rebooting");
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["message"] = scope == "all" ? "factory reset — rebooting into setup mode"
+                                  : "settings reset — rebooting";
+  return from_document(doc);
+}
+
 // -- routing ------------------------------------------------------------------
 
 ApiResponse PiTimerApi::handle(const ApiRequest &req) {
@@ -2003,6 +2047,8 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
       return import_calendar(data);
     if (p == "/api/import_calendar/status")
       return import_calendar_status();
+    if (p == "/api/factory_reset")
+      return factory_reset(data);
 
   return error_json(404, "not found");
 }

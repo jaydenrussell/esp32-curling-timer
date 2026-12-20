@@ -158,15 +158,24 @@ bool WebEditorComponent::check_factory_reset_flag() {
     return false;
   fclose(f);
   // Flag file exists: clear NVS password hash + secret, delete the flag.
-  nvs_handle_t handle;
-  if (open_web_nvs(&handle)) {
-    nvs_erase_key(handle, NVS_KEY_PASSWORD_HASH);
-    nvs_erase_key(handle, NVS_KEY_SECRET);
-    nvs_commit(handle);
-    nvs_close(handle);
-  }
+  this->clear_nvs_password();
   if (remove(SETUP_FLAG_FILE) != 0)
     ESP_LOGW(TAG, "failed to remove factory reset flag file");
+  return true;
+}
+
+bool WebEditorComponent::clear_nvs_password() {
+  nvs_handle_t handle;
+  if (!open_web_nvs(&handle))
+    return false;
+  nvs_erase_key(handle, NVS_KEY_PASSWORD_HASH);
+  nvs_erase_key(handle, NVS_KEY_SECRET);
+  esp_err_t err = nvs_commit(handle);
+  nvs_close(handle);
+  if (err != ESP_OK) {
+    ESP_LOGE(TAG, "clearing NVS password failed: %s", esp_err_to_name(err));
+    return false;
+  }
   return true;
 }
 

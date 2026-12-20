@@ -5121,11 +5121,57 @@ async function renderDiagnostics() {
     }
   }, 1000);
 
+  // ---- Factory reset (Settings) ----
+  const frPassword = el('input', { id: 'fr-password', type: 'password', placeholder: 'Enter your password to confirm', autocomplete: 'current-password' });
+  const frScope = el('select',
+    el('option', { value: 'settings' }, 'Reset settings only (keeps web password)'),
+    el('option', { value: 'all' }, 'Factory reset (clears web password, reboots into setup mode)'));
+  const frMsg = el('div', { id: 'fr-msg', class: 'muted small', style: 'margin: 0 0 8px' });
+  const frResetBtn = el('button', { class: 'btn', onclick: async () => {
+    const pwd = frPassword.value;
+    if (!pwd) { frMsg.textContent = 'Enter your password to confirm.'; frMsg.className = 'banner bad'; frMsg.classList.remove('hidden'); return; }
+    frMsg.classList.add('hidden');
+    frResetBtn.disabled = true; frResetBtn.textContent = 'Resetting…';
+    const r = await api('/api/factory_reset', { password: pwd, scope: frScope.value });
+    frResetBtn.disabled = false; frResetBtn.textContent = frScope.value === 'all' ? 'Factory reset' : 'Reset settings';
+    if (!r.ok) { frMsg.textContent = (r.data && r.data.error) || 'Reset failed'; frMsg.className = 'banner bad'; frMsg.classList.remove('hidden'); return; }
+    frMsg.textContent = (r.data && r.data.message) || 'Reset accepted — rebooting.';
+    frMsg.className = 'banner ok'; frMsg.classList.remove('hidden');
+    frPassword.value = '';
+  } }, 'Reset settings');
+  const frFactoryBtn = el('button', { class: 'btn danger', onclick: async () => {
+    const pwd = frPassword.value;
+    if (!pwd) { frMsg.textContent = 'Enter your password to confirm.'; frMsg.className = 'banner bad'; frMsg.classList.remove('hidden'); return; }
+    if (!(await confirmModal('This wipes all settings and the web password, then reboots into setup mode. You will need to set a new password. Continue?'))) return;
+    frMsg.classList.add('hidden');
+    frFactoryBtn.disabled = true; frFactoryBtn.textContent = 'Resetting…';
+    const r = await api('/api/factory_reset', { password: pwd, scope: 'all' });
+    frFactoryBtn.disabled = false; frFactoryBtn.textContent = 'Factory reset';
+    if (!r.ok) { frMsg.textContent = (r.data && r.data.error) || 'Reset failed'; frMsg.className = 'banner bad'; frMsg.classList.remove('hidden'); return; }
+    frMsg.textContent = (r.data && r.data.message) || 'Factory reset accepted — rebooting.';
+    frMsg.className = 'banner ok'; frMsg.classList.remove('hidden');
+    frPassword.value = '';
+  } }, 'Factory reset');
+
+  const sectionFactoryReset = el('div', { class: 'card' },
+    el('div', { class: 'section-title' }, 'Factory reset'),
+    el('h3', {}, 'Reset device settings'),
+    el('p', { class: 'muted small', style: 'margin: 0 0 10px' }, 'Export your settings first (download below) so you can restore them later. Resetting wipes the stored schedule, leagues, relay config, and display options. The device reboots afterward. Your login password is required to confirm.'),
+    el('div', { class: 'row-actions', style: 'flex-wrap:wrap; gap:8px; margin-bottom:8px' },
+      el('a', { class: 'btn', href: '/api/raw', target: '_blank', rel: 'noopener' }, 'Export settings.yaml'),
+      el('button', { class: 'btn', onclick: loadRaw }, 'Reload settings')),
+    el('div', { style: 'margin: 0 0 8px' },
+      el('label', { style: 'display:block; margin:0 0 6px; font-size:13px' }, 'Confirm with your password'),
+      frPassword),
+    el('div', { class: 'row-actions', style: 'flex-wrap:wrap; gap:8px' },
+      frResetBtn, frFactoryBtn),
+    frMsg);
+
   root.replaceChildren(
     el('div', { class: 'page-head' },
       el('div', {}, el('div', { class: 'section-title' }, 'Diagnostics'), el('h3', {}, 'Display, time, and logs')),
       el('span', { class: 'pill' }, 'Troubleshooting')),
-    el('div', { class: 'stack' }, section0, sectionMT, section1, section2, section3, section4));
+    el('div', { class: 'stack' }, section0, sectionMT, section1, section2, section3, sectionFactoryReset, section4));
   refreshBackups();
 }
 

@@ -175,6 +175,10 @@ class PiTimerApi {
   ApiResponse login(const ApiRequest &req, JsonObjectConst data);
   ApiResponse logout();
   ApiResponse setup_password(JsonObjectConst data);
+  // Factory reset (Settings). Requires auth + password confirmation. Scope:
+  // "settings" wipes the settings file only; "all" also clears the stored web
+  // password and reboots into setup mode awaiting a new password.
+  ApiResponse factory_reset(JsonObjectConst data);
 
   curling_engine::CurlingEngineComponent *engine_;
   WebConfig *config_;

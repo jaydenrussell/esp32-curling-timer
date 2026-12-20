@@ -37,6 +37,10 @@ class WebEditorComponent : public Component {
   // Clear the factory-reset flag file (used by /api/setup_password).
   void clear_factory_reset_flag();
 
+  // Erase the stored web password hash + secret from NVS (used by
+  // /api/factory_reset scope "all"). Returns false when NVS is unavailable.
+  bool clear_nvs_password();
+
   // One-line state of the web server for diagnostics: "listening on port
   // 8080" once the HTTP server is up, or the reason it is not ("password
   // too short", "httpd_start failed: ..."). Empty until setup() has run.
