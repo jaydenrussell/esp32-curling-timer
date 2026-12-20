@@ -216,8 +216,6 @@ class CurlingEngineComponent : public Component {
   std::atomic<bool> manual_button_pressed_{false};   // live pushbutton GPIO level (Diagnostics test)
   ManualStartOverride manual_override_;  // early-start override (manual push button)
   std::string display_test_mode_{"normal"};
-  std::atomic<bool> ntp_sync_signal_{false};  // set by the sntp sync callback
-  bool time_sync_callback_bound_{false};
   int64_t ntp_last_sync_{0};
   int32_t ntp_drift_ms_{0};
   bool ntp_ok_{false};

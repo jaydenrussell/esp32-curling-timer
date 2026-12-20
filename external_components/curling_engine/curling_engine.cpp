@@ -83,47 +83,41 @@ static void civil_from_days(int64_t z, int *y, int *m, int *d) {
   *d = static_cast<int>(dd);
 }
 
-// Force an SNTP resync (bounded) and, when an RTC add-on is present, write the
-// NTP-synced time to it so the battery-backed clock stays correct across power
-// loss. The system clock is millisecond-precision (SNTP); the PCF8563 RTC
-// register itself is whole-second, so the RTC is written to the current second
-// and the millisecond drift is tracked separately in ntp_drift_ms_.
+// Sync NTP->RTC when an RTC add-on is present. Do NOT call esp_sntp_restart():
+// that restarts the IDF SNTP client directly and conflicts with ESPHome's own
+// sntp component managing the Ethernet/network stack on this P4 build (it can
+// power-cycle the device). Instead, wait for the clock the sntp component
+// already keeps synced, then write it to the PCF8563/HYM8563 RTC.
+//
+// The RTC register is whole-second (no sub-second register), so ms precision
+// lives in the system clock; drift is tracked in ntp_drift_ms_. The I2C write
+// via the PaHub is assumed to settle in ~2 seconds, so we delay after it.
+// Returns true when a valid NTP time was obtained; *rtc_written reports whether
+// the RTC register was actually written.
 bool CurlingEngineComponent::sync_ntp_and_rtc(int timeout_ms, bool *rtc_written) {
   if (rtc_written != nullptr)
     *rtc_written = false;
   if (time_ == nullptr)
     return false;
-  // Bind once to the sntp time component's sync callback: it fires on every
-  // applied SNTP response, including the within-1s "already synced" skip.
-  if (!time_sync_callback_bound_) {
-    time_->add_on_time_sync_callback([this]() {
-      ntp_sync_signal_.store(true, std::memory_order_release);
-    });
-    time_sync_callback_bound_ = true;
-  }
-  ntp_sync_signal_.store(false, std::memory_order_release);
-  // Trigger a fresh SNTP exchange (esp_sntp_restart resets the client state)
-  // and wait for the callback rather than polling now(), which would return
-  // the pre-restart time immediately because the clock is still valid.
-  esp_sntp_restart();
+  // Wait for the SNTP time component to report a valid time. ESPHome's sntp
+  // component keeps the clock synced automatically; we just read it.
   const int64_t start_ms = esp_timer_get_time() / 1000;
-  bool synced = false;
   while (esp_timer_get_time() / 1000 - start_ms < timeout_ms) {
-    if (ntp_sync_signal_.load(std::memory_order_acquire)) {
-      synced = true;
+    if (time_->now().is_valid())
       break;
-    }
     vTaskDelay(pdMS_TO_TICKS(100));
   }
-  if (!synced || !time_->now().is_valid()) {
-    // Could not get an NTP time; report failure so the caller can surface it.
-    ESP_LOGW(TAG, "ntp+rtc: NTP sync timed out after %d ms", timeout_ms);
+  if (!time_->now().is_valid()) {
+    ESP_LOGW(TAG, "ntp+rtc: no valid NTP time after %d ms", timeout_ms);
     return false;
   }
+
   const auto now = time_->now();
   ntp_last_sync_ = now.timestamp;
   ntp_drift_ms_ = 0;
   ntp_ok_ = true;
+
+  bool rtc_ok = false;
   if (addon_detected.rtc) {
     int y = 0, mo = 0, d = 0;
     civil_from_days(now.timestamp / 86400, &y, &mo, &d);
@@ -131,13 +125,17 @@ bool CurlingEngineComponent::sync_ntp_and_rtc(int timeout_ms, bool *rtc_written)
     const int h = static_cast<int>(sod / 3600);
     const int mi = static_cast<int>((sod % 3600) / 60);
     const int s = static_cast<int>(sod % 60);
-    if (set_rtc_datetime(y, mo, d, h, mi, s)) {
+    rtc_ok = set_rtc_datetime(y, mo, d, h, mi, s);
+    // The PCF8563 I2C write via the PaHub needs a moment to settle; assume
+    // ~2 seconds before the register holds and the bus is quiet again.
+    vTaskDelay(pdMS_TO_TICKS(2000));
+    if (rtc_ok) {
       if (rtc_written != nullptr)
         *rtc_written = true;
       ESP_LOGI(TAG, "ntp+rtc: RTC synced to %04d-%02d-%02d %02d:%02d:%02d (NTP epoch %lld)",
                y, mo, d, h, mi, s, static_cast<long long>(now.timestamp));
     } else {
-      ESP_LOGW(TAG, "ntp+rtc: RTC write failed (detected=%d)", addon_detected.rtc ? 1 : 0);
+      ESP_LOGW(TAG, "ntp+rtc: RTC write failed");
     }
   }
   return true;
