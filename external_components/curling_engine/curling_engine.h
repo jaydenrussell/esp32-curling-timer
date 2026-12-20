@@ -134,6 +134,12 @@ class CurlingEngineComponent : public Component {
     ntp_sync_requested_ = false;
   }
   void ntp_sync();
+  // Force an SNTP resync (bounded) and, when an RTC add-on is present, write
+  // the NTP-synced time to it so the battery-backed clock tracks NTP. Returns
+  // true when a valid NTP time was obtained; *rtc_written (optional) reports
+  // whether the RTC register was actually written. System clock is ms-precise;
+  // the PCF8563 RTC register is whole-second.
+  bool sync_ntp_and_rtc(int timeout_ms, bool *rtc_written);
   std::string ntp_status() const;
   int64_t ntp_last_sync() const { return ntp_last_sync_; }
   int32_t ntp_drift_ms() const { return ntp_drift_ms_; }

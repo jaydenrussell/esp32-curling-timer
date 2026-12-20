@@ -156,6 +156,7 @@ class PiTimerApi {
   ApiResponse display_test_mode(JsonObjectConst data);
   ApiResponse ntp_status();
   ApiResponse ntp_sync();
+  ApiResponse ntp_sync_status();
   ApiResponse ntp();
   ApiResponse get_logs();
   ApiResponse set_log_level(JsonObjectConst data);
@@ -190,6 +191,17 @@ class PiTimerApi {
   // active so duplicate imports can't pile up and /status can report it.
   portMUX_TYPE import_lock_{};
   bool import_active_{false};
+
+  // NTP sync runs in a background task (it blocks on the network up to
+  // ntp_sync_timeout_ms) and records whether the RTC was written, so
+  // /api/ntp_sync_status can report the outcome without blocking the handler.
+  portMUX_TYPE ntp_sync_lock_{};
+  bool ntp_sync_active_{false};
+  bool ntp_sync_done_{false};
+  bool ntp_sync_ok_{false};
+  bool ntp_sync_rtc_{false};
+  int ntp_sync_ms_{0};
+  void run_ntp_sync_task();
 };
 
 }  // namespace web_editor

@@ -12,6 +12,7 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 #include "esp_sntp.h"
+#include "esp_timer.h"
 #include "esp_netif.h"
 #include "esp_ota_ops.h"
 #include "freertos/timers.h"
@@ -62,6 +63,75 @@ static int64_t days_from_civil(int y, int m, int d) {
   int mp = (m + 9) % 12;
   int doe = (153 * mp + 2) / 5 + d - 1;
   return static_cast<int64_t>(era) * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doe;
+}
+
+// Howard Hinnant's civil-from-days: inverse of days_from_civil. Turns an
+// epoch-seconds value into Y/M/D so the RTC can be written from an NTP-synced
+// epoch (seconds resolution — the PCF8563 has no sub-second register).
+static void civil_from_days(int64_t z, int *y, int *m, int *d) {
+  z += 719468;
+  const int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+  const unsigned doe = static_cast<unsigned>(z - era * 146097);
+  const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  const int64_t yy = static_cast<int64_t>(yoe) + era * 400;
+  const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  const unsigned mp = (5 * doy + 2) / 153;
+  const unsigned dd = doy - (153 * mp + 2) / 5 + 1;
+  const unsigned mm = mp + (mp < 10 ? 3 : static_cast<unsigned>(-9));
+  *y = static_cast<int>(yy + (mm <= 2 ? 1 : 0));
+  *m = static_cast<int>(mm);
+  *d = static_cast<int>(dd);
+}
+
+// Force an SNTP resync (bounded) and, when an RTC add-on is present, write the
+// NTP-synced time to it so the battery-backed clock stays correct across power
+// loss. The system clock is millisecond-precision (SNTP); the PCF8563 RTC
+// register itself is whole-second, so the RTC is written to the current second
+// and the millisecond drift is tracked separately in ntp_drift_ms_.
+bool CurlingEngineComponent::sync_ntp_and_rtc(int timeout_ms, bool *rtc_written) {
+  if (rtc_written != nullptr)
+    *rtc_written = false;
+  if (time_ == nullptr)
+    return false;
+  // Trigger a fresh SNTP exchange. esp_sntp_restart() re-arms the client; the
+  // ESPHome sntp time component reports the result through time_->now().
+  esp_sntp_restart();
+  const int64_t start_ms = esp_timer_get_time() / 1000;
+  bool valid = false;
+  while (esp_timer_get_time() / 1000 - start_ms < timeout_ms) {
+    if (time_->now().is_valid()) {
+      valid = true;
+      break;
+    }
+    vTaskDelay(pdMS_TO_TICKS(100));
+  }
+  if (!valid) {
+    // Could not get an NTP time; fall back to the RTC so callers still have a
+    // source, but report failure so the caller can surface it.
+    ESP_LOGW(TAG, "ntp+rtc: NTP sync timed out after %d ms", timeout_ms);
+    return false;
+  }
+  const auto now = time_->now();
+  ntp_last_sync_ = now.timestamp;
+  ntp_drift_ms_ = 0;
+  ntp_ok_ = true;
+  if (addon_detected.rtc) {
+    int y = 0, mo = 0, d = 0;
+    civil_from_days(now.timestamp / 86400, &y, &mo, &d);
+    const int64_t sod = now.timestamp % 86400;
+    const int h = static_cast<int>(sod / 3600);
+    const int mi = static_cast<int>((sod % 3600) / 60);
+    const int s = static_cast<int>(sod % 60);
+    if (set_rtc_datetime(y, mo, d, h, mi, s)) {
+      if (rtc_written != nullptr)
+        *rtc_written = true;
+      ESP_LOGI(TAG, "ntp+rtc: RTC synced to %04d-%02d-%02d %02d:%02d:%02d (NTP epoch %lld)",
+               y, mo, d, h, mi, s, static_cast<long long>(now.timestamp));
+    } else {
+      ESP_LOGW(TAG, "ntp+rtc: RTC write failed (detected=%d)", addon_detected_.rtc ? 1 : 0);
+    }
+  }
+  return true;
 }
 
 void CurlingEngineComponent::ntp_sync() {

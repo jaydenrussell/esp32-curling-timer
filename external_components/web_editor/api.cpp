@@ -922,10 +922,60 @@ ApiResponse PiTimerApi::ntp_status() {
 }
 
 ApiResponse PiTimerApi::ntp_sync() {
-  if (engine_ != nullptr)
-    engine_->request_ntp_sync();
+  // Run the resync in a background task: it blocks on the network (up to the
+  // engine timeout) and writes the RTC when one is present. The handler
+  // returns immediately; /api/ntp_sync_status reports the outcome.
+  portENTER_CRITICAL(&ntp_sync_lock_);
+  if (ntp_sync_active_) {
+    portEXIT_CRITICAL(&ntp_sync_lock_);
+    JsonDocument doc;
+    doc["ok"] = false;
+    doc["error"] = "NTP sync already in progress";
+    return from_document(doc);
+  }
+  ntp_sync_active_ = true;
+  ntp_sync_done_ = false;
+  portEXIT_CRITICAL(&ntp_sync_lock_);
+
+  auto task_fn = [this](void *) {
+    bool rtc_written = false;
+    const bool ok = engine_ != nullptr && engine_->sync_ntp_and_rtc(15000, &rtc_written);
+    portENTER_CRITICAL(&ntp_sync_lock_);
+    ntp_sync_ok_ = ok;
+    ntp_sync_rtc_ = rtc_written;
+    ntp_sync_done_ = true;
+    ntp_sync_active_ = false;
+    portEXIT_CRITICAL(&ntp_sync_lock_);
+    vTaskDelete(NULL);
+  };
+  if (xTaskCreate(task_fn, "ntp_sync", 4096, nullptr, 5, nullptr) != pdPASS) {
+    portENTER_CRITICAL(&ntp_sync_lock_);
+    ntp_sync_active_ = false;
+    portEXIT_CRITICAL(&ntp_sync_lock_);
+    JsonDocument doc;
+    doc["ok"] = false;
+    doc["error"] = "failed to create sync task";
+    return from_document(doc);
+  }
   JsonDocument doc;
   doc["ok"] = true;
+  doc["message"] = "NTP sync started (background) — RTC will be written if present";
+  return from_document(doc);
+}
+
+ApiResponse PiTimerApi::ntp_sync_status() {
+  portENTER_CRITICAL(&ntp_sync_lock_);
+  const bool active = ntp_sync_active_;
+  const bool done = ntp_sync_done_;
+  const bool ok = ntp_sync_ok_;
+  const bool rtc = ntp_sync_rtc_;
+  portEXIT_CRITICAL(&ntp_sync_lock_);
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["active"] = active;
+  doc["done"] = done;
+  doc["synced"] = ok;
+  doc["rtc_written"] = rtc;
   return from_document(doc);
 }
 
@@ -2035,6 +2085,8 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
      return display_test_mode(data);
    if (p == "/api/ntp_sync")
      return ntp_sync();
+   if (p == "/api/ntp_sync_status")
+     return ntp_sync_status();
     if (p == "/api/addons/detection")
        return get_addon_detection(req);
     if (p == "/api/rtc/set")

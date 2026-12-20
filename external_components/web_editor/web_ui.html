@@ -4913,13 +4913,32 @@ async function renderDiagnostics() {
 
   const syncBtn = el('button', { class: 'btn primary', onclick: async () => {
     const r = await api('/api/ntp_sync', {});
-    if (r.ok) {
-      showMessage('NTP sync requested', 'ok');
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      await loadClock();
-    } else {
+    if (!r.ok) {
       showMessage('NTP sync failed: ' + ((r.data && r.data.error) || r.status), 'bad');
+      return;
     }
+    showMessage('NTP sync started — waiting for result…', 'ok');
+    // The sync runs in a background task; poll /api/ntp_sync_status for the
+    // outcome so the UI can report whether the RTC was actually written.
+    const deadline = Date.now() + 20000;
+    let st = { done: false, active: true };
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const s = await api('/api/ntp_sync_status');
+      if (s.ok && s.data) st = s.data;
+      if (st.done && !st.active) break;
+    }
+    if (st.active) {
+      showMessage('NTP sync still running (network may be slow)', 'bad');
+    } else if (st.synced) {
+      showMessage(st.rtc_written
+        ? 'NTP synced — RTC written from NTP time'
+        : 'NTP synced (no RTC on this build)',
+      'ok');
+    } else {
+      showMessage('NTP sync failed — no time source', 'bad');
+    }
+    await loadClock();
   } }, 'Sync NTP');
 
   const probeBtn = el('button', { class: 'btn', onclick: async () => {
