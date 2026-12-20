@@ -937,18 +937,21 @@ ApiResponse PiTimerApi::ntp_sync() {
   ntp_sync_done_ = false;
   portEXIT_CRITICAL(&ntp_sync_lock_);
 
-  auto task_fn = [this](void *) {
+  // Captureless task function: xTaskCreate needs a plain function pointer.
+  // The API object outlives the task (it owns the HTTP server).
+  auto task_fn = [](void *pv) {
+    auto *self = static_cast<PiTimerApi *>(pv);
     bool rtc_written = false;
-    const bool ok = engine_ != nullptr && engine_->sync_ntp_and_rtc(15000, &rtc_written);
-    portENTER_CRITICAL(&ntp_sync_lock_);
-    ntp_sync_ok_ = ok;
-    ntp_sync_rtc_ = rtc_written;
-    ntp_sync_done_ = true;
-    ntp_sync_active_ = false;
-    portEXIT_CRITICAL(&ntp_sync_lock_);
+    const bool ok = self->engine_ != nullptr && self->engine_->sync_ntp_and_rtc(15000, &rtc_written);
+    portENTER_CRITICAL(&self->ntp_sync_lock_);
+    self->ntp_sync_ok_ = ok;
+    self->ntp_sync_rtc_ = rtc_written;
+    self->ntp_sync_done_ = true;
+    self->ntp_sync_active_ = false;
+    portEXIT_CRITICAL(&self->ntp_sync_lock_);
     vTaskDelete(NULL);
   };
-  if (xTaskCreate(task_fn, "ntp_sync", 4096, nullptr, 5, nullptr) != pdPASS) {
+  if (xTaskCreate(task_fn, "ntp_sync", 4096, this, 5, nullptr) != pdPASS) {
     portENTER_CRITICAL(&ntp_sync_lock_);
     ntp_sync_active_ = false;
     portEXIT_CRITICAL(&ntp_sync_lock_);
