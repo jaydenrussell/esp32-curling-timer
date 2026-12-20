@@ -309,6 +309,13 @@ static bool entry_from_json(JsonObjectConst data, const std::string &where, Entr
 
 std::string model_to_json(const ScheduleModel &model) {
   JsonDocument doc;
+  model_into_json(doc, model);
+  std::string out;
+  serializeJson(doc, out);
+  return out;
+}
+
+void model_into_json(JsonDocument &doc, const ScheduleModel &model) {
   JsonObject root = doc.to<JsonObject>();
   JsonObject schedule = root["schedule"].to<JsonObject>();
   for (const auto &kv : model.schedule) {
@@ -326,9 +333,6 @@ std::string model_to_json(const ScheduleModel &model) {
       add_entry_json(array, entry);
   }
   root["inner_comments"] = model.inner_comments;
-  std::string out;
-  serializeJson(doc, out);
-  return out;
 }
 
 bool model_from_json(JsonObjectConst data, ScheduleModel *out, std::string *err) {

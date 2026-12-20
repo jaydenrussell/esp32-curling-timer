@@ -624,6 +624,10 @@ void CurlingEngineComponent::setup() {
   this->fs_.reset(make_posix_store_fs());
   this->store_ = std::make_unique<SettingsStore>(this->fs_.get(), this->settings_path());
   this->ready_ = true;
+
+  // Pre-size the log ring buffer so each line reuses its existing capacity:
+  // no per-line heap allocation as the buffer fills.
+  this->log_buffer_.resize(LOG_BUFFER_LINES);
   this->register_log_callback();
 
   // Hardware factory reset: hold GPIO45 (KEY_USER / onboard button) for 10
@@ -979,15 +983,27 @@ void CurlingEngineComponent::log_callback(void *instance, uint8_t level, const c
   if (tag) line += std::string("[") + tag + "] ";
   if (message && message_size) line.append(message, message_size);
   std::lock_guard<std::mutex> lock(self->log_mutex_);
-  self->log_buffer_.push_back(line);
-  if (self->log_buffer_.size() > LOG_BUFFER_LINES)
-    self->log_buffer_.pop_front();
+  // Ring buffer: overwrite at write index, wrap around. Reuse existing
+  // string capacity (pre-sized in setup()) instead of deque per-node alloc.
+  self->log_buffer_[self->log_write_idx_] = std::move(line);
+  self->log_write_idx_ = (self->log_write_idx_ + 1) % LOG_BUFFER_LINES;
+  if (self->log_write_idx_ == 0)
+    self->log_full_ = true;
 }
 
 std::string CurlingEngineComponent::get_logs() const {
   std::lock_guard<std::mutex> lock(log_mutex_);
   std::string out;
-  for (const auto &l : log_buffer_) {
+  if (log_buffer_.empty())
+    return out;
+  // Ring buffer: oldest entry is at log_write_idx_ when full, else at 0.
+  const size_t start = log_full_ ? log_write_idx_ : 0;
+  const size_t count = log_full_ ? LOG_BUFFER_LINES : log_write_idx_;
+  for (size_t i = 0; i < count; i++) {
+    const size_t idx = (start + i) % LOG_BUFFER_LINES;
+    const std::string &l = log_buffer_[idx];
+    if (l.empty())
+      continue;
     out += l;
     out += "\n";
   }

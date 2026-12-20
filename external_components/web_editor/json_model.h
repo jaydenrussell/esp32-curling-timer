@@ -22,6 +22,10 @@ void add_entry_json(JsonArray array, const curling_engine::Entry &entry);
 // ScheduleModel.to_json(): {schedule, exceptions, inner_comments}.
 std::string model_to_json(const curling_engine::ScheduleModel &model);
 
+// Write ScheduleModel directly into an existing JsonDocument (no intermediate
+// string serialization). Adds "schedule", "exceptions", "inner_comments" keys.
+void model_into_json(JsonDocument &doc, const curling_engine::ScheduleModel &model);
+
 // ScheduleModel.from_json on an already-parsed JSON object; EditorError
 // messages ported verbatim.
 bool model_from_json(JsonObjectConst data, curling_engine::ScheduleModel *out, std::string *err);

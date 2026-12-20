@@ -49,7 +49,7 @@ static constexpr const char *VALID_RELAY_NAMES[] = {"RELAY1", "RELAY2", "RELAY3"
 // -- small helpers ------------------------------------------------------------
 
 static ApiResponse error_json(int status, const std::string &message) {
-  JsonDocument doc;
+  JsonDocument doc(256);
   doc["error"] = message;
   ApiResponse resp;
   resp.status = status;
@@ -58,7 +58,7 @@ static ApiResponse error_json(int status, const std::string &message) {
 }
 
 static ApiResponse ok_json() {
-  JsonDocument doc;
+  JsonDocument doc(128);
   doc["ok"] = true;
   ApiResponse resp;
   serializeJson(doc, resp.body);
@@ -297,7 +297,7 @@ static void slim_entry_into(JsonObject obj, const Entry &entry) {
 ApiResponse PiTimerApi::status() {
   ParsedLive live;
   parsed_live(&live);
-  JsonDocument doc;
+  JsonDocument doc(1536);
   doc["version"] = live.version;
   doc["valid"] = live.valid;
   doc["error"] = live.error;
@@ -453,13 +453,7 @@ ApiResponse PiTimerApi::get_settings() {
     return error_json(422, err + " (use the Raw YAML tab to fix the file)");
   JsonDocument doc;
   doc["version"] = version;
-  JsonDocument model_doc;
-  if (deserializeJson(model_doc, model_to_json(model)))
-    return error_json(500, "could not encode the settings model");
-  JsonObjectConst packed = model_doc.as<JsonObjectConst>();
-  doc["schedule"] = packed["schedule"];
-  doc["exceptions"] = packed["exceptions"];
-  doc["inner_comments"] = packed["inner_comments"];
+  model_into_json(doc, model);
   return from_document(doc);
 }
 
@@ -494,7 +488,7 @@ ApiResponse PiTimerApi::put_settings(JsonObjectConst data) {
       &version, &new_version, &err);
   if (status != StoreStatus::OK)
     return store_error(status, err);
-  JsonDocument doc;
+  JsonDocument doc(512);
   doc["ok"] = true;
   doc["version"] = new_version;
   add_backup_result(doc, engine_->get_store());
@@ -515,7 +509,7 @@ ApiResponse PiTimerApi::set_enabled(JsonObjectConst data) {
       nullptr, &new_version, &err);
   if (status != StoreStatus::OK)
     return store_error(status, err);
-  JsonDocument doc;
+  JsonDocument doc(512);
   doc["ok"] = true;
   doc["version"] = new_version;
   add_backup_result(doc, engine_->get_store());
@@ -527,7 +521,7 @@ ApiResponse PiTimerApi::get_raw() {
   std::string text, version, err;
   if (store == nullptr || store->read(&text, &version, &err) != StoreStatus::OK)
     return error_json(500, first_line(err));
-  JsonDocument doc;
+  JsonDocument doc(512);
   doc["version"] = version;
   doc["text"] = text;
   return from_document(doc);
@@ -545,7 +539,7 @@ ApiResponse PiTimerApi::put_raw(JsonObjectConst data) {
   const StoreStatus status = engine_->get_store()->save(text, &version, &new_version, &err);
   if (status != StoreStatus::OK)
     return store_error(status, err);
-  JsonDocument doc;
+  JsonDocument doc(512);
   doc["ok"] = true;
   doc["version"] = new_version;
   add_backup_result(doc, engine_->get_store());
@@ -560,7 +554,7 @@ ApiResponse PiTimerApi::validate_raw(JsonObjectConst data) {
   std::string err;
   const StoreStatus status = engine_->get_store()->validate(text, &err);
   if (status == StoreStatus::INVALID) {
-    JsonDocument doc;
+    JsonDocument doc(512);
     doc["ok"] = false;
     doc["error"] = err;
     return from_document(doc);

@@ -6,7 +6,7 @@
 <title>Curling Timer</title>
 <meta name="theme-color" content="#07182a">
 <meta name="color-scheme" content="dark">
-<meta name="csrf-token" content="">
+<!-- CSRF token delivered as a cookie (Set-Cookie: csrf_token=...) -->
 <link rel="manifest" href="data:application/json;base64,eyJuYW1lIjoiQ3VybGluZyBUaW1lciIsInNob3J0X25hbWUiOiJDdXJsaW5nIFRpbWVyIiwic3RhcnRfdXJsIjoiLyIsImRpc3BsYXkiOiJzdGFuZGFsb25lIiwiYmFja2dyb3VuZF9jb2xvciI6IiMwQjExMjAifQ==">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%236750A4'/%3E%3Cpath d='M25 35 L45 55 L75 25' stroke='%23FFFFFF' stroke-width='8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>
@@ -1422,9 +1422,9 @@ async function api(path, body) {
 let _csrfTokenCache = null;
 function csrfToken() {
   if (_csrfTokenCache) return _csrfTokenCache;
-  const meta = document.querySelector('meta[name="csrf-token"]');
-  if (meta && meta.content) {
-    _csrfTokenCache = meta.content;
+  const match = document.cookie.match(/(?:^|; )csrf_token=([^;]+)/);
+  if (match) {
+    _csrfTokenCache = match[1];
   }
   return _csrfTokenCache || '';
 }

@@ -45,20 +45,20 @@ struct DisplaySnapshot {
   bool valid{false};       // settings parsed ok
   bool clock_known{false};  // RTC has a sane local time
 
-  std::string header_text;
-  std::string header_color;  // "#RRGGBB"
+  std::string header_text;  // variable-length, from settings headers
+  char header_color[8]{};   // "#RRGGBB"
 
   bool show_countdown{false};
   bool game_completed{false};  // live state for callers (bell work later)
   bool is_pregame{false};
   bool pregame_blink{false};
   int seconds_until_buzzer{0};
-  std::string countdown;  // "MM:SS" with raised colons
-  std::string countdown_color;
+  char countdown[16]{};  // "MM:SS" or "H:MM:SS" with raised colons
+  char countdown_color[8]{};  // "#RRGGBB"
 
   bool show_pace{false};
-  std::string pace_text;
-  std::string pace_color;
+  std::string pace_text;  // "Pace is <pos> <unit_name> <n>"
+  char pace_color[8]{};   // "#RRGGBB"
 
   bool show_progress{false};
   int progress_end_count{0};
@@ -75,19 +75,19 @@ struct DisplaySnapshot {
   bool progress_legacy_fill{false};
 
   bool show_game_name{false};
-  std::string game_name;  // footer centre (FOOTER_COLOR)
+  std::string game_name;  // footer centre (FOOTER_COLOR), variable-length
 
   bool show_date_time{false};
-  std::string date_text;  // "2026-OCT-21"
-  std::string time_text;  // "HH:MM:SS" raised colons (FOOTER_COLOR)
+  char date_text[16]{};   // "2026-OCT-21"
+  char time_text[16]{};   // "HH:MM:SS" raised colons (FOOTER_COLOR)
 
   // Error line / "waiting for time" line (centre, FOOTER_COLOR unless set).
   bool show_status{false};
-  std::string status_text;
-  std::string background_color{"black"};
-  std::string status_color{FOOTER_COLOR_HEX};
+  std::string status_text;  // variable-length error message
+  char background_color[8]{"black"};  // "#RRGGBB" or colour name
+  char status_color[8]{FOOTER_COLOR_HEX};  // "#RRGGBB"
 
-  std::string footer_color{FOOTER_COLOR_HEX};  // footer game name/date/time colour
+  char footer_color[8]{FOOTER_COLOR_HEX};  // "#RRGGBB"
 };
 
 // Pure draw_screen() data prep for valid settings: gates exactly like pitimer

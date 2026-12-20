@@ -10,7 +10,7 @@
 #include "esphome/core/component.h"
 #include "esphome/components/logger/logger.h"
 #include "render.h"
-#include <deque>
+#include <vector>
 #include <mutex>
 #include "settings.h"
 #include "store.h"
@@ -200,7 +200,12 @@ class CurlingEngineComponent : public Component {
   // mutated on the loop task (bell_tick / display_snapshot) and read/written on
   // the httpd task (web API). Without this, concurrent access is UB.
   mutable std::mutex state_mutex_;
-  std::deque<std::string> log_buffer_;
+  // Ring buffer of recent log lines (pre-sized to avoid per-line allocations).
+  // log_write_idx_ wraps; log_full_ distinguishes "wrapped at least once" from
+  // "still filling". Read oldest→newest in get_logs().
+  std::vector<std::string> log_buffer_;
+  size_t log_write_idx_{0};
+  bool log_full_{false};
   static constexpr size_t LOG_BUFFER_LINES = 500;
   time::RealTimeClock *time_{nullptr};
   std::unique_ptr<StoreFs> fs_;

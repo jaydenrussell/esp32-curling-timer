@@ -208,7 +208,9 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
   // Normalize through color_to_hex so a malformed settings value (e.g. "#gggggg")
   // yields the "black" fallback instead of reaching std::stoul in the LVGL tick
   // and aborting the loop task (reboot loop) under -fno-exceptions.
-  out.background_color = color_to_hex(settings.background_color, "#000000");
+  std::string bg = color_to_hex(settings.background_color, "#000000");
+  strncpy(out.background_color, bg.c_str(), sizeof(out.background_color) - 1);
+  out.background_color[sizeof(out.background_color) - 1] = '\0';
   out.clock_known = clock_known;
   if (!settings.valid)
     return out;
@@ -222,8 +224,16 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
   out.header_text = headers_get(settings, "text", event, "");
   if ((event == "game_completed" || event == "game_ended") && game.has_value() && game->game_completed_override.has_value())
     out.header_text = *game->game_completed_override;
-  out.header_color = color_to_hex(headers_get(settings, "color", event, "white"));
-  out.footer_color = color_to_hex(settings.footer_color, FOOTER_COLOR_HEX);
+  {
+    std::string hc = color_to_hex(headers_get(settings, "color", event, "white"));
+    strncpy(out.header_color, hc.c_str(), sizeof(out.header_color) - 1);
+    out.header_color[sizeof(out.header_color) - 1] = '\0';
+  }
+  {
+    std::string fc = color_to_hex(settings.footer_color, FOOTER_COLOR_HEX);
+    strncpy(out.footer_color, fc.c_str(), sizeof(out.footer_color) - 1);
+    out.footer_color[sizeof(out.footer_color) - 1] = '\0';
+  }
 
   if (!clock_known) {
     // No sane local time yet: pitimer always had a clock; ask instead of
@@ -272,11 +282,19 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
     out.is_pregame = pregame;
     out.pregame_blink = pregame && settings.pregame_blink;
     out.seconds_until_buzzer = pregame ? (g.seconds_until_buzzer.value_or(0) + pregame_secs) : seconds_left;
-    out.countdown = pregame ? format_countdown(seconds_left) : format_countdown(display_left);
-    out.countdown_color = color_to_hex(pregame ? settings.pregame_countdown_color : [&settings](const char *key) {
-          auto it = settings.countdown_colors.find(key);
-          return it != settings.countdown_colors.end() ? it->second : std::string("white");
-        }(out.game_completed ? "game_completed" : (out.seconds_until_buzzer <= -settings.relay_duration && settings.relay_duration > 0 ? "game_ended" : "counting_down")));
+    {
+      std::string cd = pregame ? format_countdown(seconds_left) : format_countdown(display_left);
+      strncpy(out.countdown, cd.c_str(), sizeof(out.countdown) - 1);
+      out.countdown[sizeof(out.countdown) - 1] = '\0';
+    }
+    {
+      std::string cc = color_to_hex(pregame ? settings.pregame_countdown_color : [&settings](const char *key) {
+            auto it = settings.countdown_colors.find(key);
+            return it != settings.countdown_colors.end() ? it->second : std::string("white");
+          }(out.game_completed ? "game_completed" : (out.seconds_until_buzzer <= -settings.relay_duration && settings.relay_duration > 0 ? "game_ended" : "counting_down")));
+      strncpy(out.countdown_color, cc.c_str(), sizeof(out.countdown_color) - 1);
+      out.countdown_color[sizeof(out.countdown_color) - 1] = '\0';
+    }
     if (pregame && !settings.pregame_header_text.empty())
       out.header_text = settings.pregame_header_text;
 
@@ -288,7 +306,11 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
     // warning — the game has not ended yet at the warning.
     if (out.game_completed && g.seconds_until_buzzer.value_or(0) > 0) {
       out.header_text = headers_get(settings, "text", "countdown_warning", out.header_text.c_str());
-      out.header_color = color_to_hex(headers_get(settings, "color", "countdown_warning", "red"));
+      {
+        std::string wc = color_to_hex(headers_get(settings, "color", "countdown_warning", "red"));
+        strncpy(out.header_color, wc.c_str(), sizeof(out.header_color) - 1);
+        out.header_color[sizeof(out.header_color) - 1] = '\0';
+      }
     }
 
     bool show_pace = settings.pace_of_play;
@@ -310,7 +332,11 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
       out.show_pace = true;
       out.pace_text = "Pace is " + position + " " + settings.pace_unit_name + " " +
                       std::to_string(unit_number);
-      out.pace_color = color_to_hex(settings.pace_color);
+      {
+        std::string pc = color_to_hex(settings.pace_color);
+        strncpy(out.pace_color, pc.c_str(), sizeof(out.pace_color) - 1);
+        out.pace_color[sizeof(out.pace_color) - 1] = '\0';
+      }
     }
 
     if (g.message.has_value() && settings.game_name) {
@@ -354,11 +380,13 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
         month <= 12) {
       char date_buf[32];
       snprintf(date_buf, sizeof(date_buf), "%04d-%s-%02d", year, kMonthAbbr[month - 1], day);
-      out.date_text = date_buf;
+      strncpy(out.date_text, date_buf, sizeof(out.date_text) - 1);
+      out.date_text[sizeof(out.date_text) - 1] = '\0';
       char time_buf[32];
       snprintf(time_buf, sizeof(time_buf), "%02d%s%02d%s%02d", seconds_of_day / 3600, RAISED_COLON,
                (seconds_of_day % 3600) / 60, RAISED_COLON, seconds_of_day % 60);
-      out.time_text = time_buf;
+      strncpy(out.time_text, time_buf, sizeof(out.time_text) - 1);
+      out.time_text[sizeof(out.time_text) - 1] = '\0';
       out.show_date_time = true;
     }
   }

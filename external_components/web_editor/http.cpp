@@ -211,27 +211,20 @@ static esp_err_t api_handler(httpd_req_t *req) {
         "default-src 'self'; script-src 'self' 'unsafe-inline'; "
         "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'");
 
-    // CSRF token injection requires modifying the HTML body, which is only
-    // possible with uncompressed HTML. When no token is needed (pre-login
-    // page load) and the client accepts gzip, serve the pre-compressed HTML
-    // from WEB_UI_HTML_GZ[] with Content-Encoding: gzip.
-    bool need_uncompressed = false;
+    // Deliver the CSRF token as a cookie so JavaScript can read it via
+    // document.cookie without needing an uncompressed HTML body. The gzipped
+    // page is served for every request — no 286 KB heap spike per page load.
     if (s_editor != nullptr) {
-      const float now = static_cast<float>(std::time(nullptr));
+      const double now = static_cast<double>(std::time(nullptr));
       std::string csrf_token = s_editor->web_config().csrf_token(now);
       if (!csrf_token.empty()) {
-        page.extra_headers.emplace_back("X-CSRF-Token", csrf_token);
-        const std::string meta = "<meta name=\"csrf-token\" content=\"" + csrf_token + "\">";
-        const size_t head = std::string(WEB_UI_HTML).find("<head>");
-        if (head != std::string::npos) {
-          page.body = WEB_UI_HTML;
-          page.body.insert(head + 6, meta);
-          need_uncompressed = true;
-        }
+        std::string cookie = "csrf_token=" + csrf_token + "; Path=/; Max-Age=" +
+                             std::to_string(static_cast<long>(SESSION_SECONDS)) + "; SameSite=Lax";
+        page.extra_headers.emplace_back("Set-Cookie", cookie);
       }
     }
 
-    if (!need_uncompressed && accepts_gzip(req)) {
+    if (accepts_gzip(req)) {
       httpd_resp_set_status(req, status_line(200));
       httpd_resp_set_type(req, page.content_type.c_str());
       httpd_resp_set_hdr(req, "Cache-Control", cache_control_for(req, request.path));

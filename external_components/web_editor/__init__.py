@@ -61,6 +61,10 @@ def component_version() -> str:
 
 
 import gzip
+import sys
+
+sys.path.insert(0, str(Path(__file__).parent))
+from minify import minify_html  # noqa: E402
 
 
 def emit_web_ui_header() -> None:
@@ -71,15 +75,20 @@ def emit_web_ui_header() -> None:
     when the generated content changed (a plain compile-flag define would
     blow the Windows command line limit for a page this size).
 
-    Generates both WEB_UI_HTML[] (uncompressed) and WEB_UI_HTML_GZ[] (gzip
-    compressed) so the HTTP server can serve text-compressed responses
-    without needing zlib at runtime.
+    Minifies CSS/JS/HTML comments before gzip so the flash-resident page is
+    as small as possible. Only WEB_UI_HTML_GZ[] is emitted: the uncompressed
+    WEB_UI_HTML[] was dropped because copying ~286 KB into internal SRAM on
+    every page load caused a heap spike; the CSRF token now rides a cookie
+    instead of an HTML meta tag.
     """
     here = Path(__file__).parent
     html = (here / "web_ui.html").read_text(encoding="utf-8")
     if "{{version}}" not in html:
         raise cv.Invalid("web_ui.html must keep its {{version}} placeholder")
     html = html.replace("{{version}}", f"v{component_version()}")
+
+    # Minify CSS/JS/HTML comments to shrink the flash-resident page.
+    html = minify_html(html)
 
     # Pre-compress HTML with gzip (level 9) for Content-Encoding: gzip
     gz_bytes = gzip.compress(html.encode("utf-8"), compresslevel=9)
@@ -94,8 +103,6 @@ def emit_web_ui_header() -> None:
         "// AUTO-GENERATED from web_ui.html by web_editor __init__.py at codegen"
         " time — edit web_ui.html, not this file.\n"
         "#pragma once\n\n"
-        f'static const char WEB_UI_HTML[] = R"{WEB_UI_DELIMITER}('
-        f"{html}){WEB_UI_DELIMITER}\";\n\n"
         f"static const uint8_t WEB_UI_HTML_GZ[] = {{\n    {gz_body}\n}};\n"
         f"static const size_t WEB_UI_HTML_GZ_LEN = {len(gz_bytes)};\n"
     )
