@@ -84,10 +84,10 @@ struct DisplaySnapshot {
   // Error line / "waiting for time" line (centre, FOOTER_COLOR unless set).
   bool show_status{false};
   std::string status_text;  // variable-length error message
-  char background_color[8]{"black"};  // "#RRGGBB" or colour name
-  char status_color[8]{FOOTER_COLOR_HEX};  // "#RRGGBB"
+  char background_color[8]{};  // "#RRGGBB" or colour name, set in render_snapshot
+  char status_color[8]{};      // "#RRGGBB", set in render_snapshot
 
-  char footer_color[8]{FOOTER_COLOR_HEX};  // "#RRGGBB"
+  char footer_color[8]{};      // "#RRGGBB", set in render_snapshot
 };
 
 // Pure draw_screen() data prep for valid settings: gates exactly like pitimer

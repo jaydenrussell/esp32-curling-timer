@@ -801,11 +801,19 @@ bool CurlingEngineComponent::display_snapshot(DisplaySnapshot *out) {
   if (!this->read_parsed(&settings, nullptr, nullptr, &err)) {
     // pitimer display_error(): red fixed title + first line of the message.
     out->header_text = "** ERROR: CHECK SETTINGS FILE **";
-    out->header_color = color_to_hex("red");
+    {
+      std::string hc = color_to_hex("red");
+      strncpy(out->header_color, hc.c_str(), sizeof(out->header_color) - 1);
+      out->header_color[sizeof(out->header_color) - 1] = '\0';
+    }
     out->show_status = true;
     size_t nl = err.find('\n');
     out->status_text = err.substr(0, nl == std::string::npos ? err.size() : nl);
-    out->status_color = color_to_hex("yellow");
+    {
+      std::string sc = color_to_hex("yellow");
+      strncpy(out->status_color, sc.c_str(), sizeof(out->status_color) - 1);
+      out->status_color[sizeof(out->status_color) - 1] = '\0';
+    }
     uint32_t now_ms = millis();
     if (this->last_error_log_ms_ == 0 || now_ms - this->last_error_log_ms_ >= 30000) {
       this->last_error_log_ms_ = now_ms;
@@ -831,7 +839,11 @@ bool CurlingEngineComponent::display_snapshot(DisplaySnapshot *out) {
   const std::string test_mode = this->get_display_test_mode();
   if (test_mode != "normal") {
     out->header_text = "TEST " + test_mode;
-    out->header_color = color_to_hex("red");
+    {
+      std::string hc = color_to_hex("red");
+      strncpy(out->header_color, hc.c_str(), sizeof(out->header_color) - 1);
+      out->header_color[sizeof(out->header_color) - 1] = '\0';
+    }
     out->show_countdown = false;
     out->show_pace = false;
     out->show_game_name = false;
