@@ -28,6 +28,8 @@
 namespace esphome {
 namespace web_editor {
 
+static const char *const TAG = "web_editor";
+
 using curling_engine::ConfigValue;
 using curling_engine::DAY_NAMES;
 using curling_engine::Entry;
