@@ -922,63 +922,31 @@ ApiResponse PiTimerApi::ntp_status() {
 }
 
 ApiResponse PiTimerApi::ntp_sync() {
-  // Run the resync in a background task: it blocks on the network (up to the
-  // engine timeout) and writes the RTC when one is present. The handler
-  // returns immediately; /api/ntp_sync_status reports the outcome.
-  portENTER_CRITICAL(&ntp_sync_lock_);
-  if (ntp_sync_active_) {
-    portEXIT_CRITICAL(&ntp_sync_lock_);
+  // Run the resync synchronously in the handler (like /api/rtc_set does): wait
+  // for the clock ESPHome's sntp component already keeps synced, then — when an
+  // RTC add-on is present — write it to the PCF8563/HYM8563 RTC. The I2C write
+  // via the PaHub is assumed to settle in ~2 seconds, so we delay after it.
+  // No background task, no esp_sntp_restart(): that restart conflicted with
+  // ESPHome's sntp component on this P4 build and power-cycled the device.
+  if (engine_ == nullptr) {
     JsonDocument doc;
     doc["ok"] = false;
-    doc["error"] = "NTP sync already in progress";
+    doc["error"] = "engine not available";
     return from_document(doc);
   }
-  ntp_sync_active_ = true;
-  ntp_sync_done_ = false;
-  portEXIT_CRITICAL(&ntp_sync_lock_);
-
-  // Captureless task function: xTaskCreate needs a plain function pointer.
-  // The API object outlives the task (it owns the HTTP server).
-  auto task_fn = [](void *pv) {
-    auto *self = static_cast<PiTimerApi *>(pv);
-    bool rtc_written = false;
-    const bool ok = self->engine_ != nullptr && self->engine_->sync_ntp_and_rtc(15000, &rtc_written);
-    portENTER_CRITICAL(&self->ntp_sync_lock_);
-    self->ntp_sync_ok_ = ok;
-    self->ntp_sync_rtc_ = rtc_written;
-    self->ntp_sync_done_ = true;
-    self->ntp_sync_active_ = false;
-    portEXIT_CRITICAL(&self->ntp_sync_lock_);
-    vTaskDelete(NULL);
-  };
-  if (xTaskCreate(task_fn, "ntp_sync", 4096, this, 5, nullptr) != pdPASS) {
-    portENTER_CRITICAL(&ntp_sync_lock_);
-    ntp_sync_active_ = false;
-    portEXIT_CRITICAL(&ntp_sync_lock_);
-    JsonDocument doc;
-    doc["ok"] = false;
-    doc["error"] = "failed to create sync task";
-    return from_document(doc);
-  }
+  bool rtc_written = false;
+  const bool ok = engine_->sync_ntp_and_rtc(15000, &rtc_written);
   JsonDocument doc;
-  doc["ok"] = true;
-  doc["message"] = "NTP sync started (background) — RTC will be written if present";
-  return from_document(doc);
-}
-
-ApiResponse PiTimerApi::ntp_sync_status() {
-  portENTER_CRITICAL(&ntp_sync_lock_);
-  const bool active = ntp_sync_active_;
-  const bool done = ntp_sync_done_;
-  const bool ok = ntp_sync_ok_;
-  const bool rtc = ntp_sync_rtc_;
-  portEXIT_CRITICAL(&ntp_sync_lock_);
-  JsonDocument doc;
-  doc["ok"] = true;
-  doc["active"] = active;
-  doc["done"] = done;
+  doc["ok"] = ok;
   doc["synced"] = ok;
-  doc["rtc_written"] = rtc;
+  doc["rtc_written"] = rtc_written;
+  if (ok) {
+    doc["message"] = rtc_written
+      ? "NTP synced — RTC written from NTP time"
+      : "NTP synced — no RTC add-on present";
+  } else {
+    doc["error"] = "no valid NTP time";
+  }
   return from_document(doc);
 }
 
@@ -2088,8 +2056,6 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
      return display_test_mode(data);
    if (p == "/api/ntp_sync")
      return ntp_sync();
-   if (p == "/api/ntp_sync_status")
-     return ntp_sync_status();
     if (p == "/api/addons/detection")
        return get_addon_detection(req);
     if (p == "/api/rtc/set")
