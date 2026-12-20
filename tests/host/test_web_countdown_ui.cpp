@@ -219,6 +219,10 @@ TEST_CASE("fuzzy-display fixes are applied (audit C1/C3)") {
   CHECK(lt.find("xSemaphoreTake(this->io_lock_, pdMS_TO_TICKS(500))") != std::string::npos);
   CHECK(lt.find("HDMI_READY_DEBOUNCE") != std::string::npos);
   CHECK(lt.find("hdmi_ready_count_") != std::string::npos);
+  // Transient blip logging: brief is_ready() dropouts (which the debounce
+  // hides from the committed-state log) must be reported so they're observable.
+  CHECK(lt.find("HDMI signal blip") != std::string::npos);
+  CHECK(lt.find("blip_active_") != std::string::npos);
   // The old unconditional re-init on signal regain is gone (it caused the
   // blue flash); a (re)connect only marks the frame dirty.
   CHECK(lt.find("do NOT re-init the panel") != std::string::npos);

@@ -288,30 +288,74 @@ void Lt8912b::update() {
 
   if (this->panel_ != nullptr) {
     bool ready = esp_lcd_panel_lt8912b_is_ready(this->panel_);
+    uint32_t now_ms = millis();
     // Re-detect debounce: a flaky sink/cable/EDID can make is_ready() toggle
     // for a single update. Resetting the panel on every such blip causes a
     // brief blue "no signal" flash. Require the new state to hold for
     // HDMI_READY_DEBOUNCE consecutive updates before committing to it.
     if (ready == this->hdmi_ready_) {
-      this->hdmi_ready_count_ = 0;  // matches committed state — settled
-    } else if (++this->hdmi_ready_count_ < HDMI_READY_DEBOUNCE) {
-      // Not confirmed yet — keep the current image, do not reset.
-    } else {
-      this->hdmi_ready_count_ = 0;
-      this->hdmi_ready_ = ready;
-      ESP_LOGI(TAG, "HDMI %s", ready ? "signal detected" : "signal lost");
-      if (ready) {
-        // HDMI sink (re)connected: do NOT re-init the panel (causes blue
-        // flash). Just mark the whole frame dirty so the next flush repaints
-        // everything once the DSI link is stable.
-        this->x_low_ = 0;
-        this->y_low_ = 0;
-        this->x_high_ = static_cast<uint16_t>(this->width_ - 1);
-        this->y_high_ = static_cast<uint16_t>(this->height_ - 1);
+      // Settled. If we were tracking a transient blip, it has cleared.
+      if (this->blip_active_) {
+        uint32_t dur_ms = now_ms - this->blip_start_ms_;
+        // Ignore sub-2-update flicker (would just spam on an oscillating
+        // link) but still report anything that lasted at least two updates.
+        if (this->blip_updates_ >= 2) {
+          ESP_LOGI(TAG, "HDMI signal blip recovered after %d update(s)/%lu ms "
+                    "(held last frame, did not reset)",
+                   this->blip_updates_, static_cast<unsigned long>(dur_ms));
+        }
+        this->blip_active_ = false;
+        this->blip_updates_ = 0;
+        this->last_blip_end_ms_ = now_ms;
       }
-      // On signal loss we deliberately do NOT reset the panel: keep scanning
-      // out the last frame to avoid a blue "no signal" flash during transient
-      // CPU stalls (e.g. flash writes).
+      this->hdmi_ready_count_ = 0;  // matches committed state — settled
+    } else {
+      ++this->hdmi_ready_count_;
+      if (!this->blip_active_) {
+        // Don't re-log a new blip immediately after a recent one — a link
+        // that oscillates would otherwise spam start/stop pairs. Deduplicate
+        // starts within 2s of the last blip ending, but keep counting.
+        if (now_ms - this->last_blip_end_ms_ > 2000) {
+          this->blip_active_ = true;
+          this->blip_start_ms_ = now_ms;
+          this->blip_updates_ = 0;
+          ESP_LOGW(TAG, "HDMI signal blip (transient; holding last frame, "
+                    "debounce %d, no reset)", HDMI_READY_DEBOUNCE);
+        }
+        this->blip_updates_ = 1;
+      } else {
+        this->blip_updates_++;
+      }
+      if (this->hdmi_ready_count_ < HDMI_READY_DEBOUNCE) {
+        // Not confirmed yet — keep the current image, do not reset.
+      } else {
+        // Committed as a real transition: close out any blip tracking, then
+        // apply the state change exactly as before.
+        uint32_t dur_ms = now_ms - this->blip_start_ms_;
+        if (this->blip_active_) {
+          ESP_LOGI(TAG, "HDMI signal blip confirmed as %s after %d update(s)/%lu ms",
+                   ready ? "detection" : "loss", this->blip_updates_,
+                   static_cast<unsigned long>(dur_ms));
+          this->blip_active_ = false;
+          this->blip_updates_ = 0;
+          this->last_blip_end_ms_ = now_ms;
+        }
+        this->hdmi_ready_count_ = 0;
+        this->hdmi_ready_ = ready;
+        ESP_LOGI(TAG, "HDMI %s", ready ? "signal detected" : "signal lost");
+        if (ready) {
+          // HDMI sink (re)connected: do NOT re-init the panel (causes blue
+          // flash). Just mark the whole frame dirty so the next flush repaints
+          // everything once the DSI link is stable.
+          this->x_low_ = 0;
+          this->y_low_ = 0;
+          this->x_high_ = static_cast<uint16_t>(this->width_ - 1);
+          this->y_high_ = static_cast<uint16_t>(this->height_ - 1);
+        }
+        // On signal loss we deliberately do NOT reset the panel: keep scanning
+        // out the last frame to avoid a blue "no signal" flash during transient
+        // CPU stalls (e.g. flash writes).
+      }
     }
   }
 

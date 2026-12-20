@@ -87,6 +87,14 @@ class Lt8912b : public display::Display {
   bool hdmi_ready_{false};
   int hdmi_ready_count_{0};  // consecutive updates the raw is_ready() has
                              // differed from hdmi_ready_ (re-detect debounce)
+  // Transient HDMI signal-blip tracking: a raw is_ready() toggle that hasn't
+  // yet committed through HDMI_READY_DEBOUNCE is logged (start + heartbeat +
+  // clear) so brief blue frames are observable even though the driver keeps
+  // the last frame and never resets the panel.
+  bool blip_active_{false};
+  uint32_t blip_start_ms_{0};
+  uint32_t last_blip_end_ms_{0};
+  int32_t blip_updates_{0};
 
   display::ColorBitness color_depth_{display::COLOR_BITNESS_888};
   uint8_t bytes_per_pixel_{3};
