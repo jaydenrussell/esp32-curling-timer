@@ -121,19 +121,6 @@ class CurlingEngineComponent : public Component {
     std::lock_guard<std::mutex> lock(state_mutex_);
     return display_test_mode_;
   }
-  void request_ntp_sync() {
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    ntp_sync_requested_ = true;
-  }
-  bool ntp_sync_requested() const {
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    return ntp_sync_requested_;
-  }
-  void clear_ntp_sync() {
-    std::lock_guard<std::mutex> lock(state_mutex_);
-    ntp_sync_requested_ = false;
-  }
-  void ntp_sync();
   // Force an SNTP resync (bounded) and, when an RTC add-on is present, write
   // the NTP-synced time to it so the battery-backed clock tracks NTP. Returns
   // true when a valid NTP time was obtained; *rtc_written (optional) reports
@@ -209,7 +196,7 @@ class CurlingEngineComponent : public Component {
   std::string store_path_{"/flash"};
   mutable std::mutex log_mutex_;
   // Guards the cross-task engine state below (fired_keys_, manual_override_,
-  // display_test_mode_, test_relay_*, manual_trigger_*, ntp_sync_requested_):
+  // display_test_mode_, test_relay_*, manual_trigger_*):
   // mutated on the loop task (bell_tick / display_snapshot) and read/written on
   // the httpd task (web API). Without this, concurrent access is UB.
   mutable std::mutex state_mutex_;
@@ -229,7 +216,8 @@ class CurlingEngineComponent : public Component {
   std::atomic<bool> manual_button_pressed_{false};   // live pushbutton GPIO level (Diagnostics test)
   ManualStartOverride manual_override_;  // early-start override (manual push button)
   std::string display_test_mode_{"normal"};
-  bool ntp_sync_requested_{false};
+  std::atomic<bool> ntp_sync_signal_{false};  // set by the sntp sync callback
+  bool time_sync_callback_bound_{false};
   int64_t ntp_last_sync_{0};
   int32_t ntp_drift_ms_{0};
   bool ntp_ok_{false};

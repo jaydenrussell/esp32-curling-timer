@@ -93,21 +93,30 @@ bool CurlingEngineComponent::sync_ntp_and_rtc(int timeout_ms, bool *rtc_written)
     *rtc_written = false;
   if (time_ == nullptr)
     return false;
-  // Trigger a fresh SNTP exchange. esp_sntp_restart() re-arms the client; the
-  // ESPHome sntp time component reports the result through time_->now().
+  // Bind once to the sntp time component's sync callback: it fires on every
+  // applied SNTP response, including the within-1s "already synced" skip.
+  if (!time_sync_callback_bound_) {
+    time_->add_on_time_sync_callback([this]() {
+      ntp_sync_signal_.store(true, std::memory_order_release);
+    });
+    time_sync_callback_bound_ = true;
+  }
+  ntp_sync_signal_.store(false, std::memory_order_release);
+  // Trigger a fresh SNTP exchange (esp_sntp_restart resets the client state)
+  // and wait for the callback rather than polling now(), which would return
+  // the pre-restart time immediately because the clock is still valid.
   esp_sntp_restart();
   const int64_t start_ms = esp_timer_get_time() / 1000;
-  bool valid = false;
+  bool synced = false;
   while (esp_timer_get_time() / 1000 - start_ms < timeout_ms) {
-    if (time_->now().is_valid()) {
-      valid = true;
+    if (ntp_sync_signal_.load(std::memory_order_acquire)) {
+      synced = true;
       break;
     }
     vTaskDelay(pdMS_TO_TICKS(100));
   }
-  if (!valid) {
-    // Could not get an NTP time; fall back to the RTC so callers still have a
-    // source, but report failure so the caller can surface it.
+  if (!synced || !time_->now().is_valid()) {
+    // Could not get an NTP time; report failure so the caller can surface it.
     ESP_LOGW(TAG, "ntp+rtc: NTP sync timed out after %d ms", timeout_ms);
     return false;
   }
@@ -128,42 +137,10 @@ bool CurlingEngineComponent::sync_ntp_and_rtc(int timeout_ms, bool *rtc_written)
       ESP_LOGI(TAG, "ntp+rtc: RTC synced to %04d-%02d-%02d %02d:%02d:%02d (NTP epoch %lld)",
                y, mo, d, h, mi, s, static_cast<long long>(now.timestamp));
     } else {
-      ESP_LOGW(TAG, "ntp+rtc: RTC write failed (detected=%d)", addon_detected_.rtc ? 1 : 0);
+      ESP_LOGW(TAG, "ntp+rtc: RTC write failed (detected=%d)", addon_detected.rtc ? 1 : 0);
     }
   }
   return true;
-}
-
-void CurlingEngineComponent::ntp_sync() {
-  if (time_ != nullptr) {
-    const char *srv = esp_sntp_getservername(0);
-    if (srv != nullptr && srv[0] != '\0')
-      ntp_server_ = srv;
-    auto now = time_->now();
-    if (now.is_valid()) {
-      if (ntp_last_sync_ > 0) {
-        ntp_drift_ms_ = (int32_t)((now.timestamp - ntp_last_sync_) * 1000LL);
-      }
-      ntp_last_sync_ = now.timestamp;
-      ntp_ok_ = true;
-      return;
-    }
-  }
-  // SNTP failed or unavailable: fall back to RTC via direct I2C.
-  int y, mo, d, h, mi, s;
-  if (this->get_rtc_datetime(&y, &mo, &d, &h, &mi, &s)) {
-    // Compute epoch from YMDHMS.
-    int64_t epoch = days_from_civil(y, mo, d) * 86400 +
-                    static_cast<int64_t>(h) * 3600 +
-                    static_cast<int64_t>(mi) * 60 +
-                    static_cast<int64_t>(s);
-    ntp_last_sync_ = epoch;
-    ntp_ok_ = true;  // RTC is a valid time source
-    ESP_LOGI(TAG, "ntp: using RTC fallback time %04d-%02d-%02d %02d:%02d:%02d",
-             y, mo, d, h, mi, s);
-    return;
-  }
-  ntp_ok_ = false;
 }
 
 std::string CurlingEngineComponent::ntp_status() const {
