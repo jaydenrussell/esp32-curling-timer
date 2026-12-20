@@ -4933,7 +4933,7 @@ async function renderDiagnostics() {
     } else if (st.synced) {
       showMessage(st.rtc_written
         ? 'NTP synced — RTC written from NTP time'
-        : 'NTP synced (no RTC on this build)',
+        : 'NTP synced — RTC not updated (see logs)',
       'ok');
     } else {
       showMessage('NTP sync failed — no time source', 'bad');
