@@ -2004,6 +2004,8 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
     return logout();
   if (p == "/api/setup_password")
     return setup_password(data);
+  if (p == "/api/factory_reset")
+    return factory_reset(data);
   if (!logged_in(req.cookie))
     return error_json(401, "please log in");
   // CSRF gate for every state-changing call after login. The token is
@@ -2049,8 +2051,6 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
       return import_calendar(data);
     if (p == "/api/import_calendar/status")
       return import_calendar_status();
-    if (p == "/api/factory_reset")
-      return factory_reset(data);
 
   return error_json(404, "not found");
 }

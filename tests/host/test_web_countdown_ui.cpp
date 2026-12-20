@@ -214,8 +214,9 @@ TEST_CASE("fuzzy-display fixes are applied (audit C1/C3)") {
   CHECK(lt.find(".use_dma2d = false") == std::string::npos);
   // C3: HDMI re-detect is debounced (a flapping is_ready() can't trigger a
   // reset/blue flash) and frame writes are serialized against the in-flight
-  // DSI transfer with a bounded lock timeout.
-  CHECK(lt.find("xSemaphoreTake(this->io_lock_, pdMS_TO_TICKS(100))") != std::string::npos);
+  // DSI transfer with a bounded lock timeout (retried once instead of
+  // dropping the frame on a single timeout).
+  CHECK(lt.find("xSemaphoreTake(this->io_lock_, pdMS_TO_TICKS(500))") != std::string::npos);
   CHECK(lt.find("HDMI_READY_DEBOUNCE") != std::string::npos);
   CHECK(lt.find("hdmi_ready_count_") != std::string::npos);
   // The old unconditional re-init on signal regain is gone (it caused the

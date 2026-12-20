@@ -115,9 +115,13 @@ void Lt8912b::setup() {
   }
 
   // Now power on the LT8912B and wait for it to stabilize
+  // 100 ms gives the internal PLL and HDMI PHY time to lock before I2C
+  // traffic begins. 10 ms was too short on cold boot / after brownout and
+  // caused the chip to miss the first config commands, showing up as a brief
+  // blue "no signal" flash on the HDMI output.
   if (this->enable_pin_ != nullptr) {
     this->enable_pin_->digital_write(true);
-    delay(10);
+    delay(100);
   }
 
   auto io_config = make_io_config(LT8912B_IO_I2C_MAIN_ADDRESS, this->i2c_frequency_);
@@ -311,6 +315,13 @@ void Lt8912b::update() {
     }
   }
 
+  // Don't push pixels when the HDMI sink isn't ready — garbage to an
+  // unready panel shows as a brief blue flash. Keep the dirty box (set to
+  // full frame above) so we repaint once signal returns.
+  if (!this->hdmi_ready_) {
+    return;
+  }
+
   this->flush_pending_();
 }
 
@@ -369,10 +380,16 @@ bool Lt8912b::write_to_display_(int x_start, int y_start, int w, int h, const ui
   auto stride = (x_offset + w + x_pad) * this->bytes_per_pixel_;
   ptr += y_offset * stride + x_offset * this->bytes_per_pixel_;
   // Wait for the previous transfer to finish (the callback gives the lock
-  // when it completes) before handing the driver new pixels.
-  if (this->io_lock_ != nullptr && xSemaphoreTake(this->io_lock_, pdMS_TO_TICKS(100)) != pdTRUE) {
-    ESP_LOGW(TAG, "DSI transfer timed out; dropping frame");
-    return false;
+  // when it completes) before handing the driver new pixels. A single
+  // 100 ms wait could time out under CPU load (flash writes / PSRAM
+  // contention / Ethernet) and drop a whole frame — showing up as a single
+  // blue frame. Bounded retry instead of dropping.
+  if (this->io_lock_ != nullptr && xSemaphoreTake(this->io_lock_, pdMS_TO_TICKS(500)) != pdTRUE) {
+    ESP_LOGW(TAG, "DSI transfer timed out; retrying once");
+    if (xSemaphoreTake(this->io_lock_, pdMS_TO_TICKS(500)) != pdTRUE) {
+      ESP_LOGW(TAG, "DSI transfer timed out again; dropping frame");
+      return false;
+    }
   }
   ESP_LOGD(TAG, "DSI transfer %d,%d %dx%d", x_start, y_start, w, h);
   if (x_offset == 0 && x_pad == 0) {
