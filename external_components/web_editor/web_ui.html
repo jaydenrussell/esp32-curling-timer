@@ -175,6 +175,11 @@ main {
   border-radius: var(--radius-lg); padding: 16px; margin: 0 0 10px;
   display: flex; flex-direction: column; gap: 10px;
 }
+/* Buttons inside cards size to their content (like Save) instead of being
+   stretched full-width by the card's column flex layout. Add league profile
+   and Output Test buttons follow the same rule as Save for a consistent look.
+   On narrow screens .row-actions handles its own stacking separately. */
+.card > .btn, .card > button { align-self: flex-start; width: auto; }
 .card > h2 { margin: 0 0 4px; }
 .card h3 { margin: 0 0 6px; }
 .hero { padding: 22px; }
@@ -311,17 +316,17 @@ label.check input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-
   padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border);
   letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); background: rgba(255,255,255,0.04);
 }
-.pill.ok { color: #a7f3d0; border-color: rgba(52,211,153,0.4); background: rgba(52,211,153,0.12); }
+.pill.ok { color: #059669; border-color: rgba(16,185,129,0.5); background: rgba(16,185,129,0.14); }
 .pill.bad { color: #fecaca; border-color: rgba(248,113,113,0.4); background: rgba(248,113,113,0.12); }
 .pill.warn { color: #fde68a; border-color: rgba(251,191,36,0.4); background: rgba(251,191,36,0.12); }
 .pill.quick { color: #99f6e4; border-color: rgba(34,211,238,0.4); background: rgba(20,184,166,0.14); }
 .pill.detected { color: #bfdbfe; border-color: rgba(59,130,246,0.4); background: rgba(59,130,246,0.14); }
-.pill.enabled { color: #a7f3d0; border-color: rgba(52,211,153,0.4); background: rgba(52,211,153,0.12); }
+.pill.enabled { color: #059669; border-color: rgba(16,185,129,0.5); background: rgba(16,185,129,0.14); }
 .pill.notdetected { color: var(--muted); border-color: var(--border); background: rgba(255,255,255,0.03); }
 .pill.manual { color: #ddd6fe; border-color: rgba(139,92,246,0.4); background: rgba(139,92,246,0.14); }
 .banner { border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px; font-size: 13px; line-height: 1.5; margin: 0 0 10px; background: rgba(255,255,255,0.04); }
 .banner.bad { background: rgba(248,113,113,0.12); border-color: rgba(248,113,113,0.35); color: #fecaca; }
-.banner.ok { background: rgba(52,211,153,0.12); border-color: rgba(52,211,153,0.35); color: #a7f3d0; }
+.banner.ok { background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.45); color: #059669; }
 .banner.warn { background: rgba(251,191,36,0.12); border-color: rgba(251,191,36,0.35); color: #fde68a; }
 .state { font-weight: 700; letter-spacing: 0.04em; font-size: 13px; }
 
@@ -5279,7 +5284,7 @@ async function renderLeagues() {
     el('div', { class: 'section-title' }, 'Leagues'),
     el('h3', {}, 'Add league profile'),
     el('p', { class: 'muted small', style: 'margin: 0 0 10px' }, 'Define reusable league settings (timing, outputs, display options) to apply to scheduled games.'),
-    el('button', { class: 'btn primary', type: 'button', onclick: () => openLeagueModal(null, leagues, () => renderLeagues()) }, icon('plus'), '+ Add league profile'));
+    el('button', { class: 'btn primary', type: 'button', onclick: () => openLeagueModal(null, leagues, () => renderLeagues()) }, icon('plus'), 'Add league profile'));
 
   const list = el('div', { class: 'card league-list' },
     el('div', { class: 'section-title' }, 'Library'),
