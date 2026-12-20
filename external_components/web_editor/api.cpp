@@ -451,7 +451,7 @@ ApiResponse PiTimerApi::get_settings() {
   ScheduleModel model;
   if (!curling_engine::load_model(text, &model, &err))
     return error_json(422, err + " (use the Raw YAML tab to fix the file)");
-  JsonDocument doc;
+  JsonDocument doc(65536);
   doc["version"] = version;
   model_into_json(doc, model);
   return from_document(doc);
@@ -570,7 +570,7 @@ ApiResponse PiTimerApi::get_backups() {
   const StoreStatus status = engine_->get_store()->backups(&backups, &err);
   if (status != StoreStatus::OK)
     return store_error(status, err);
-  JsonDocument doc;
+  JsonDocument doc(1024);
   JsonArray array = doc["backups"].to<JsonArray>();
   for (const curling_engine::BackupInfo &info : backups) {
     JsonObject obj = array.add<JsonObject>();
