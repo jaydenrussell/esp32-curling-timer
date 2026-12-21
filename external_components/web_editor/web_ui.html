@@ -3374,6 +3374,14 @@ function setConfigDirty(dirty) {
 // ---- Open Quick-Game-style inline editor for adding a scheduled game ----
 function openScheduleGameEditor(dayKey, entries, rerender, editIndex) {
   const editing = Number.isInteger(editIndex);
+  // Ensure entries array exists — days with no games have no schedule entry yet.
+  // Without this, entries.push() throws before setDirty() is ever reached.
+  if (!entries) {
+    entries = [];
+    if (dayKey && state.model && state.model.schedule) {
+      state.model.schedule[dayKey] = entries;
+    }
+  }
   const existing = editing ? entries[editIndex] : null;
   // --- timing (schedule-specific) ---
   const startIn = el('input', { type: 'time', step: 60,
