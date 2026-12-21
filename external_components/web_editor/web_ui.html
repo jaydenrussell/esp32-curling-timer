@@ -4685,6 +4685,14 @@ $('save').addEventListener('click', async () => {
     if (!state.model) await loadSettings();
     const m = state.model;
     if (!m) { showMessage('Settings not loaded — please reload the page.'); return; }
+    if (!m.version) {
+      // version may be missing if settings were loaded before login or the
+      // model was cleared. Reload to get a fresh version from the server.
+      await loadSettings();
+      const m2 = state.model;
+      if (!m2 || !m2.version) { showMessage('Settings not loaded — please reload the page.'); return; }
+      m = m2;
+    }
     const problem = checkModel(m);
     if (problem) { showMessage(problem); renderSchedule(); renderExceptions(); return; }
     // Keep today's date exception in sync with the weekly template: an
