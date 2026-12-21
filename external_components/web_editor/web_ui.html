@@ -4617,32 +4617,39 @@ async function toggleAddon(key, next) {
 }
 
 $('config-save').addEventListener('click', async () => {
-  if (!state.configVersion) await loadConfig();
-  if (!state.configVersion) { showMessage('Config not loaded, please reload the page'); return; }
-  const diff = configDiff();
-  if (!Object.keys(diff).length) return setConfigDirty(false);
-  const problem = validateConfigDiff(diff);
-  if (problem) return showMessage(problem);
-  $('config-save').disabled = true;
-  const result = await api('/api/config', { version: state.configVersion, config: diff });
-  let finalResult = result;
-  if (!result.ok && result.status === 409) {
-    await loadConfig();
-    finalResult = await api('/api/config', { version: state.configVersion, config: diff });
+  try {
+    if (!state.configVersion) await loadConfig();
+    if (!state.configVersion) { showMessage('Config not loaded, please reload the page'); return; }
+    const diff = configDiff();
+    if (!Object.keys(diff).length) return setConfigDirty(false);
+    const problem = validateConfigDiff(diff);
+    if (problem) return showMessage(problem);
+    $('config-save').disabled = true;
+    const result = await api('/api/config', { version: state.configVersion, config: diff });
+    let finalResult = result;
+    if (!result.ok && result.status === 409) {
+      await loadConfig();
+      finalResult = await api('/api/config', { version: state.configVersion, config: diff });
+    }
+    $('config-save').disabled = false;
+    if (!finalResult.ok) {
+      if (finalResult.status === 409) return showMessage(finalResult.data.error + ' (Discard reloads the latest version.)');
+      return showMessage(`Not saved: ${finalResult.data.error}`);
+    }
+    savedMessage(finalResult, 'Saved; the display updates within a second');
+    refreshBackups();
+    loadConfig();
+  } catch (err) {
+    $('config-save').disabled = false;
+    showMessage('Config save failed: ' + (err && err.message ? err.message : String(err)));
   }
-  $('config-save').disabled = false;
-  if (!finalResult.ok) {
-    if (finalResult.status === 409) return showMessage(finalResult.data.error + ' (Discard reloads the latest version.)');
-    return showMessage(`Not saved: ${finalResult.data.error}`);
-  }
-  savedMessage(finalResult, 'Saved; the display updates within a second');
-  refreshBackups();
-  loadConfig();
 });
 $('config-discard').addEventListener('click', async () => { if (await confirmModal('Discard your unsaved config changes?')) loadConfig(); });
 
 function checkModel(m) {
-  const lists = [...DAYS.map((d) => [d, m.schedule[d]]), ...m.exceptions.map((d) => [d.date, d.entries])];
+  const schedule = m.schedule || {};
+  const exceptions = m.exceptions || [];
+  const lists = [...DAYS.map((d) => [d, schedule[d] || []]), ...exceptions.map((d) => [d.date, d.entries || []])];
   for (const [where, entries] of lists) {
     entries.sort((a, b) => a.start - b.start);
     for (const e of entries) {
@@ -4653,35 +4660,20 @@ function checkModel(m) {
 }
 
 $('save').addEventListener('click', async () => {
-  if (!state.model) await loadSettings();
-  const m = state.model;
-  if (!m) { showMessage('Settings not loaded — please reload the page.'); return; }
-  const problem = checkModel(m);
-  if (problem) { showMessage(problem); renderSchedule(); renderExceptions(); return; }
-  // Keep today's date exception in sync with the weekly template: an
-  // exception day (created by a quick start) is a full snapshot, so edits
-  // to the weekly template would otherwise not reach today. Rebuild
-  // today's exception from the new weekly entries plus any quick-start
-  // entries that lived only in the exception.
   try {
-    const today = todayIso();
-    const ex = (m.exceptions || []).find((d) => d.date === today);
-    if (ex) {
-      const weekly = (m.schedule || {})[weekdayOf(today)] || [];
-      const quickOnly = (ex.entries || []).filter((e) => e && e.quick && !weekly.some((w) => w.start === e.start));
-      const merged = [...weekly.map((e) => JSON.parse(JSON.stringify(e))), ...quickOnly];
-      merged.sort((a, b) => a.start - b.start);
-      ex.entries = merged;
-    }
-  } catch (e) { /* never block save on sync */ }
-  $('save').disabled = true;
-  let result = await api('/api/settings', { version: m.version, schedule: m.schedule, exceptions: m.exceptions });
-  if (!result.ok && result.status === 409) {
-    await loadSettings();
-    const m2 = state.model;
+    if (!state.model) await loadSettings();
+    const m = state.model;
+    if (!m) { showMessage('Settings not loaded — please reload the page.'); return; }
+    const problem = checkModel(m);
+    if (problem) { showMessage(problem); renderSchedule(); renderExceptions(); return; }
+    // Keep today's date exception in sync with the weekly template: an
+    // exception day (created by a quick start) is a full snapshot, so edits
+    // to the weekly template would otherwise not reach today. Rebuild
+    // today's exception from the new weekly entries plus any quick-start
+    // entries that lived only in the exception.
     try {
       const today = todayIso();
-      const ex = (m2.exceptions || []).find((d) => d.date === today);
+      const ex = (m.exceptions || []).find((d) => d.date === today);
       if (ex) {
         const weekly = (m.schedule || {})[weekdayOf(today)] || [];
         const quickOnly = (ex.entries || []).filter((e) => e && e.quick && !weekly.some((w) => w.start === e.start));
@@ -4689,17 +4681,37 @@ $('save').addEventListener('click', async () => {
         merged.sort((a, b) => a.start - b.start);
         ex.entries = merged;
       }
-    } catch (e) {}
-    result = await api('/api/settings', { version: m2.version, schedule: m.schedule, exceptions: m2.exceptions });
+    } catch (e) { /* never block save on sync */ }
+    $('save').disabled = true;
+    let result = await api('/api/settings', { version: m.version, schedule: m.schedule, exceptions: m.exceptions });
+    if (!result.ok && result.status === 409) {
+      await loadSettings();
+      const m2 = state.model;
+      try {
+        const today = todayIso();
+        const ex = (m2.exceptions || []).find((d) => d.date === today);
+        if (ex) {
+          const weekly = (m.schedule || {})[weekdayOf(today)] || [];
+          const quickOnly = (ex.entries || []).filter((e) => e && e.quick && !weekly.some((w) => w.start === e.start));
+          const merged = [...weekly.map((e) => JSON.parse(JSON.stringify(e))), ...quickOnly];
+          merged.sort((a, b) => a.start - b.start);
+          ex.entries = merged;
+        }
+      } catch (e) {}
+      result = await api('/api/settings', { version: m2.version, schedule: m.schedule, exceptions: m2.exceptions });
+    }
+    $('save').disabled = false;
+    if (!result.ok) {
+      if (result.status === 409) return showMessage(result.data.error + ' (Discard reloads the latest version.)');
+      return showMessage(`Not saved: ${result.data.error}`);
+    }
+    savedMessage(result, 'Saved; the display updates within a second');
+    refreshBackups();
+    loadSettings();
+  } catch (err) {
+    $('save').disabled = false;
+    showMessage('Save failed: ' + (err && err.message ? err.message : String(err)));
   }
-  $('save').disabled = false;
-  if (!result.ok) {
-    if (result.status === 409) return showMessage(result.data.error + ' (Discard reloads the latest version.)');
-    return showMessage(`Not saved: ${result.data.error}`);
-  }
-  savedMessage(result, 'Saved; the display updates within a second');
-  refreshBackups();
-  loadSettings();
 });
 $('discard').addEventListener('click', async () => { if (await confirmModal('Discard your unsaved changes?')) loadSettings(); });
 window.addEventListener('beforeunload', (event) => { if (state.dirty || state.configDirty) event.preventDefault(); });
