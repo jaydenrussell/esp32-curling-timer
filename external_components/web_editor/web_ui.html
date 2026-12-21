@@ -3357,8 +3357,12 @@ function updateSavebars() {
     // edge is its distance from the viewport bottom (including its bottom
     // offset); add the existing 12px savebar gutter.
     const nav = $('bottom-nav');
+    // getBoundingClientRect().bottom is distance from the TOP of the viewport;
+    // savebar.style.bottom is measured from the BOTTOM of the viewport, so
+    // subtract from window.innerHeight to convert. The old code placed the
+    // savebar off-screen below the viewport.
     const navSpace = nav && nav.offsetHeight
-      ? nav.getBoundingClientRect().bottom + nav.offsetHeight + 12
+      ? (window.innerHeight - nav.getBoundingClientRect().bottom) + nav.offsetHeight + 12
       : 12;
     if (configSavebar) configSavebar.style.bottom = `${navSpace}px`;
     if (savebar) savebar.style.bottom = state.configDirty ? `${navSpace + (configSavebar ? configSavebar.offsetHeight : 0)}px` : `${navSpace}px`;
