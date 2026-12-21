@@ -4682,17 +4682,23 @@ function checkModel(m) {
 
 $('save').addEventListener('click', async () => {
   try {
-    if (!state.model) await loadSettings();
-    const m = state.model;
-    if (!m) { showMessage('Settings not loaded — please reload the page.'); return; }
-    if (!m.version) {
+    // Ensure we have a model with a version from the server. Preserve any
+    // unsaved changes already in state.model (schedule/exceptions edits).
+    if (!state.model) {
+      await loadSettings();
+      const m = state.model;
+      if (!m || !m.version) { showMessage('Settings not loaded — please reload the page.'); return; }
+    } else if (!state.model.version) {
       // version may be missing if settings were loaded before login or the
-      // model was cleared. Reload to get a fresh version from the server.
+      // model was cleared. Reload to get a fresh version, but keep the
+      // user's schedule/exceptions edits in state.model.
       await loadSettings();
       const m2 = state.model;
       if (!m2 || !m2.version) { showMessage('Settings not loaded — please reload the page.'); return; }
-      m = m2;
+      state.model.version = m2.version;
     }
+    const m = state.model;
+    if (!m) { showMessage('Settings not loaded — please reload the page.'); return; }
     const problem = checkModel(m);
     if (problem) { showMessage(problem); renderSchedule(); renderExceptions(); return; }
     // Keep today's date exception in sync with the weekly template: an
