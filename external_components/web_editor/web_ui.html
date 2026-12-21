@@ -832,7 +832,7 @@ button.addon-redetect[hidden] { display: none !important; }
   <label for="password">Password</label>
   <input id="password" type="password" autocomplete="current-password" required>
   <label for="username" class="vh">Username</label>
-  <input id="username" type="text" value="curling" class="vh" autocomplete="username" tabindex="-1">
+  <input id="username" type="hidden" value="curling" autocomplete="username" tabindex="-1">
   <div class="muted small" style="margin-top:8px">Forgot your password? Hold the onboard button (GPIO45) for 10 seconds at boot to factory-reset the device, then set a new password here.</div>
   <div id="login-error" class="banner bad hidden"></div>
   <button class="btn primary" type="submit">Log in</button>
@@ -841,10 +841,9 @@ button.addon-redetect[hidden] { display: none !important; }
 <form id="setup-form" class="card hidden">
   <h2>Curling Timer <span class="version">{{version}}</span></h2>
   <p>Factory reset detected — set a new web editor password. The username is fixed as "curling" and is not used for access control.</p>
+  <input id="setup-username" type="hidden" value="curling" autocomplete="username" tabindex="-1" required>
   <label for="setup-password">New password (min 6 characters)</label>
   <input id="setup-password" type="password" autocomplete="new-password" required>
-  <label for="setup-username" class="vh">Username</label>
-  <input id="setup-username" type="text" value="curling" class="vh" autocomplete="username" tabindex="-1">
   <div id="setup-error" class="banner bad hidden"></div>
   <button class="btn primary" type="submit" id="setup-save">Set password</button>
   <p class="muted small" style="margin-top:8px">After saving, the device reboots. Log in with your new password.</p>
@@ -5121,13 +5120,14 @@ async function renderDiagnostics() {
   }, 1000);
 
   // ---- Factory reset (Settings) ----
-  const frPassword = el('input', { id: 'fr-password', type: 'password', placeholder: 'Enter your password to confirm', autocomplete: 'current-password' });
+  const frForm = el('form', { id: 'fr-form', novalidate: true },
+    el('input', { id: 'fr-password', type: 'password', placeholder: 'Enter your password to confirm', autocomplete: 'current-password' }));
   const frScope = el('select',
     el('option', { value: 'settings' }, 'Reset settings only (keeps web password)'),
     el('option', { value: 'all' }, 'Factory reset (clears web password, reboots into setup mode)'));
   const frMsg = el('div', { id: 'fr-msg', class: 'muted small', style: 'margin: 0 0 8px' });
   const frResetBtn = el('button', { class: 'btn', onclick: async () => {
-    const pwd = frPassword.value;
+    const pwd = frForm.elements['fr-password'].value;
     if (!pwd) { frMsg.textContent = 'Enter your password to confirm.'; frMsg.className = 'banner bad'; frMsg.classList.remove('hidden'); return; }
     frMsg.classList.add('hidden');
     frResetBtn.disabled = true; frResetBtn.textContent = 'Resetting…';
@@ -5136,10 +5136,10 @@ async function renderDiagnostics() {
     if (!r.ok) { frMsg.textContent = (r.data && r.data.error) || 'Reset failed'; frMsg.className = 'banner bad'; frMsg.classList.remove('hidden'); return; }
     frMsg.textContent = (r.data && r.data.message) || 'Reset accepted — rebooting.';
     frMsg.className = 'banner ok'; frMsg.classList.remove('hidden');
-    frPassword.value = '';
+    frForm.reset();
   } }, 'Reset settings');
   const frFactoryBtn = el('button', { class: 'btn danger', onclick: async () => {
-    const pwd = frPassword.value;
+    const pwd = frForm.elements['fr-password'].value;
     if (!pwd) { frMsg.textContent = 'Enter your password to confirm.'; frMsg.className = 'banner bad'; frMsg.classList.remove('hidden'); return; }
     if (!(await confirmModal('This wipes all settings and the web password, then reboots into setup mode. You will need to set a new password. Continue?'))) return;
     frMsg.classList.add('hidden');
@@ -5149,7 +5149,7 @@ async function renderDiagnostics() {
     if (!r.ok) { frMsg.textContent = (r.data && r.data.error) || 'Reset failed'; frMsg.className = 'banner bad'; frMsg.classList.remove('hidden'); return; }
     frMsg.textContent = (r.data && r.data.message) || 'Factory reset accepted — rebooting.';
     frMsg.className = 'banner ok'; frMsg.classList.remove('hidden');
-    frPassword.value = '';
+    frForm.reset();
   } }, 'Factory reset');
 
   const sectionFactoryReset = el('div', { class: 'card' },
@@ -5161,7 +5161,7 @@ async function renderDiagnostics() {
       el('button', { class: 'btn', onclick: loadRaw }, 'Reload settings')),
     el('div', { style: 'margin: 0 0 8px' },
       el('label', { style: 'display:block; margin:0 0 6px; font-size:13px' }, 'Confirm with your password'),
-      frPassword),
+      frForm),
     el('div', { class: 'row-actions', style: 'flex-wrap:wrap; gap:8px' },
       frResetBtn, frFactoryBtn),
     frMsg);
