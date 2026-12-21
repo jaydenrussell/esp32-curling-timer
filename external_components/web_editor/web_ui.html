@@ -4654,8 +4654,9 @@ function checkModel(m) {
 }
 
 $('save').addEventListener('click', async () => {
-  if (!state.model) await loadModel();
+  if (!state.model) await loadSettings();
   const m = state.model;
+  if (!m) { showMessage('Settings not loaded — please reload the page.'); return; }
   const problem = checkModel(m);
   if (problem) { showMessage(problem); renderSchedule(); renderExceptions(); return; }
   // Keep today's date exception in sync with the weekly template: an
@@ -5171,7 +5172,7 @@ async function renderDiagnostics() {
       el('div', {}, el('div', { class: 'section-title' }, 'Diagnostics'), el('h3', {}, 'Display, time, and logs')),
       el('span', { class: 'pill' }, 'Troubleshooting')),
     el('div', { class: 'stack' }, section0, sectionMT, section1, section2, section3, sectionFactoryReset, section4));
-  refreshBackups();
+  await refreshBackups();
 }
 
 function openLeagueModal(league, leagues, onSaved) {
