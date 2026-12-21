@@ -3348,17 +3348,23 @@ function refreshModelOnFocus() {
 }
 
 function updateSavebars() {
-  $('config-savebar').classList.toggle('show', state.configDirty);
-  $('savebar').classList.toggle('show', state.dirty);
-  // Keep fixed savebars above the persistent bottom nav. The nav's bottom
-  // edge is its distance from the viewport bottom (including its bottom
-  // offset); add the existing 12px savebar gutter.
-  const nav = $('bottom-nav');
-  const navSpace = nav && nav.offsetHeight
-    ? nav.getBoundingClientRect().bottom + nav.offsetHeight + 12
-    : 12;
-  $('config-savebar').style.bottom = `${navSpace}px`;
-  $('savebar').style.bottom = state.configDirty ? `${navSpace + $('config-savebar').offsetHeight}px` : `${navSpace}px`;
+  try {
+    const savebar = $('savebar');
+    const configSavebar = $('config-savebar');
+    if (savebar) savebar.classList.toggle('show', !!state.dirty);
+    if (configSavebar) configSavebar.classList.toggle('show', !!state.configDirty);
+    // Keep fixed savebars above the persistent bottom nav. The nav's bottom
+    // edge is its distance from the viewport bottom (including its bottom
+    // offset); add the existing 12px savebar gutter.
+    const nav = $('bottom-nav');
+    const navSpace = nav && nav.offsetHeight
+      ? nav.getBoundingClientRect().bottom + nav.offsetHeight + 12
+      : 12;
+    if (configSavebar) configSavebar.style.bottom = `${navSpace}px`;
+    if (savebar) savebar.style.bottom = state.configDirty ? `${navSpace + (configSavebar ? configSavebar.offsetHeight : 0)}px` : `${navSpace}px`;
+  } catch (e) {
+    // Never let savebar updates break the UI.
+  }
 }
 
 function setDirty(dirty) {
@@ -4117,7 +4123,10 @@ function configDiff() {
   }
   return diff;
 }
-function configTouched() { setConfigDirty(Object.keys(configDiff()).length > 0); }
+function configTouched() {
+  if (!state.configOriginal) return;
+  setConfigDirty(Object.keys(configDiff()).length > 0);
+}
 
 function validateConfigDiff(diff) {
   for (const [path, value] of Object.entries(diff)) {
