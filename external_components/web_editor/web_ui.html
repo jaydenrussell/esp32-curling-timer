@@ -4701,9 +4701,9 @@ $('save').addEventListener('click', async () => {
     // unsaved changes already in state.model (schedule/exceptions edits).
     if (!state.model || !state.model.version) {
       const result = await api('/api/settings');
-      if (!result.ok || result.data == null) {
+      if (!result.ok || result.data == null || !result.data.version) {
         if (result.status === 401) { authed = false; showLogin(); return; }
-        showMessage('Settings not loaded: ' + (result.data && result.data.error ? result.data.error : 'server returned no settings data'));
+        showMessage('Settings not loaded: ' + (result.data && result.data.error ? result.data.error : 'server returned no version'));
         return;
       }
       if (!state.model) state.model = result.data;
