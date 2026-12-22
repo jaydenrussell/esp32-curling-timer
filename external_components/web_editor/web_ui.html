@@ -4701,16 +4701,16 @@ $('save').addEventListener('click', async () => {
     // unsaved changes already in state.model (schedule/exceptions edits).
     if (!state.model || !state.model.version) {
       const result = await api('/api/settings');
-      if (!result.ok) {
+      if (!result.ok || result.data == null) {
         if (result.status === 401) { authed = false; showLogin(); return; }
-        showMessage('Settings not loaded: ' + (result.data && result.data.error ? result.data.error : 'reload the page'));
+        showMessage('Settings not loaded: ' + (result.data && result.data.error ? result.data.error : 'server returned no settings data'));
         return;
       }
       if (!state.model) state.model = result.data;
       else if (!state.model.version) state.model.version = result.data.version;
     }
     const m = state.model;
-    if (!m || !m.version) { showMessage('Settings not loaded — please reload the page.'); return; }
+    if (!m || !m.version) { showMessage('Settings not loaded — model has no version, please reload the page.'); return; }
     const problem = checkModel(m);
     if (problem) { showMessage(problem); renderSchedule(); renderExceptions(); return; }
     // Keep today's date exception in sync with the weekly template: an
