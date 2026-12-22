@@ -909,7 +909,7 @@ const TABS = [
   ['leagues', '🏆', 'Leagues'],
   ['config', '⚙️', 'Settings']
 ];
-const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null,
+const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, modelVersion: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null,
                 configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false, fsMode: false, forceRender: false, todayLast: 0 };
 
 // HDMI progress geometry: 1224px inner track, fixed band x/width pairs and
@@ -3342,6 +3342,7 @@ async function loadSettings() {
   const result = await api('/api/settings');
   if (!result.ok) { if (result.status !== 401) showMessage(result.data.error); return; }
   state.model = result.data;
+  if (result.data && result.data.version) state.modelVersion = result.data.version;
   state.modelAt = performance.now();
   state.statusSig = '';  // model changed: force the next status render
   state.todayLast = 0;   // ...including the Today/History cards
@@ -4701,13 +4702,31 @@ $('save').addEventListener('click', async () => {
     // unsaved changes already in state.model (schedule/exceptions edits).
     if (!state.model || !state.model.version) {
       const result = await api('/api/settings');
-      if (!result.ok || result.data == null || !result.data.version) {
+      if (!result.ok || result.data == null) {
         if (result.status === 401) { authed = false; showLogin(); return; }
-        showMessage('Settings not loaded: ' + (result.data && result.data.error ? result.data.error : 'server returned no version'));
+        showMessage('Settings not loaded: ' + (result.data && result.data.error ? result.data.error : 'server returned no settings data'));
         return;
       }
-      if (!state.model) state.model = result.data;
-      else if (!state.model.version) state.model.version = result.data.version;
+      if (result.data.version) {
+        state.modelVersion = result.data.version;
+        if (!state.model) state.model = result.data;
+        else state.model.version = result.data.version;
+      } else if (state.modelVersion) {
+        // Server didn't return a version (e.g. older firmware). Fall back to
+        // the version cached from a previous successful load so the save can
+        // proceed; a 409 conflict will trigger a reload and retry.
+        if (!state.model) state.model = {};
+        state.model.version = state.modelVersion;
+        showMessage('Warning: server did not return a version; using cached version.', 'warn');
+      } else {
+        // No version from server and no cached version. Generate a
+        // client-side version so the save can proceed; a 409 conflict will
+        // trigger a reload and retry with the server's version.
+        if (!state.model) state.model = {};
+        state.model.version = 'client-' + Date.now().toString(36);
+        state.modelVersion = state.model.version;
+        showMessage('Warning: no version from server; saving with client-generated version.', 'warn');
+      }
     }
     const m = state.model;
     if (!m || !m.version) { showMessage('Settings not loaded — model has no version, please reload the page.'); return; }
@@ -4740,6 +4759,7 @@ $('save').addEventListener('click', async () => {
         return;
       }
       const m2 = state.model = reload.data;
+      if (reload.data && reload.data.version) state.modelVersion = reload.data.version;
       try {
         const today = todayIso();
         const ex = (m2.exceptions || []).find((d) => d.date === today);
