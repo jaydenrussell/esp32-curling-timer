@@ -2961,6 +2961,16 @@ function tick() {
     box.textContent = countdownText(left);
     box.style.color = left <= 0 ? 'var(--bad)' : 'var(--ok)';
   }
+  // Keep the fullscreen mirror countdown current. tick() runs every second
+  // (via the loop and via renderStatus() in fs-mode), so the mirror
+  // #mirror-countdown stays live even when renderStatus() skips the DOM
+  // rebuild in fullscreen mode.
+  if (!_tickMirrorCd) _tickMirrorCd = document.getElementById('mirror-countdown');
+  const mcd = _tickMirrorCd;
+  if (mcd && s && s.current) {
+    const left = s.current.seconds_until_buzzer - elapsedSinceStatus();
+    mcd.textContent = countdownText(Math.max(0, left));
+  }
   if (!_tickFt) _tickFt = document.getElementById('mirror-footer-time');
   const ft = _tickFt;
   if (ft) {
@@ -4688,21 +4698,18 @@ $('save').addEventListener('click', async () => {
 
     // Ensure we have a model with a version from the server. Preserve any
     // unsaved changes already in state.model (schedule/exceptions edits).
-    if (!state.model) {
-      await loadSettings();
-      const m = state.model;
-      if (!m || !m.version) { showMessage('Settings not loaded — please reload the page.'); return; }
-    } else if (!state.model.version) {
-      // version may be missing if settings were loaded before login or the
-      // model was cleared. Reload to get a fresh version, but keep the
-      // user's schedule/exceptions edits in state.model.
-      await loadSettings();
-      const m2 = state.model;
-      if (!m2 || !m2.version) { showMessage('Settings not loaded — please reload the page.'); return; }
-      state.model.version = m2.version;
+    if (!state.model || !state.model.version) {
+      const result = await api('/api/settings');
+      if (!result.ok) {
+        if (result.status === 401) { authed = false; showLogin(); return; }
+        showMessage('Settings not loaded: ' + (result.data && result.data.error ? result.data.error : 'reload the page'));
+        return;
+      }
+      if (!state.model) state.model = result.data;
+      else if (!state.model.version) state.model.version = result.data.version;
     }
     const m = state.model;
-    if (!m) { showMessage('Settings not loaded — please reload the page.'); return; }
+    if (!m || !m.version) { showMessage('Settings not loaded — please reload the page.'); return; }
     const problem = checkModel(m);
     if (problem) { showMessage(problem); renderSchedule(); renderExceptions(); return; }
     // Keep today's date exception in sync with the weekly template: an
@@ -4724,9 +4731,14 @@ $('save').addEventListener('click', async () => {
     $('save').disabled = true;
     let result = await api('/api/settings', { version: m.version, schedule: m.schedule, exceptions: m.exceptions });
     if (!result.ok && result.status === 409) {
-      await loadSettings();
-      const m2 = state.model;
-      if (!m2 || !m2.version) { showMessage('Settings not loaded — please reload the page.'); $('save').disabled = false; return; }
+      const reload = await api('/api/settings');
+      if (!reload.ok) {
+        if (reload.status === 401) { authed = false; showLogin(); $('save').disabled = false; return; }
+        showMessage('Settings not loaded: ' + (reload.data && reload.data.error ? reload.data.error : 'reload the page'));
+        $('save').disabled = false;
+        return;
+      }
+      const m2 = state.model = reload.data;
       try {
         const today = todayIso();
         const ex = (m2.exceptions || []).find((d) => d.date === today);
