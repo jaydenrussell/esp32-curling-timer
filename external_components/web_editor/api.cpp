@@ -452,8 +452,8 @@ ApiResponse PiTimerApi::get_settings() {
   if (!curling_engine::load_model(text, &model, &err))
     return error_json(422, err + " (use the Raw YAML tab to fix the file)");
   JsonDocument doc;
-  doc["version"] = version;
   model_into_json(doc, model);
+  doc["version"] = version;
   return from_document(doc);
 }
 
