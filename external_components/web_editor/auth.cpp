@@ -245,11 +245,11 @@ LoginLimiter::Bucket *LoginLimiter::find_or_create(const std::string &address, d
     }
   }
   if (slot == nullptr) {
-    slot = &buckets_[0];
-    for (auto &bucket : buckets_) {
-      if (bucket.last_used < slot->last_used)
-        slot = &bucket;
-    }
+    // Hardening: never evict an existing bucket to make room for a new
+    // address. An attacker flooding distinct source IPs could otherwise
+    // evict legitimate buckets and bypass brute-force protection. When all
+    // slots are full and the address is unknown, deny (return nullptr).
+    return nullptr;
   }
   slot->address = address;
   slot->count = 0;
@@ -259,14 +259,22 @@ LoginLimiter::Bucket *LoginLimiter::find_or_create(const std::string &address, d
 
 bool LoginLimiter::blocked(const std::string &address, double now) {
   auto *bucket = find(address);
-  if (bucket == nullptr)
-    return false;
+  if (bucket == nullptr) {
+    // Unknown address with all slots occupied: deny to prevent eviction-based
+    // bypass (conservative).
+    for (const auto &b : buckets_)
+      if (b.address.empty())
+        return false;
+    return true;
+  }
   prune(*bucket, now);
   return bucket->count >= LOGIN_FAILURES_ALLOWED;
 }
 
 void LoginLimiter::failed(const std::string &address, double now) {
   auto *bucket = find_or_create(address, now);
+  if (bucket == nullptr)
+    return;
   prune(*bucket, now);
   if (bucket->count < LOGIN_FAILURES_ALLOWED) {
     bucket->stamps[bucket->count++] = now;

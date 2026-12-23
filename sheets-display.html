@@ -118,7 +118,7 @@
   main{flex:1;display:grid;grid-template-columns:repeat(var(--cols),1fr);min-height:0;min-width:0}
   .sheet{position:relative;display:flex;flex-direction:column;align-items:center;border-right:2px solid var(--line);overflow:hidden;padding:0 .6vw}
   .sheet:last-child{border-right:0}
-  .house{width:min(100%,46vh);height:auto;aspect-ratio:2/1;flex:none;display:block}
+  .house{width:min(100%,30vh);height:auto;aspect-ratio:2/1;flex:none;display:block}
   .house.top{margin-top:0}
   .house.bot{margin-top:auto}
   .mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;width:100%;min-height:0;padding:0.5vh 0 1vh}
@@ -187,7 +187,7 @@
   .topbar .tbm .nm{overflow:hidden;text-overflow:ellipsis}
   .topbar .tbm .at{font-weight:600;color:#cbd5e1}
   .topbar .tbm .at b{font-weight:900;color:#fff}
-  .topbar .tbt{font-weight:900;font-size:.64em;font-variant-numeric:tabular-nums}
+  .topbar .tbt{font-weight:900;font-size:.64em;font-variant-numeric:tabular-nums;padding-right:7vw}
   .topbar .tbt small{font-size:.42em;margin-left:.25em}
   .topbar .tbt .cl{display:inline-block;width:.35em;text-align:center}
   .topbar .tbt .cl.off{opacity:.25}
@@ -461,7 +461,7 @@ if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { docu
     r.setProperty('--ring12', live.house.ring12);
     r.setProperty('--ring4',  live.house.ring4);
     r.setProperty('--house-ice', live.house.ice);
-    document.body.classList.toggle('dark', L.theme === 'dark');
+    document.body.classList.toggle('dark', L.theme === 'dark' || (typeof TRYO !== 'undefined' && (TRYO.dark === true || TRYO.dark === '1' || TRYO.dark === 'true')));
     HS = [75, 100].indexOf(Number(L.houseShow)) >= 0 ? Number(L.houseShow) : 50;
     document.body.classList.toggle('hs75', HS === 75); document.body.classList.toggle('hs100', HS === 100);
     document.body.classList.toggle('tb', L.clockPlace === 'top');
@@ -1076,9 +1076,16 @@ if (TRYO.dark === true || TRYO.dark === '1' || TRYO.dark === 'true') document.bo
         raw = { house: { ring12:'#1f5fbf', ring4:'#c8102e', ice:'#ffffff' }, serverTime: new Date().toISOString(), sheetLabels: labels.length ? labels : ['A','B','C','D'], paused: false,
           look: { clockPlace: TRYO.place, houseShow: TRYO.hs }, current: { name: (games[0] && games[0].leagueName) || 'Draw', games: currentGames } };
         live = raw; render();
+        // populate times column
+        var tc = document.getElementById('timescol'); if (tc) { tc.innerHTML = ''; times.forEach(function(t){ var row = document.createElement('div'); row.className='trow'; row.innerHTML = '<div class="ttime">' + t.slice(0,5) + '</div><div class="tsheet">' + t + '</div>'; tc.appendChild(row); }); }
         try { localStorage.setItem('ccmUrl', url); } catch(e) {}
       }).catch(function(e){ console.log('CCM fetch failed', e); });
+      // auto-refresh every 15 min
+      if (window._ccmInterval) clearInterval(window._ccmInterval);
+      window._ccmInterval = setInterval(function(){ ccmBtn.click(); }, 15*60*1000);
     });
+    // auto-load saved URL
+    try { var savedUrl = localStorage.getItem('ccmUrl'); if (savedUrl) { var ci = document.getElementById('ccmUrl'); if (ci) ci.value = savedUrl; setTimeout(function(){ if (ccmBtn) ccmBtn.click(); }, 500); } } catch(e) {}
     // Dec 18 (Yuri): point at a sponsor house and say clubs can upload their own
     var call = document.createElement('div'); call.className = 'trycall';
     call.innerHTML = '<b>Your sponsors\' own houses</b>Upload any house design you like.<i></i>';
