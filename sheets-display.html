@@ -989,6 +989,7 @@ var popKey = '', popTimer = null;
   var TRYO = { ad: true, msg: false, logos: false, theme: 'snow', pop: true, next: false, houses: false, place: 'top', hs: 50, letters: '0', sheets: 6, times: false, timesSide: 'left', dark: false };
 try { var _saved = JSON.parse(localStorage.getItem('tryo') || 'null'); if (_saved) Object.assign(TRYO, _saved); } catch(e) {}
 if (TRYO.dark === true || TRYO.dark === '1' || TRYO.dark === 'true') document.body.classList.add('dark');
+window.addEventListener('beforeunload', function(){ try { localStorage.setItem('tryo', JSON.stringify(TRYO)); } catch(e){} });
   // Dec 18 (Yuri): the demo shows sponsor houses — two sheets in their own colours, four with a sponsor's own house (made-up sponsors)
   var TRY_HOUSES = { '1': { ring12: '#1f5fbf', ring4: '#c8102e', ice: '#ffffff' }, '2': { ring12: '#0b7a3b', ring4: '#e0a800', ice: '#ffffff' },
     '3': { url: '/static/examples/houses/h2.png' }, '4': { url: '/static/examples/houses/h3.png' }, '5': { url: '/static/examples/houses/h4.png' }, '6': { url: '/static/examples/houses/h5.png' } };
@@ -1064,7 +1065,7 @@ if (TRYO.dark === true || TRYO.dark === '1' || TRYO.dark === 'true') document.bo
       if (!url) return;
       var proxy = 'https://corsproxy.io/?' + encodeURIComponent(url);
       fetch(proxy).then(function(r){ return r.text(); }).then(function(html){
-        var m = html.match(/const games\s*=\s*(\[.*?\]);/s);
+        var m = html.match(/const games\s*=\s*(\[.*\]);/s);
         if (!m) { console.log('no games found'); return; }
         var games = JSON.parse(m[1]);
         // build live object

@@ -1460,13 +1460,13 @@ $('help').addEventListener('click', () => {
   const title = document.getElementById('help-title');
   const content = document.getElementById('help-content');
   const tabHelp = {
-    status: ['Live countdown and bell state for the current game.', 'Use Quick Start to begin an ad hoc game, or Schedule for planned games.'],
-    quickstart: ['Start a one-off game immediately. Pick a quick preset, review the preview, then press Start game.', 'Nothing starts until you press Start game.'],
-    schedule: ['Weekly game schedule with date exceptions. Open a day to add, edit or delete games.', 'Unsaved changes show in the save bar — press Save & apply before leaving.'],
-    exceptions: ['Date exceptions override the weekly schedule for specific dates (e.g. holidays).', 'Add games for an exception date, or delete it to fall back to weekly.'],
-    leagues: ['League profiles bundle game settings so you can start a league game in one tap.', 'Create, edit or delete leagues here.'],
-    config: ['Device settings: relay durations, buzzer hold, mirror scaling, add-ons.', 'Raw YAML is gated behind the "Show raw YAML (advanced)" toggle.'],
-    diagnostics: ['Device info, network status, backups and restore. Use backups to recover a previous settings file.']
+    status: ['Live countdown and bell state for the current game.', 'Use Quick Start to begin an ad hoc game, or Schedule for planned games.', 'If the clock looks wrong, check the device time on the Config tab.'],
+    quickstart: ['Start a one-off game immediately. Pick a quick preset, review the preview, then press Start game.', 'Nothing starts until you press Start game.', 'Quick games do not change your weekly schedule.'],
+    schedule: ['Weekly game schedule with date exceptions. Open a day to add, edit or delete games.', 'Unsaved changes show in the save bar — press Save & apply before leaving.', 'Discard reverts to the last saved version.'],
+    exceptions: ['Date exceptions override the weekly schedule for specific dates (e.g. holidays).', 'Add games for an exception date, or delete it to fall back to weekly.', 'Use this for one-off changes without editing the weekly template.'],
+    leagues: ['League profiles bundle game settings so you can start a league game in one tap.', 'Create, edit or delete leagues here.', 'League games use the league’s own relay and timing settings.'],
+    config: ['Device settings: relay durations, buzzer hold, mirror scaling, add-ons.', 'Raw YAML is gated behind the "Show raw YAML (advanced)" toggle.', 'Changes take effect after Save & apply.'],
+    diagnostics: ['Device info, network status, backups and restore. Use backups to recover a previous settings file.', 'If a save fails, check the error message and try again.', 'Backups are created automatically on every save.']
   };
   const items = tabHelp[state.tab] || tabHelp.status;
   title.textContent = `Help — ${NAV_LABELS[state.tab] || 'Status'}`;
