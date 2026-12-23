@@ -989,6 +989,7 @@ var popKey = '', popTimer = null;
   var TRYO = { ad: true, msg: false, logos: false, theme: 'snow', pop: true, next: false, houses: false, place: 'top', hs: 50, letters: '0', sheets: 6, times: false, timesSide: 'left', dark: false };
 try { var _saved = JSON.parse(localStorage.getItem('tryo') || 'null'); if (_saved) Object.assign(TRYO, _saved); } catch(e) {}
 if (TRYO.dark === true || TRYO.dark === '1' || TRYO.dark === 'true') document.body.classList.add('dark');
+if (TRYO.place === 'top') document.body.classList.add('tb');
 window.addEventListener('beforeunload', function(){ try { localStorage.setItem('tryo', JSON.stringify(TRYO)); } catch(e){} });
   // Dec 18 (Yuri): the demo shows sponsor houses — two sheets in their own colours, four with a sponsor's own house (made-up sponsors)
   var TRY_HOUSES = { '1': { ring12: '#1f5fbf', ring4: '#c8102e', ice: '#ffffff' }, '2': { ring12: '#0b7a3b', ring4: '#e0a800', ice: '#ffffff' },
@@ -1040,7 +1041,7 @@ window.addEventListener('beforeunload', function(){ try { localStorage.setItem('
       '<div class="hd">Your houses</div>' +
       
       '<div class="chips" data-grp="place"><span>The time and the draw</span><button type="button" data-v="box">Box in the middle</button><button type="button" data-v="top">Bar across the top</button></div>' +
-      '<div class="chips" data-grp="sheets"><span>Sheets</span><button type="button" data-v="4">4</button><button type="button" data-v="6" class="on">6</button><button type="button" data-v="8">8</button></div>' +
+      '<div class="chips" data-grp="sheets"><span>Sheets</span><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5</button><button type="button" data-v="6" class="on">6</button><button type="button" data-v="7">7</button><button type="button" data-v="8">8</button></div>' +
       '<div class="chips" data-grp="hs"><span>How much of each house</span><button type="button" data-v="50">Half</button><button type="button" data-v="75">Three quarters</button><button type="button" data-v="100">Whole</button></div>' +
       '<div class="chips" data-grp="letters"><span>Sheet labels</span><button type="button" data-v="0" class="on">Numbers</button><button type="button" data-v="1">Letters</button></div>' +
       sw('times', 'Game times', 'Show game start times.') +
@@ -1063,7 +1064,9 @@ window.addEventListener('beforeunload', function(){ try { localStorage.setItem('
     if (ccmBtn) ccmBtn.addEventListener('click', function(){
       var url = (document.getElementById('ccmUrl')||{}).value;
       if (!url) return;
-      var proxy = 'https://corsproxy.io/?' + encodeURIComponent(url);
+      // prefer sheetdisplay layout which contains the games array
+      var fetchUrl = url.replace('layout=screen', 'layout=sheetdisplay');
+      var proxy = 'https://corsproxy.io/?' + encodeURIComponent(fetchUrl);
       fetch(proxy).then(function(r){ return r.text(); }).then(function(html){
         var m = html.match(/const games\s*=\s*(\[.*\]);/s);
         if (!m) { console.log('no games found'); return; }

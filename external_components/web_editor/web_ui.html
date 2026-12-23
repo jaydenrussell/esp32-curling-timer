@@ -4874,7 +4874,7 @@ function backupRow(b, view) {
 
 // Re-fetch /api/backups and update the list in place. Saves create a backup
 // but do not re-render the Diagnostics tab, so the list would otherwise stay
-// stale ("No backups yet.") until the page is reloaded.
+// stale ("No backups yet. Backups are created automatically each time you save.") until the page is reloaded.
 async function refreshBackups() {
   const list = $('backup-list');
   const empty = $('backup-empty');
@@ -4911,7 +4911,7 @@ async function refreshBackups() {
   } else {
     list.replaceChildren();
     list.classList.add('hidden');
-    empty.replaceChildren(el('span', {}, 'No backups yet.'));
+    empty.replaceChildren(el('span', {}, 'No backups yet. Backups are created automatically each time you save.'));
   }
 }
 
@@ -5429,7 +5429,7 @@ async function renderLeagues() {
     el('h3', {}, 'Configured leagues'),
     el('p', { class: 'muted small', style: 'margin: 0' }, 'Edit or remove league profiles used by the schedule.'));
   if (!leagues.length) {
-    list.append(el('p', { class: 'muted', style: 'margin:0' }, 'No leagues configured yet.'));
+    list.append(el('p', { class: 'muted', style: 'margin:0' }, 'No leagues configured yet. Click Add league below to create one - leagues bundle game settings for one-tap starts.'));
   } else {
     leagues.forEach((lp, idx) => {
       const fmt = inferGameFormat(lp.format, lp.format_detail, lp.team_size, lp.stones_per_end);
