@@ -328,7 +328,7 @@ if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { docu
 </style>
 </head>
 <body>
-<div class="topbar" id="topbar"><img class="tbst" src="/static/brand/stone.svg" alt=""><span class="tbd" id="tbDate"></span><span class="tbm"><span class="tbtag on"><i></i><span>ON THE ICE</span></span><span class="tbtag nx"><span>NEXT ON THE ICE</span></span><span class="nm" id="tbName"></span><span class="at" id="tbAt"></span></span><span class="tbt"><span id="tbH"></span><span class="cl" id="tbC">:</span><span id="tbM"></span><small id="tbAp"></small></span></div>
+<div class="topbar" id="topbar"><span class="tbt"><span id="tbH"></span><span class="cl" id="tbC">:</span><span id="tbM"></span><small id="tbAp"></small></span><img class="tbst" src="/static/brand/stone.svg" alt=""><span class="tbd" id="tbDate"></span><span class="tbm"><span class="tbtag on"><i></i><span>ON THE ICE</span></span><span class="tbtag nx"><span>NEXT ON THE ICE</span></span><span class="nm" id="tbName"></span><span class="at" id="tbAt"></span></span></div>
 <div class="stage" id="stage">
   <div class="timescol" id="timescol"></div>
   <aside id="side" data-part="side"></aside>
@@ -1057,11 +1057,27 @@ if (TRYO.dark === true || TRYO.dark === '1' || TRYO.dark === 'true') document.bo
       '</div><div class="foot"></div>';
     p.classList.add('hid');
     document.body.appendChild(p);
+    var ccmInput = document.getElementById('ccmUrl'); if (ccmInput) { try { ccmInput.value = localStorage.getItem('ccmUrl') || ''; } catch(e){} }
     var ccmBtn = document.getElementById('ccmFetch');
     if (ccmBtn) ccmBtn.addEventListener('click', function(){
       var url = (document.getElementById('ccmUrl')||{}).value;
       if (!url) return;
-      fetch(url).then(function(r){ return r.text(); }).then(function(html){ console.log('CCM loaded', html.length); }).catch(function(e){ console.log('CCM fetch failed (CORS?)', e); });
+      var proxy = 'https://corsproxy.io/?' + encodeURIComponent(url);
+      fetch(proxy).then(function(r){ return r.text(); }).then(function(html){
+        var m = html.match(/const games\s*=\s*(\[.*?\]);/s);
+        if (!m) { console.log('no games found'); return; }
+        var games = JSON.parse(m[1]);
+        // build live object
+        var labels = [...new Set(games.filter(function(g){return g.sheetName;}).map(function(g){return g.sheetName;}))].sort();
+        var times = [...new Set(games.map(function(g){return g.start_time;}))].sort();
+        var currentGames = games.filter(function(g){ return g.start_time === times[0]; }).map(function(g){
+          return { sheet: g.sheetName, a: g.display_team1, b: g.display_team2, time: g.start_time };
+        });
+        raw = { house: { ring12:'#1f5fbf', ring4:'#c8102e', ice:'#ffffff' }, serverTime: new Date().toISOString(), sheetLabels: labels.length ? labels : ['A','B','C','D'], paused: false,
+          look: { clockPlace: TRYO.place, houseShow: TRYO.hs }, current: { name: (games[0] && games[0].leagueName) || 'Draw', games: currentGames } };
+        live = raw; render();
+        try { localStorage.setItem('ccmUrl', url); } catch(e) {}
+      }).catch(function(e){ console.log('CCM fetch failed', e); });
     });
     // Dec 18 (Yuri): point at a sponsor house and say clubs can upload their own
     var call = document.createElement('div'); call.className = 'trycall';

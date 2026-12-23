@@ -5,6 +5,7 @@
 #include "esphome/core/helpers.h"
 
 #include <esp_http_client.h>
+#include "esp_task_wdt.h"
 #include <sstream>
 
 namespace esphome {
@@ -52,6 +53,7 @@ std::string CalendarImport::fetch_ics_() {
     char buffer[1024];
     int read_len;
     while ((read_len = esp_http_client_read(client, buffer, sizeof(buffer))) > 0) {
+      esp_task_wdt_reset();
       if (body.size() + (size_t)read_len > MAX_BODY) {
         ESP_LOGW(TAG, "ICS body exceeds %u bytes, aborting", (unsigned)MAX_BODY);
         body.clear();
