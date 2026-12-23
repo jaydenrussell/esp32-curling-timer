@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Curling Sheets — Live</title>
+<meta name="theme-color" content="#07182a">
+<meta name="color-scheme" content="dark">
+<style>
+:root{
+  --ice:#f4f5f7; --ink:#1e2a38; --ink2:rgba(30,42,56,0.55); --line:rgba(30,42,56,0.14);
+  --num:rgba(30,42,56,0.22); --pill:#1e2a38; --pill-ink:#ffffff; --accent:#29abe2; --tick:#c8102e;
+  --ring12:#1f5fbf; --ring4:#c8102e; --house-ice:#ffffff;
+  --cols:4;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:var(--ice);color:var(--ink);font-family:'Open Sans',Segoe UI,Arial,sans-serif}
+body{display:flex;flex-direction:column}
+.stage{flex:1;display:flex;min-height:0;position:relative}
+.sheets{flex:1;position:relative;display:flex;min-width:0;min-height:0}
+main{flex:1;display:grid;grid-template-columns:repeat(var(--cols),1fr);min-height:0;min-width:0;gap:0}
+.sheet{position:relative;display:flex;flex-direction:column;align-items:center;border-right:2px solid var(--line);overflow:hidden;padding:0 .6vw}
+.sheet:last-child{border-right:0}
+.house{width:min(100%,46vh);height:auto;aspect-ratio:2/1;flex:none;display:block}
+.house.top{margin-top:0}
+.house.bot{margin-top:auto}
+.mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;width:100%;min-height:0;padding:1.5vh 0 1vh}
+.num{font-family:Montserrat,sans-serif;font-weight:900;font-size:7vh;line-height:1;color:var(--num);letter-spacing:.02em;height:9vh;display:flex;align-items:center;flex:none}
+.dname{font-family:Montserrat,sans-serif;font-weight:800;font-size:2.2vh;line-height:1.2;text-transform:uppercase;text-align:center;letter-spacing:.04em;height:9vh;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;width:100%}
+.dname span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
+.dname.next{color:var(--ink2);text-transform:none;letter-spacing:0}
+.dname.next b{color:var(--ink);display:block;text-transform:uppercase;letter-spacing:.04em}
+.teams{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.4vh;width:100%;text-align:center;min-height:13vh;flex:none;margin-top:1vh}
+.team{font-family:Montserrat,sans-serif;font-weight:800;font-size:3vh;line-height:1.15;width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
+.teams.noteams{visibility:hidden}
+.vs{font-size:1.5vh;letter-spacing:.4em;color:var(--accent);font-weight:800}
+.logos{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.4vh;width:100%;min-height:0;padding:1vh 0}
+.logos img{max-width:78%;max-height:11vh;object-fit:contain;background:#fff;border-radius:.6vh;padding:.6vh 1vh}
+.clock{position:absolute;top:1.4vh;left:50%;transform:translateX(-50%);background:var(--pill);color:var(--pill-ink);border-radius:1.2vh;padding:.7vh 2.2vw;text-align:center;box-shadow:0 .6vh 2vh rgba(0,0,0,.25);z-index:5;font-variant-numeric:tabular-nums;white-space:nowrap}
+.clock .date{font-family:Montserrat,sans-serif;font-weight:800;font-size:1.9vh;letter-spacing:.06em;color:var(--accent)}
+.clock .time{font-family:Montserrat,sans-serif;font-weight:900;font-size:3.6vh;line-height:1.1}
+footer{flex:none;height:5.6vh;overflow:hidden;background:#1e2a38;position:relative}
+.tick{position:absolute;white-space:nowrap;top:0;line-height:5.6vh;font-family:Montserrat,sans-serif;font-weight:900;font-size:3.4vh;color:#fff;font-variant-numeric:tabular-nums;will-change:transform;animation:tick linear infinite}
+@keyframes tick{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}
+.paused{position:fixed;top:0;right:0;bottom:0;left:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:2.4vh;text-align:center;background:var(--ice);color:var(--ink);z-index:20;padding:6vh}
+body.is-paused .paused{display:flex}
+.paused .big{font-family:Montserrat,sans-serif;font-weight:900;font-size:5vh;letter-spacing:.04em}
+.paused .txt{font-size:2.6vh;color:var(--ink2);font-weight:600;max-width:60vw;line-height:1.4}
+.controls{position:fixed;bottom:8px;right:8px;z-index:30;display:flex;gap:8px}
+.controls button{font:700 13px 'Open Sans',Arial,sans-serif;color:#fff;background:rgba(10,22,40,.88);border:1.5px solid rgba(41,171,226,.8);border-radius:10px;padding:8px 14px;cursor:pointer}
+@media (max-width:768px){
+  main{grid-template-columns:1fr !important}
+  .sheet{border-right:0;border-bottom:2px solid var(--line)}
+  .house{width:min(100%,60vw)}
+  .num{font-size:9vh}
+  .team{font-size:4vh}
+  .clock{position:static;transform:none;margin:8px auto}
+  body{overflow:auto}
+  html,body{overflow:auto;height:auto}
+  .stage{min-height:60vh}
+}
+@media (min-width:769px) and (max-width:1024px){
+  main{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&family=Open+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="stage">
+  <div class="sheets">
+    <main id="main"></main>
+  </div>
+</div>
+<div class="clock" id="clock">
+  <div class="date" id="date"></div>
+  <div class="time" id="time"></div>
+</div>
+<footer id="foot"><div class="tick" id="tick">Welcome to the club — sheets in play. Have a great game!</div></footer>
+<div class="paused" id="paused"><div class="big">ON HOLD</div><div class="txt">IceSheets is paused — please ask at the club office.</div></div>
+<div class="controls">
+  <button id="fsBtn">⛶ Full screen</button>
+  <button id="tryBtn">Try demo</button>
+</div>
+<script>
+const SHEETS = ['1','2','3','4','5','6'];
+const HOUSES = {
+  '1': {ring12:'#1f5fbf',ring4:'#c8102e'},
+  '2': {ring12:'#0b7a3b',ring4:'#e0a800'},
+};
+function houseSvg(h){
+  const r12 = (h&&h.ring12)||'#1f5fbf', r4=(h&&h.ring4)||'#c8102e', ice=(h&&h.ice)||'#ffffff';
+  return `<svg viewBox="0 0 200 100" preserveAspectRatio="none"><ellipse cx="100" cy="50" rx="98" ry="48" fill="${ice}" stroke="#c9d3df" stroke-width="2"/><ellipse cx="100" cy="50" rx="70" ry="34" fill="${r12}" opacity=".85"/><ellipse cx="100" cy="50" rx="42" ry="20" fill="${ice}"/><ellipse cx="100" cy="50" rx="18" ry="9" fill="${r4}"/></svg>`;
+}
+function renderSheets(data){
+  const main = document.getElementById('main');
+  main.innerHTML = '';
+  const cols = data && data.cols ? data.cols : SHEETS.length;
+  document.documentElement.style.setProperty('--cols', cols);
+  const labels = (data && data.sheetLabels) || SHEETS;
+  const current = data && data.current;
+  const games = (current && current.games) || [];
+  const gameBySheet = {};
+  games.forEach(g=>{ gameBySheet[g.sheet]=g; });
+  labels.forEach(lb=>{
+    const g = gameBySheet[lb];
+    const h = (data && data.sheetHouses && data.sheetHouses[lb]) || HOUSES[lb];
+    const sh = document.createElement('div');
+    sh.className='sheet';
+    let teamsHtml = '';
+    if(g){ teamsHtml = `<div class="teams"><div class="team">${g.a||''}</div><div class="vs">vs</div><div class="team">${g.b||''}</div></div>`; }
+    else { teamsHtml = `<div class="teams noteams"><div class="team">&nbsp;</div><div class="vs">vs</div><div class="team">&nbsp;</div></div>`; }
+    sh.innerHTML = `
+      <div class="house top">${houseSvg(h)}</div>
+      <div class="mid">
+        <div class="num">${lb}</div>
+        <div class="dname${current?'':' next'}">${current?`<span>${current.name||'The draw'}</span>`:`<span class="next"><b>Next</b>${(data&&data.next&&data.next.name)||'—'}</span>`}</div>
+        ${teamsHtml}
+      </div>
+      <div class="house bot">${houseSvg(h)}</div>
+    `;
+    main.appendChild(sh);
+  });
+  if(data && data.paused){ document.body.classList.add('is-paused'); } else { document.body.classList.remove('is-paused'); }
+}
+function tickClock(){
+  const d = new Date();
+  const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  document.getElementById('date').textContent = days[d.getDay()]+' · '+months[d.getMonth()]+' '+d.getDate();
+  let h = d.getHours(); const h12 = h%12||12;
+  const mm = (d.getMinutes()<10?'0':'')+d.getMinutes();
+  document.getElementById('time').textContent = h12+':'+mm+(h>=12?' PM':' AM');
+}
+setInterval(tickClock,1000); tickClock();
+
+// Demo data
+const DEMO = {
+  cols:6, sheetLabels:SHEETS,
+  current:{ name:"Thursday Men's League", games:[
+    {sheet:'1',a:'Bouchard',b:'Wright'},{sheet:'2',a:'Fraser',b:'Kowalski'},
+    {sheet:'3',a:'Wilson',b:'Roy'},{sheet:'4',a:'Campbell',b:'Dubois'},
+    {sheet:'5',a:'Murphy',b:'Lee'},{sheet:'6',a:'Martin',b:'Clarke'}]},
+  sheetHouses:HOUSES, paused:false
+};
+renderSheets(DEMO);
+
+// Fullscreen
+document.getElementById('fsBtn').addEventListener('click',()=>{
+  if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen();
+});
+document.getElementById('tryBtn').addEventListener('click',()=>{ renderSheets(DEMO); });
+
+// Optional polling: ?api=/club/api/icesheets/live
+const params = new URLSearchParams(location.search);
+const api = params.get('api');
+if(api){
+  async function fetchLive(){
+    try{ const r = await fetch(api,{cache:'no-store'}); if(!r.ok) throw 0; const j=await r.json(); renderSheets(j); }catch(e){}
+  }
+  fetchLive(); setInterval(fetchLive,30000);
+}
+</script>
+</body>
+</html>

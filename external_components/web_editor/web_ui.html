@@ -4760,6 +4760,10 @@ $('save').addEventListener('click', async () => {
       }
       const m2 = state.model = reload.data;
       if (reload.data && reload.data.version) state.modelVersion = reload.data.version;
+      if (!m2.version) {
+        if (state.modelVersion) { m2.version = state.modelVersion; showMessage('Warning: server did not return a version; using cached version.', 'warn'); }
+        else { m2.version = 'client-' + Date.now().toString(36); state.modelVersion = m2.version; showMessage('Warning: no version from server; saving with client-generated version.', 'warn'); }
+      }
       try {
         const today = todayIso();
         const ex = (m2.exceptions || []).find((d) => d.date === today);
@@ -5209,6 +5213,7 @@ async function renderDiagnostics() {
 
   // ---- Factory reset (Settings) ----
   const frForm = el('form', { id: 'fr-form', novalidate: true },
+    el('input', { id: 'username', type: 'hidden', name: 'username', value: 'curling', autocomplete: 'username', tabindex: -1 }),
     el('input', { id: 'fr-password', type: 'password', placeholder: 'Enter your password to confirm', autocomplete: 'current-password' }));
   const frScope = el('select',
     el('option', { value: 'settings' }, 'Reset settings only (keeps web password)'),
