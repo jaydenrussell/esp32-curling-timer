@@ -212,9 +212,11 @@ bool split_crc_trailer(const std::string &raw, std::string *body, uint32_t *stor
 // Append the CRC trailer to a body for on-disk storage.
 std::string with_crc_trailer(const std::string &body) {
   char line[32];
-  std::snprintf(line, sizeof(line), "\n%s%08x\n", CRC_TRAILER_PREFIX,
-                static_cast<unsigned>(crc32_compute(
-                    reinterpret_cast<const uint8_t *>(body.data()), body.size())));
+  int n = std::snprintf(line, sizeof(line), "\n%s%08x\n", CRC_TRAILER_PREFIX,
+                        static_cast<unsigned>(crc32_compute(
+                            reinterpret_cast<const uint8_t *>(body.data()), body.size())));
+  if (n < 0 || (size_t)n >= sizeof(line))
+    ESP_LOGW("store", "CRC trailer truncated");
   return body + line;
 }
 
@@ -594,7 +596,9 @@ std::string SettingsStore::backup_name() const {
   char buf[32];
   std::strftime(buf, sizeof(buf), "%Y%m%d-%H%M%S", &tmv);
   char stamp[64];
-  std::snprintf(stamp, sizeof(stamp), "%s-%06lld", buf, us);
+  int n2 = std::snprintf(stamp, sizeof(stamp), "%s-%06lld", buf, us);
+  if (n2 < 0 || (size_t)n2 >= sizeof(stamp))
+    ESP_LOGW("store", "backup stamp truncated");
   return stem_ + "-" + stamp + ".yml";  // bare name inside backup_dir_
 }
 
