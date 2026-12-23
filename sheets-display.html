@@ -1118,7 +1118,7 @@ window.addEventListener('beforeunload', function(){ try { localStorage.setItem('
       }
       try { localStorage.setItem('tryo', JSON.stringify(TRYO)); } catch(e) {}
     };
-    p.addEventListener('click', function(e){ var b = e.target.closest('.chips button'); if (!b) return; var g = b.parentNode.dataset.grp; TRYO[g] = g === 'hs' ? Number(b.dataset.v) : b.dataset.v; paint(); redraw(); });
+    p.addEventListener('click', function(e){ var b = e.target.closest('.chips button'); if (!b) return; var g = b.parentNode.dataset.grp; TRYO[g] = (g === 'hs' || g === 'sheets') ? Number(b.dataset.v) : b.dataset.v; paint(); redraw(); });
     paint();
     var flip = function(r){
       if (r.dataset.k) TRYO[r.dataset.k] = !TRYO[r.dataset.k];
