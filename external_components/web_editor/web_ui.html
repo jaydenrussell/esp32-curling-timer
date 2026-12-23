@@ -1470,7 +1470,7 @@ $('help').addEventListener('click', () => {
   };
   const items = tabHelp[state.tab] || tabHelp.status;
   title.textContent = `Help — ${NAV_LABELS[state.tab] || 'Status'}`;
-  content.innerHTML = items.map((t) => `<p>${t}</p>`).join('');
+  content.replaceChildren(...items.map((t) => { const p = document.createElement('p'); p.textContent = t; return p; }));
   m.classList.remove('hidden');
   m.classList.add('show');
 });

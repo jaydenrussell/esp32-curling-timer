@@ -44,7 +44,7 @@ inline bool url_allowed(const std::string &url) {
       int v = 0;
       for (char c : oct2) {
         if (c < '0' || c > '9')
-          return true;
+          return false;
         v = v * 10 + (c - '0');
       }
       if (v >= 16 && v <= 31)

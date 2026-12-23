@@ -46,6 +46,8 @@
     --cols:4; --side:0%;
   }
   /* ── the dark alternative (Setup → Theme) ── */
+  body.dark .house{opacity:.55;filter:saturate(.7)}
+  body.dark .pvbtns button{color:rgba(240,244,248,.55);text-shadow:0 1px 2px rgba(0,0,0,.8)}
   body.dark{ --ice:#1e2a38; --ink:#f0f4f8; --ink2:rgba(240,244,248,0.6); --line:rgba(255,255,255,0.10);
     --num:rgba(240,244,248,0.22); --pill:rgba(0,0,0,0.5); --pill-ink:#f0f4f8; --tick:#29abe2 }
   *{margin:0;padding:0;box-sizing:border-box}
@@ -57,6 +59,12 @@
   body.dark::before{opacity:.25;mix-blend-mode:screen}
 
   .stage{flex:1;display:flex;min-height:0;position:relative}
+  .timescol{flex:none;width:9vw;min-width:90px;background:var(--pill);color:var(--pill-ink);display:flex;flex-direction:column;padding:1vh .6vw;gap:.6vh;font-family:Montserrat,sans-serif}
+  .timescol .trow{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;border-bottom:1px solid var(--line)}
+  .timescol .trow:last-child{border-bottom:0}
+  .timescol .ttime{font-weight:900;font-size:2.4vh;font-variant-numeric:tabular-nums}
+  .timescol .tsheet{font-weight:700;font-size:1.4vh;opacity:.7}
+  .stage.right .timescol{order:3}
 
   /* ── the picture panel: slides cross-fade, left or right ── */
   aside{width:var(--side);flex:none;display:none;position:relative;overflow:hidden;background:#000;border-right:3px solid var(--accent)}
@@ -240,7 +248,7 @@
     background:rgba(230,57,70,0.85);display:none;z-index:9}
   .pill.on{display:block}
   /* Oct 19 (Yuri): the IceSheets preview tab — click for Full screen on/off and Close preview, like IceDeck's */
-  .pvbtns{position:fixed;top:18px;right:18px;z-index:60;display:none;gap:10px;opacity:0;pointer-events:none;transition:opacity .25s}
+  .pvbtns{position:fixed;top:18px;right:18px;z-index:60;display:flex;gap:10px;opacity:1;pointer-events:auto}
   body.pvtab .pvbtns{display:flex}
   .pvbtns.on{opacity:1;pointer-events:auto}
   .pvbtns button{font:700 17px 'Open Sans',Arial,sans-serif;color:#fff;background:rgba(10,22,40,.88);border:1.5px solid rgba(41,171,226,.8);border-radius:12px;padding:11px 18px;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.5)}
@@ -288,7 +296,7 @@
   .try .x:hover{background:#cf2f3c}
   /* Oct 21 (Yuri): Hide, Full screen and Close slowly pulse red, so people notice them */
   @keyframes trypulse{0%,100%{box-shadow:0 0 0 0 rgba(230,57,70,.75)}50%{box-shadow:0 0 0 10px rgba(230,57,70,0)}}
-  .try .x, body.trying .pvbtns button{animation:trypulse 2.4s ease-in-out infinite}
+  .try .x{animation:trypulse 2.4s ease-in-out infinite}
   /* Oct 21 (Yuri): on the demo and the preview tab the mouse pointer shows as soon as it moves (a TV keeps it hidden) */
   html.mouse-on, html.mouse-on body{cursor:default}
   body.trying .pvbtns{opacity:1;pointer-events:auto}   /* the demo: always there (a busy screen hides buttons that come and go) */
@@ -321,7 +329,8 @@ if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { docu
 </head>
 <body>
 <div class="topbar" id="topbar"><img class="tbst" src="/static/brand/stone.svg" alt=""><span class="tbd" id="tbDate"></span><span class="tbm"><span class="tbtag on"><i></i><span>ON THE ICE</span></span><span class="tbtag nx"><span>NEXT ON THE ICE</span></span><span class="nm" id="tbName"></span><span class="at" id="tbAt"></span></span><span class="tbt"><span id="tbH"></span><span class="cl" id="tbC">:</span><span id="tbM"></span><small id="tbAp"></small></span></div>
-<div class="stage">
+<div class="stage" id="stage">
+  <div class="timescol" id="timescol"></div>
   <aside id="side" data-part="side"></aside>
   <!-- the clock is centred on the SHEETS, not the screen: it lives in the
        sheets' own box, so the picture panel never pushes it off centre -->
@@ -341,8 +350,8 @@ if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { docu
   <div class="big" id="paused-club">Curling Sheets</div>
   <div class="txt" id="paused-txt">Paused — please ask at the club office.</div>
 </div>
-<div class="pill" id="pill">Connecting…</div>
-<div class="pvbtns" id="pvBtns"><button type="button" id="pvFull">⛶ Full screen</button><button type="button" id="pvClose">✕ Close preview</button></div>
+
+<div class="pvbtns" id="pvBtns"><button type="button" id="gearTop" style="background:none;border:none;color:rgba(30,42,56,.55);font-size:2vh;cursor:pointer;padding:.3vh .6vw;text-shadow:0 1px 2px rgba(255,255,255,.8)" aria-label="Settings">⚙</button><button type="button" id="pvFull" style="background:none;border:none;color:rgba(30,42,56,.55);font-size:2vh;cursor:pointer;padding:.3vh .6vw;text-shadow:0 1px 2px rgba(255,255,255,.8)" aria-label="Full screen">⛶</button></div>
 
 <script src="/static/characters.js?v=v1.65.5.mvepdkvb"></script>
 <script src="/static/adscenes.js?v=v1.65.5.mveutt71"></script>
@@ -680,7 +689,20 @@ if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { docu
                  stpatricks: ['☘️','🍀'], easter: ['🐣','🥚','🌷'], victoria: ['🎆','🎇','✨'], canadaday: ['🍁'], remembrance: [] };
   var themeNow = '';
   // ── holiday characters: one peeks out from the bottom, left or right edge of the sheets, now and then ──
-  var popKey = '', popTimer = null;
+  if (!window.IceSheetsCharacters) window.IceSheetsCharacters = { forTheme: function(id){
+  var sets = {
+    halloween: ['<svg viewBox="0 0 100 100"><circle cx="50" cy="55" r="38" fill="#f59e0b"/><polygon points="20,30 35,10 45,35" fill="#f59e0b"/><polygon points="80,30 65,10 55,35" fill="#f59e0b"/><circle cx="38" cy="50" r="6" fill="#1e2a38"/><circle cx="62" cy="50" r="6" fill="#1e2a38"/><path d="M35 70 Q50 80 65 70" stroke="#1e2a38" stroke-width="3" fill="none"/></svg>'],
+    remembrance: ['<svg viewBox="0 0 100 100"><circle cx="50" cy="55" r="36" fill="#8b5a3c"/><circle cx="38" cy="48" r="5" fill="#1e2a38"/><circle cx="62" cy="48" r="5" fill="#1e2a38"/><circle cx="50" cy="20" r="14" fill="#c8102e"/><circle cx="50" cy="20" r="6" fill="#1e2a38"/></svg>'],
+    valentine: ['<svg viewBox="0 0 100 100"><ellipse cx="50" cy="58" rx="34" ry="30" fill="#f9a8d4"/><ellipse cx="30" cy="30" rx="14" ry="22" fill="#f9a8d4"/><ellipse cx="70" cy="30" rx="14" ry="22" fill="#f9a8d4"/><circle cx="40" cy="55" r="5" fill="#1e2a38"/><circle cx="60" cy="55" r="5" fill="#1e2a38"/><path d="M42 70 Q50 78 58 70" stroke="#1e2a38" stroke-width="2" fill="none"/></svg>'],
+    stpatricks: ['<svg viewBox="0 0 100 100"><ellipse cx="50" cy="58" rx="32" ry="28" fill="#34d399"/><ellipse cx="32" cy="32" rx="12" ry="20" fill="#34d399"/><ellipse cx="68" cy="32" rx="12" ry="20" fill="#34d399"/><circle cx="42" cy="55" r="5" fill="#1e2a38"/><circle cx="58" cy="55" r="5" fill="#1e2a38"/><path d="M42 70 Q50 76 58 70" stroke="#1e2a38" stroke-width="2" fill="none"/></svg>'],
+    easter: ['<svg viewBox="0 0 100 100"><ellipse cx="50" cy="60" rx="30" ry="34" fill="#fde68a"/><ellipse cx="32" cy="28" rx="12" ry="20" fill="#fde68a"/><ellipse cx="68" cy="28" rx="12" ry="20" fill="#fde68a"/><circle cx="42" cy="55" r="5" fill="#1e2a38"/><circle cx="58" cy="55" r="5" fill="#1e2a38"/><ellipse cx="50" cy="72" rx="8" ry="5" fill="#f87171"/></svg>'],
+    snow: ['<svg viewBox="0 0 100 100"><circle cx="50" cy="55" r="36" fill="#e5e7eb"/><circle cx="35" cy="48" r="5" fill="#1e2a38"/><circle cx="65" cy="48" r="5" fill="#1e2a38"/><circle cx="50" cy="62" r="4" fill="#f87171"/><rect x="20" y="18" width="60" height="10" rx="4" fill="#29abe2"/></svg>'],
+    thanksgiving: ['<svg viewBox="0 0 100 100"><ellipse cx="50" cy="58" rx="34" ry="30" fill="#b45309"/><ellipse cx="30" cy="32" rx="12" ry="18" fill="#b45309"/><ellipse cx="70" cy="32" rx="12" ry="18" fill="#b45309"/><circle cx="40" cy="55" r="5" fill="#1e2a38"/><circle cx="60" cy="55" r="5" fill="#1e2a38"/><path d="M42 70 Q50 76 58 70" stroke="#1e2a38" stroke-width="2" fill="none"/></svg>']
+  };
+  var list = sets[id] || sets.snow;
+  return list;
+} };
+var popKey = '', popTimer = null;
   function setPops(id, pop){
     var chars = (id && pop.on && window.IceSheetsCharacters) ? window.IceSheetsCharacters.forTheme(id) : [];
     var key = id + '|' + (pop.on ? 1 : 0) + '|' + pop.everySec;
@@ -937,7 +959,8 @@ if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { docu
   }
   // last known answer first — a TV with no internet still shows last week's sheets
   try { var cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); if (cached && cached.house) { raw = cached; live = TRY ? tryView(cached) : cached; render(); } } catch(e){}
-  if (TRY && !raw) { raw = { house: true, serverTime: new Date().toISOString(), sheetLabels: ['1','2','3','4','5','6'], paused: false }; live = tryView(raw); render(); }
+  if (TRY && !raw) { raw = { house: { ring12:'#1f5fbf', ring4:'#c8102e', ice:'#ffffff' }, serverTime: new Date().toISOString(), sheetLabels: ['1','2','3','4','5','6'], paused: false }; live = tryView(raw); render(); }
+  var _gear = document.getElementById('gearTop'); if (_gear) _gear.addEventListener('click', function(){ var t = document.getElementById('try'); if (t) t.classList.toggle('hid'); });
   fetchLive();
   setInterval(pollVersion, 5000);
   // Oct 19: opened from IceSheets → 📺 Open TV preview: follows each save at once; a click shows Full screen and Close preview
@@ -954,7 +977,7 @@ if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { docu
       else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function(){});
       pvShow(2500);
     });
-    $('pvClose').addEventListener('click', function(){
+    if ($('pvClose')) $('pvClose').addEventListener('click', function(){
       if (document.fullscreenElement) document.exitFullscreen().catch(function(){});
       window.close();
       setTimeout(function(){ location.href = BASE + '/admin?tab=sheets'; }, 300);
@@ -963,11 +986,13 @@ if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { docu
   }
 
   // ── v1.42 (Yuri, Oct 21): the website's demo — "Try it". What the visitor switches applies to this page only. ──
-  var TRYO = { ad: true, msg: false, logos: false, theme: 'snow', pop: true, next: false, houses: true, place: 'top', hs: 50 };
+  var TRYO = { ad: true, msg: false, logos: false, theme: 'snow', pop: true, next: false, houses: false, place: 'top', hs: 50, letters: '0', sheets: 6, times: false, timesSide: 'left', dark: false };
+try { var _saved = JSON.parse(localStorage.getItem('tryo') || 'null'); if (_saved) Object.assign(TRYO, _saved); } catch(e) {}
+if (TRYO.dark === true || TRYO.dark === '1' || TRYO.dark === 'true') document.body.classList.add('dark');
   // Dec 18 (Yuri): the demo shows sponsor houses — two sheets in their own colours, four with a sponsor's own house (made-up sponsors)
   var TRY_HOUSES = { '1': { ring12: '#1f5fbf', ring4: '#c8102e', ice: '#ffffff' }, '2': { ring12: '#0b7a3b', ring4: '#e0a800', ice: '#ffffff' },
     '3': { url: '/static/examples/houses/h2.png' }, '4': { url: '/static/examples/houses/h3.png' }, '5': { url: '/static/examples/houses/h4.png' }, '6': { url: '/static/examples/houses/h5.png' } };
-  var TRY_THEMES = [['thanksgiving', 'Thanksgiving'], ['snow', 'Christmas']];   // Oct 21 (Yuri): just these two here; the rest are named below them
+  var TRY_THEMES = [['thanksgiving', 'Thanksgiving'], ['halloween', 'Halloween'], ['remembrance', 'Remembrance'], ['valentine', 'Valentine'], ['stpatricks', "St. Patrick's"], ['easter', 'Easter'], ['snow', 'Christmas']];
   var TRY_AD = { id: 'tryad', v: '1', ad: { layout: 'menu', colors: { c1: '#14213d', c2: '#e3b65b', c3: '#ffffff' }, kicker: 'From the club kitchen', title: "Tonight's Dinner Specials",
     items: [{ name: 'Fish & Chips', note: 'Beer-battered haddock, coleslaw', price: '$16' }, { name: "Curler's Chili", note: 'With a warm bun', price: '$12' }, { name: 'Club Burger', note: 'Fries or salad', price: '$15' }, { name: 'Soup of the Day', note: 'Ask at the bar', price: '$7' }],
     lines: ['Kitchen open 5 – 8 pm', 'Order at the bar'], logo: 'none' } };
@@ -993,6 +1018,8 @@ if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { docu
     }
     v.theme = TRYO.theme || null; v.fall = true; v.pop = { on: TRYO.pop, everySec: 7 };
     v.show = { sheets: true, deck: false };
+    var nSheets = Number(TRYO.sheets) || 6;
+    v.sheetLabels = TRYO.letters === '1' ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').slice(0, nSheets) : Array.from({length: nSheets}, function(_,i){ return String(i+1); });
     if (TRYO.next) {
       var labels = v.sheetLabels || [];
       var nx = new Date(Math.ceil((Date.parse(v.serverTime) || Date.now()) / 1800e3) * 1800e3 + 1800e3);   // Oct 21: "starts at" the half hour after next
@@ -1005,21 +1032,31 @@ if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { docu
     document.body.classList.add('trying');
     var sw = function(k, title, txt){ return '<div class="row' + (TRYO[k] ? ' on' : '') + '" data-k="' + k + '" role="switch" tabindex="0" aria-checked="' + !!TRYO[k] + '"><div class="t"><b>' + title + '</b><span>' + txt + '</span></div><i class="sw"></i></div>'; };
     var p = document.createElement('div'); p.className = 'try'; p.id = 'try';
-    p.innerHTML = '<h2><span><em>Try</em> IceSheets</span><button class="x" type="button" id="tryHide">Hide ›</button></h2>' +
+    p.innerHTML = '<h2><span><em>Customize</em></span><button class="x" type="button" id="tryHide">Hide ›</button></h2>' +
       '<div class="sub">Switch things on and off to see what your TV can show. Only you see these changes.<span class="turn">📱 Turn your phone sideways to see it like a TV.</span></div><div class="body">' +
       sw('ad', 'Club communications beside the sheets', 'Club messages and announcements. Off: the sheets fill the screen.') +
-      sw('logos', 'Sponsor logos on the sheets', 'One big logo or two smaller ones on each sheet.') +
+      
       '<div class="hd">Your houses</div>' +
-      sw('houses', 'Sponsor houses', 'Each sheet in your own colours, or the sponsor\'s own house design.') +
+      
       '<div class="chips" data-grp="place"><span>The time and the draw</span><button type="button" data-v="box">Box in the middle</button><button type="button" data-v="top">Bar across the top</button></div>' +
+      '<div class="chips" data-grp="sheets"><span>Sheets</span><button type="button" data-v="4">4</button><button type="button" data-v="6" class="on">6</button><button type="button" data-v="8">8</button></div>' +
       '<div class="chips" data-grp="hs"><span>How much of each house</span><button type="button" data-v="50">Half</button><button type="button" data-v="75">Three quarters</button><button type="button" data-v="100">Whole</button></div>' +
+      '<div class="chips" data-grp="letters"><span>Sheet labels</span><button type="button" data-v="0" class="on">Numbers</button><button type="button" data-v="1">Letters</button></div>' +
+      sw('times', 'Game times', 'Show game start times.') +
+      '<div class="chips" data-grp="timesSide"><span>Times position</span><button type="button" data-v="left" class="on">Left</button><button type="button" data-v="right">Right</button></div>' +
+      sw('dark', 'Dark mode', 'Dark screen for signage.') +
+      '<div class="hd">Curling Club Manager</div>' +
+      '<input id="ccmUrl" placeholder="CCM screen URL" style="width:100%;padding:6px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:#fff;margin:4px 0">' +
+      '<input id="ccmDate" type="date" style="width:100%;padding:6px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:#fff;margin:4px 0">' +
+      '<button id="ccmFetch" class="nx" type="button">Load schedule</button>' +
       '<div class="hd">Holidays</div><span style="display:block;color:rgba(240,244,248,.66);font-size:13px">Each one comes on by itself around its date. Switch one on to see it now.</span>' +
       '<div class="hol">' + TRY_THEMES.map(function(t){ return '<div class="row' + (TRYO.theme === t[0] ? ' on' : '') + '" data-th="' + t[0] + '" role="switch" tabindex="0"><div class="t"><b>' + t[1] + '</b></div><i class="sw"></i></div>'; }).join('') + '</div>' +
       '<span class="more">…and more: Halloween, Remembrance Day, Valentine\'s Day, St. Patrick\'s Day, Easter, Victoria Day and Canada Day.</span>' +
       sw('pop', 'Characters peeking out', 'Now and then, a holiday character peeks out from the edge.') +
-      '<div class="hd">The next draw</div><span style="display:block;color:rgba(240,244,248,.66);font-size:13px">Your TV switches to the next draw by itself, 30 minutes before it starts. Nobody has to touch it.</span>' +
-      '<button class="nx" type="button" id="tryNext">⏭ Show the next draw</button>' +
+
+
       '</div><div class="foot"></div>';
+    p.classList.add('hid');
     document.body.appendChild(p);
     // Dec 18 (Yuri): point at a sponsor house and say clubs can upload their own
     var call = document.createElement('div'); call.className = 'trycall';
@@ -1034,13 +1071,20 @@ if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { docu
       call.classList.add('on');
     };
     setInterval(placeCall, 700); window.addEventListener('resize', placeCall);
-    var tab = document.createElement('button'); tab.type = 'button'; tab.className = 'trytab'; tab.textContent = 'Try it'; document.body.appendChild(tab);
+
     var redraw = function(){ if (!raw) return; live = tryView(raw); lastKey = ''; render(); };
     var paint = function(){
       [].forEach.call(p.querySelectorAll('[data-k]'), function(r){ r.classList.toggle('on', !!TRYO[r.dataset.k]); r.setAttribute('aria-checked', !!TRYO[r.dataset.k]); });
       [].forEach.call(p.querySelectorAll('[data-th]'), function(r){ r.classList.toggle('on', TRYO.theme === r.dataset.th); r.setAttribute('aria-checked', TRYO.theme === r.dataset.th); });
-      $('tryNext').textContent = TRYO.next ? '⏮ Back to this draw' : '⏭ Show the next draw';
+      var tn = $('tryNext'); if (tn) tn.textContent = TRYO.next ? '⏮ Back to this draw' : '⏭ Show the next draw';
       [].forEach.call(p.querySelectorAll('.chips button'), function(b){ var g = b.parentNode.dataset.grp; b.classList.toggle('on', String(TRYO[g]) === b.dataset.v); });
+      document.body.classList.toggle('dark', TRYO.dark === true || TRYO.dark === '1' || TRYO.dark === 'true');
+      document.getElementById('stage').classList.toggle('right', TRYO.timesSide === 'right');
+      var tc = document.getElementById('timescol');
+      if (tc) { tc.style.display = (TRYO.times === true || TRYO.times === '1' || TRYO.times === 'true') ? '' : 'none';
+        tc.innerHTML = '';
+      }
+      try { localStorage.setItem('tryo', JSON.stringify(TRYO)); } catch(e) {}
     };
     p.addEventListener('click', function(e){ var b = e.target.closest('.chips button'); if (!b) return; var g = b.parentNode.dataset.grp; TRYO[g] = g === 'hs' ? Number(b.dataset.v) : b.dataset.v; paint(); redraw(); });
     paint();
@@ -1051,13 +1095,11 @@ if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { docu
     };
     p.addEventListener('click', function(e){ var r = e.target.closest('[data-k],[data-th]'); if (r) flip(r); });
     p.addEventListener('keydown', function(e){ var r = e.target.closest('[data-k],[data-th]'); if (r && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); flip(r); } });
-    $('tryNext').addEventListener('click', function(){ TRYO.next = !TRYO.next; paint(); redraw(); });
-    $('tryHide').addEventListener('click', function(){ p.classList.add('hid'); tab.classList.add('on'); });
-    tab.addEventListener('click', function(){ p.classList.remove('hid'); tab.classList.remove('on'); });
-    // Full screen and Close, as on the preview
-    $('pvClose').textContent = '✕ Close';
+    if ($('tryNext')) $('tryNext').addEventListener('click', function(){ TRYO.next = !TRYO.next; paint(); redraw(); });
+    $('tryHide').addEventListener('click', function(){ p.classList.add('hid'); });
+    // Full screen only
     var tT = null, tShow = function(ms){ $('pvBtns').classList.add('on'); clearTimeout(tT); tT = setTimeout(function(){ $('pvBtns').classList.remove('on'); }, ms || 4000); };
-    var tLabel = function(){ $('pvFull').textContent = document.fullscreenElement ? '⛶ Exit full screen' : '⛶ Full screen'; };
+    var tLabel = function(){ $('pvFull').textContent = document.fullscreenElement ? '✕' : '⛶'; };
     document.addEventListener('mousemove', function(){ tShow(3000); });
     document.addEventListener('click', function(e){ if (!e.target.closest('#pvBtns')) tShow(5000); });
     document.addEventListener('fullscreenchange', tLabel);
@@ -1065,11 +1107,6 @@ if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { docu
       if (document.fullscreenElement) document.exitFullscreen().catch(function(){});
       else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function(){});
       tShow(2500);
-    });
-    $('pvClose').addEventListener('click', function(){
-      if (document.fullscreenElement) document.exitFullscreen().catch(function(){});
-      window.close();
-      setTimeout(function(){ location.href = '/'; }, 300);   // a tab the browser won't close goes back to icesheets.ca
     });
     tShow(8000);
   })();
