@@ -219,7 +219,7 @@ static esp_err_t api_handler(httpd_req_t *req) {
       std::string csrf_token = s_editor->web_config().csrf_token(now);
       if (!csrf_token.empty()) {
         std::string cookie = "csrf_token=" + csrf_token + "; Path=/; Max-Age=" +
-                             std::to_string(static_cast<long>(SESSION_SECONDS)) + "; SameSite=Lax";
+                             std::to_string(static_cast<long>(SESSION_SECONDS)) + "; SameSite=Strict";
         page.extra_headers.emplace_back("Set-Cookie", cookie);
       }
     }
