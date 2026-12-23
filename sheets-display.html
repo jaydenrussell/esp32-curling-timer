@@ -959,7 +959,7 @@ var popKey = '', popTimer = null;
   }
   // last known answer first — a TV with no internet still shows last week's sheets
   try { var cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); if (cached && cached.house) { raw = cached; live = TRY ? tryView(cached) : cached; render(); } } catch(e){}
-  if (TRY && !raw) { raw = { house: { ring12:'#1f5fbf', ring4:'#c8102e', ice:'#ffffff' }, serverTime: new Date().toISOString(), sheetLabels: ['1','2','3','4','5','6'], paused: false }; live = tryView(raw); render(); }
+  if (TRY && !raw) { var _n = (typeof TRYO !== 'undefined' ? (Number(TRYO.sheets) || 6) : 6); var _lbl = TRYO.letters === '1' ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').slice(0,_n) : Array.from({length:_n}, function(_,i){ return String(i+1); }); raw = { house: { ring12:'#1f5fbf', ring4:'#c8102e', ice:'#ffffff' }, serverTime: new Date().toISOString(), sheetLabels: _lbl, paused: false }; live = tryView(raw); render(); }
   var _gear = document.getElementById('gearTop'); if (_gear) _gear.addEventListener('click', function(){ var t = document.getElementById('try'); if (t) t.classList.toggle('hid'); });
   fetchLive();
   setInterval(pollVersion, 5000);
@@ -1128,7 +1128,7 @@ window.addEventListener('beforeunload', function(){ try { localStorage.setItem('
     p.addEventListener('click', function(e){ var r = e.target.closest('[data-k],[data-th]'); if (r) flip(r); });
     p.addEventListener('keydown', function(e){ var r = e.target.closest('[data-k],[data-th]'); if (r && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); flip(r); } });
     if ($('tryNext')) $('tryNext').addEventListener('click', function(){ TRYO.next = !TRYO.next; paint(); redraw(); });
-    $('tryHide').addEventListener('click', function(){ p.classList.add('hid'); });
+    $('tryHide').addEventListener('click', function(){ try { localStorage.setItem('tryo', JSON.stringify(TRYO)); } catch(e){} try { var u = (document.getElementById('ccmUrl')||{}).value; if (u) localStorage.setItem('ccmUrl', u); } catch(e){} p.classList.add('hid'); });
     // Full screen only
     var tT = null, tShow = function(ms){ $('pvBtns').classList.add('on'); clearTimeout(tT); tT = setTimeout(function(){ $('pvBtns').classList.remove('on'); }, ms || 4000); };
     var tLabel = function(){ $('pvFull').textContent = document.fullscreenElement ? '✕' : '⛶'; };

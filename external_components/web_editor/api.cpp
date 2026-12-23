@@ -455,7 +455,7 @@ ApiResponse PiTimerApi::get_settings() {
   model_into_json(doc, model);
   doc["version"] = version;
   ApiResponse resp = from_document(doc);
-  resp.extra_headers.emplace_back("ETag", "\\"" + version + "\\"");
+  resp.extra_headers.emplace_back("ETag", std::string("\"") + version + "\"");
   return resp;
 }
 
@@ -527,7 +527,7 @@ ApiResponse PiTimerApi::get_raw() {
   doc["version"] = version;
   doc["text"] = text;
   ApiResponse resp = from_document(doc);
-  resp.extra_headers.emplace_back("ETag", "\\"" + version + "\\"");
+  resp.extra_headers.emplace_back("ETag", std::string("\"") + version + "\"");
   return resp;
 }
 
