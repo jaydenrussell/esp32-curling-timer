@@ -234,6 +234,18 @@ time:
     on_time_sync:
       then:
         - logger.log: "Time synchronized"
+    # Degraded mode: if NTP never syncs, the device keeps running on its
+    # (unset) clock; log a warning so operators can detect the condition.
+    on_time:
+      - cron: "0 */6 * * *"
+        then:
+          - if:
+              condition:
+                lambda: 'return !id(sntp_time).now().is_valid();'
+              then:
+                - logger.log:
+                    level: WARN
+                    format: "NTP not synced; running in degraded time mode"
 
 # ---------------------------------------------------------------------
 # Add-on UART0 on the Hat2-Bus — GPIO37 TX / GPIO38 RX (pins 5 / 4).
@@ -289,7 +301,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.220-webui
+      ref: v2026.12.221-webui
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
