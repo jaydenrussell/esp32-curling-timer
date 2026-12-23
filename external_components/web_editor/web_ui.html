@@ -832,7 +832,7 @@ button.addon-redetect[hidden] { display: none !important; }
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <label for="password">Password</label>
   <input id="password" type="password" autocomplete="current-password" required>
-  <input id="username" type="hidden" value="curling" autocomplete="username" tabindex="-1">
+  <input id="username" type="hidden" name="username" value="curling" autocomplete="username" tabindex="-1">
   <div class="muted small" style="margin-top:8px">Forgot your password? Hold the onboard button (GPIO45) for 10 seconds at boot to factory-reset the device, then set a new password here.</div>
   <div id="login-error" class="banner bad hidden"></div>
   <button class="btn primary" type="submit">Log in</button>
@@ -841,7 +841,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <form id="setup-form" class="card hidden">
   <h2>Curling Timer <span class="version">{{version}}</span></h2>
   <p>Factory reset detected — set a new web editor password. The username is fixed as "curling" and is not used for access control.</p>
-  <input id="setup-username" type="hidden" value="curling" autocomplete="username" tabindex="-1" required>
+  <input id="setup-username" type="hidden" name="username" value="curling" autocomplete="username" tabindex="-1" required>
   <label for="setup-password">New password (min 6 characters)</label>
   <input id="setup-password" type="password" autocomplete="new-password" required>
   <div id="setup-error" class="banner bad hidden"></div>
@@ -2952,7 +2952,7 @@ function secondsNow() {
 }
 
 // Cached DOM refs refreshed lazily to avoid repeated getElementById/querySelector.
-let _tickBox = null, _tickFt = null, _tickBar = null, _tickBands = null, _tickDivs = null;
+let _tickBox = null, _tickFt = null, _tickBar = null, _tickMirrorCd = null, _tickBands = null, _tickDivs = null;
 function tick() {
   const s = state.status;
   if (!_tickBox) _tickBox = document.getElementById('countdown');
@@ -4715,14 +4715,14 @@ $('save').addEventListener('click', async () => {
         // Server didn't return a version (e.g. older firmware). Fall back to
         // the version cached from a previous successful load so the save can
         // proceed; a 409 conflict will trigger a reload and retry.
-        if (!state.model) state.model = {};
+        if (!state.model) state.model = result.data;
         state.model.version = state.modelVersion;
         showMessage('Warning: server did not return a version; using cached version.', 'warn');
       } else {
         // No version from server and no cached version. Generate a
         // client-side version so the save can proceed; a 409 conflict will
         // trigger a reload and retry with the server's version.
-        if (!state.model) state.model = {};
+        if (!state.model) state.model = result.data;
         state.model.version = 'client-' + Date.now().toString(36);
         state.modelVersion = state.model.version;
         showMessage('Warning: no version from server; saving with client-generated version.', 'warn');
