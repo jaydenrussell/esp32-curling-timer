@@ -5,25 +5,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Curling Sheets — Live</title>
 <meta name="theme-color" content="#07182a">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
 <style>
 :root{
   --ice:#f4f5f7; --ink:#1e2a38; --ink2:rgba(30,42,56,0.55); --line:rgba(30,42,56,0.14);
   --num:rgba(30,42,56,0.22); --pill:#1e2a38; --pill-ink:#ffffff; --accent:#29abe2; --tick:#c8102e;
   --ring12:#1f5fbf; --ring4:#c8102e; --house-ice:#ffffff;
-  --cols:4;
+  --cols:4; --bg:#f4f5f7; --house-show:50; --muted:.55;
+}
+body.dark{
+  --ice:#1e2a38; --ink:#f0f4f8; --ink2:rgba(240,244,248,0.6); --line:rgba(255,255,255,0.10);
+  --num:rgba(240,244,248,0.22); --pill:rgba(0,0,0,0.5); --pill-ink:#f0f4f8; --tick:#29abe2;
+  --bg:#1e2a38;
 }
 *{margin:0;padding:0;box-sizing:border-box}
-html,body{height:100%;overflow:hidden;background:var(--ice);color:var(--ink);font-family:'Open Sans',Segoe UI,Arial,sans-serif}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Open Sans',Segoe UI,Arial,sans-serif;transition:background .3s,color .3s}
 body{display:flex;flex-direction:column}
+.topbar{flex:none;height:7vh;background:var(--pill);color:var(--pill-ink);display:flex;align-items:center;gap:1.6vw;padding:0 1.6vw;font-family:Montserrat,sans-serif;position:relative;z-index:5;box-shadow:0 .4vh 1.2vh rgba(0,0,0,.18);white-space:nowrap;overflow:hidden}
+.topbar .tbdate{font-weight:800;font-size:2.2vh;letter-spacing:.06em;color:var(--accent)}
+.topbar .tbname{flex:1;min-width:0;font-weight:900;font-size:2.6vh;text-align:center;overflow:hidden;text-overflow:ellipsis}
+.topbar .tbtime{font-weight:900;font-size:3.4vh;font-variant-numeric:tabular-nums}
+.topbar .tbtag{display:inline-flex;align-items:center;gap:.5em;padding:.3em .8em;border-radius:99px;font-size:1.6vh;font-weight:900;letter-spacing:.12em;background:#b3122a;color:#fff}
 .stage{flex:1;display:flex;min-height:0;position:relative}
 .sheets{flex:1;position:relative;display:flex;min-width:0;min-height:0}
 main{flex:1;display:grid;grid-template-columns:repeat(var(--cols),1fr);min-height:0;min-width:0;gap:0}
 .sheet{position:relative;display:flex;flex-direction:column;align-items:center;border-right:2px solid var(--line);overflow:hidden;padding:0 .6vw}
 .sheet:last-child{border-right:0}
-.house{width:min(100%,46vh);height:auto;aspect-ratio:2/1;flex:none;display:block}
+.house{width:min(100%,40vh);height:auto;aspect-ratio:2/1;flex:none;display:block}
 .house.top{margin-top:0}
 .house.bot{margin-top:auto}
+/* house show: 50/75/100 */
+body.hs75 .house{aspect-ratio:4/3;width:min(100%,32vh)}
+body.hs100 .house{aspect-ratio:1/1;width:min(100%,26vh)}
 .mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;width:100%;min-height:0;padding:1.5vh 0 1vh}
 .num{font-family:Montserrat,sans-serif;font-weight:900;font-size:7vh;line-height:1;color:var(--num);letter-spacing:.02em;height:9vh;display:flex;align-items:center;flex:none}
 .dname{font-family:Montserrat,sans-serif;font-weight:800;font-size:2.2vh;line-height:1.2;text-transform:uppercase;text-align:center;letter-spacing:.04em;height:9vh;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;width:100%}
@@ -36,28 +49,56 @@ main{flex:1;display:grid;grid-template-columns:repeat(var(--cols),1fr);min-heigh
 .vs{font-size:1.5vh;letter-spacing:.4em;color:var(--accent);font-weight:800}
 .logos{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.4vh;width:100%;min-height:0;padding:1vh 0}
 .logos img{max-width:78%;max-height:11vh;object-fit:contain;background:#fff;border-radius:.6vh;padding:.6vh 1vh}
-.clock{position:absolute;top:1.4vh;left:50%;transform:translateX(-50%);background:var(--pill);color:var(--pill-ink);border-radius:1.2vh;padding:.7vh 2.2vw;text-align:center;box-shadow:0 .6vh 2vh rgba(0,0,0,.25);z-index:5;font-variant-numeric:tabular-nums;white-space:nowrap}
-.clock .date{font-family:Montserrat,sans-serif;font-weight:800;font-size:1.9vh;letter-spacing:.06em;color:var(--accent)}
-.clock .time{font-family:Montserrat,sans-serif;font-weight:900;font-size:3.6vh;line-height:1.1}
+/* times column on left */
+.timescol{flex:none;width:9vw;min-width:90px;background:var(--pill);color:var(--pill-ink);display:flex;flex-direction:column;padding:1vh .6vw;gap:.6vh;font-family:Montserrat,sans-serif}
+.timescol .trow{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;border-bottom:1px solid var(--line)}
+.timescol .trow:last-child{border-bottom:0}
+.timescol .ttime{font-weight:900;font-size:2.4vh;font-variant-numeric:tabular-nums}
+.timescol .tsheet{font-weight:700;font-size:1.4vh;opacity:.7}
 footer{flex:none;height:5.6vh;overflow:hidden;background:#1e2a38;position:relative}
 .tick{position:absolute;white-space:nowrap;top:0;line-height:5.6vh;font-family:Montserrat,sans-serif;font-weight:900;font-size:3.4vh;color:#fff;font-variant-numeric:tabular-nums;will-change:transform;animation:tick linear infinite}
 @keyframes tick{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}
-.paused{position:fixed;top:0;right:0;bottom:0;left:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:2.4vh;text-align:center;background:var(--ice);color:var(--ink);z-index:20;padding:6vh}
+.paused{position:fixed;top:0;right:0;bottom:0;left:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:2.4vh;text-align:center;background:var(--bg);color:var(--ink);z-index:20;padding:6vh}
 body.is-paused .paused{display:flex}
 .paused .big{font-family:Montserrat,sans-serif;font-weight:900;font-size:5vh;letter-spacing:.04em}
 .paused .txt{font-size:2.6vh;color:var(--ink2);font-weight:600;max-width:60vw;line-height:1.4}
-.controls{position:fixed;bottom:8px;right:8px;z-index:30;display:flex;gap:8px}
+/* snow particles */
+#fx{position:fixed;top:0;right:0;bottom:0;left:0;pointer-events:none;overflow:hidden;z-index:3}
+#fx span{position:absolute;top:-8vh;font-size:3vh;line-height:1;opacity:.85;animation:fall linear infinite;will-change:transform}
+@keyframes fall{0%{transform:translate3d(0,0,0) rotate(0)}50%{transform:translate3d(3vw,55vh,0) rotate(180deg)}100%{transform:translate3d(-2vw,112vh,0) rotate(360deg)}}
+body.t-snow #fx span{color:#9cc8f0}
+/* notifications */
+.notify{position:fixed;bottom:7vh;right:12px;width:280px;max-height:40vh;overflow:auto;z-index:25;background:rgba(14,24,36,.9);color:#f0f4f8;border:1.5px solid rgba(41,171,226,.5);border-radius:12px;padding:10px 12px;font:13px/1.4 'Open Sans',Arial,sans-serif;backdrop-filter:blur(6px)}
+.notify.hid{display:none}
+.notify h4{font:800 13px Montserrat,Arial,sans-serif;margin:0 0 6px;color:#29abe2}
+.notify .nitem{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.07);font-size:13px}
+.notify .nitem:last-child{border-bottom:0}
+.controls{position:fixed;bottom:8px;right:8px;z-index:30;display:flex;gap:8px;flex-wrap:wrap}
 .controls button{font:700 13px 'Open Sans',Arial,sans-serif;color:#fff;background:rgba(10,22,40,.88);border:1.5px solid rgba(41,171,226,.8);border-radius:10px;padding:8px 14px;cursor:pointer}
+.panel{position:fixed;top:8vh;right:12px;width:320px;max-height:84vh;overflow:auto;z-index:40;background:rgba(14,24,36,.94);color:#f0f4f8;border:1.5px solid rgba(41,171,226,.55);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.5);padding:14px 16px;font:14px/1.4 'Open Sans',Arial,sans-serif;backdrop-filter:blur(6px)}
+.panel.hid{display:none}
+.panel h3{font:900 16px Montserrat,Arial,sans-serif;margin:0 0 8px}
+.panel .row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+.panel .row b{font:700 14px Montserrat,Arial,sans-serif}
+.panel .chips{display:flex;gap:6px;flex-wrap:wrap}
+.panel .chips button{border:1.5px solid rgba(255,255,255,.18);background:transparent;color:#f0f4f8;border-radius:20px;padding:5px 10px;font:700 12px Montserrat,Arial,sans-serif;cursor:pointer}
+.panel .chips button.on{border-color:#29abe2;background:rgba(41,171,226,.2)}
+.panel .sw{width:42px;height:24px;border-radius:99px;background:rgba(255,255,255,.18);position:relative;transition:background .2s;cursor:pointer}
+.panel .sw::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s}
+.panel .sw.on{background:#29abe2}
+.panel .sw.on::after{transform:translateX(18px)}
 @media (max-width:768px){
   main{grid-template-columns:1fr !important}
   .sheet{border-right:0;border-bottom:2px solid var(--line)}
   .house{width:min(100%,60vw)}
   .num{font-size:9vh}
   .team{font-size:4vh}
-  .clock{position:static;transform:none;margin:8px auto}
   body{overflow:auto}
   html,body{overflow:auto;height:auto}
   .stage{min-height:60vh}
+  .topbar{height:9vh}
+  .timescol{width:100%;flex-direction:row;min-width:0}
+  .panel{width:calc(100vw - 24px)}
 }
 @media (min-width:769px) and (max-width:1024px){
   main{grid-template-columns:repeat(2,1fr)}
@@ -66,91 +107,187 @@ body.is-paused .paused{display:flex}
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&family=Open+Sans:wght@600;700;800&display=swap" rel="stylesheet">
 </head>
 <body>
-<div class="stage">
+<div class="topbar" id="topbar">
+  <div class="tbdate" id="tbdate"></div>
+  <div class="tbname" id="tbname">Curling Sheets</div>
+  <div class="tbtag">ON THE ICE</div>
+  <div class="tbtime" id="tbtime"></div>
+</div>
+<div class="stage" id="stage">
+  <div class="timescol" id="timescol"></div>
   <div class="sheets">
     <main id="main"></main>
   </div>
 </div>
-<div class="clock" id="clock">
-  <div class="date" id="date"></div>
-  <div class="time" id="time"></div>
-</div>
 <footer id="foot"><div class="tick" id="tick">Welcome to the club — sheets in play. Have a great game!</div></footer>
 <div class="paused" id="paused"><div class="big">ON HOLD</div><div class="txt">IceSheets is paused — please ask at the club office.</div></div>
+<div id="fx"></div>
+<div class="notify" id="notify"><h4>Club communications</h4><div class="nitem">Sheets in play — please stay off the ice.</div><div class="nitem">Kitchen open 5–8 pm.</div></div>
 <div class="controls">
+  <button id="panelBtn">⚙ Customize</button>
+  <button id="themeBtn">🌙 Dark</button>
   <button id="fsBtn">⛶ Full screen</button>
-  <button id="tryBtn">Try demo</button>
+</div>
+<div class="panel hid" id="panel">
+  <h3>Customize</h3>
+  <div class="row"><b>Sheets</b><div class="chips" data-grp="sheets"><button data-v="4">4</button><button data-v="6" class="on">6</button><button data-v="8">8</button></div></div>
+  <div class="row"><b>House show</b><div class="chips" data-grp="hs"><button data-v="50" class="on">Half</button><button data-v="75">¾</button><button data-v="100">Whole</button></div></div>
+  <div class="row"><b>Sponsor houses</b><div class="sw on" data-k="houses" role="switch" tabindex="0"></div></div>
+  <div class="row"><b>Sponsor logos</b><div class="sw on" data-k="logos" role="switch" tabindex="0"></div></div>
+  <div class="row"><b>Game times column</b><div class="sw on" data-k="times" role="switch" tabindex="0"></div></div>
+  <div class="row"><b>Mute house contrast</b><div class="sw on" data-k="muted" role="switch" tabindex="0"></div></div>
+  <div class="row"><b>Clock place</b><div class="chips" data-grp="place"><button data-v="box" class="on">Box</button><button data-v="top">Top bar</button></div></div>
+  <div class="row"><b>Holiday theme</b><div class="chips" data-grp="theme"><button data-v="" class="on">None</button><button data-v="snow">Snow</button><button data-v="thanksgiving">Thanks</button></div></div>
+  <div class="row"><b>Club communications</b><div class="sw on" data-k="messages" role="switch" tabindex="0"></div></div>
 </div>
 <script>
-const SHEETS = ['1','2','3','4','5','6'];
 const HOUSES = {
   '1': {ring12:'#1f5fbf',ring4:'#c8102e'},
   '2': {ring12:'#0b7a3b',ring4:'#e0a800'},
+  '3': {ring12:'#7c3aed',ring4:'#f59e0b'},
+  '4': {ring12:'#0891b2',ring4:'#dc2626'},
+  '5': {ring12:'#be123c',ring4:'#1d4ed8'},
+  '6': {ring12:'#15803d',ring4:'#b45309'},
+  '7': {ring12:'#4338ca',ring4:'#ea580c'},
+  '8': {ring12:'#0f766e',ring4:'#9333ea'},
 };
+const STATE = { sheets:6, hs:50, houses:true, logos:true, times:true, muted:true, place:'box', theme:'', messages:true };
+function labels(){ return Array.from({length:STATE.sheets},(_,i)=>String(i+1)); }
 function houseSvg(h){
   const r12 = (h&&h.ring12)||'#1f5fbf', r4=(h&&h.ring4)||'#c8102e', ice=(h&&h.ice)||'#ffffff';
-  return `<svg viewBox="0 0 200 100" preserveAspectRatio="none"><ellipse cx="100" cy="50" rx="98" ry="48" fill="${ice}" stroke="#c9d3df" stroke-width="2"/><ellipse cx="100" cy="50" rx="70" ry="34" fill="${r12}" opacity=".85"/><ellipse cx="100" cy="50" rx="42" ry="20" fill="${ice}"/><ellipse cx="100" cy="50" rx="18" ry="9" fill="${r4}"/></svg>`;
+  const op = STATE.muted ? '0.55' : '0.9';
+  return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"><circle cx="50" cy="50" r="48" fill="${ice}" stroke="#c9d3df" stroke-width="2"/><circle cx="50" cy="50" r="34" fill="${r12}" opacity="${op}"/><circle cx="50" cy="50" r="20" fill="${ice}"/><circle cx="50" cy="50" r="9" fill="${r4}" opacity="${op}"/></svg>`;
+}
+function applyState(){
+  document.body.classList.toggle('hs75', STATE.hs===75);
+  document.body.classList.toggle('hs100', STATE.hs===100);
+  document.documentElement.style.setProperty('--cols', STATE.sheets);
+  document.getElementById('timescol').style.display = STATE.times ? '' : 'none';
+  document.body.classList.toggle('tb', STATE.place==='top');
+  document.body.classList.remove('t-snow','t-thanksgiving');
+  if(STATE.theme==='snow') document.body.classList.add('t-snow');
+  if(STATE.theme==='thanksgiving') document.body.classList.add('t-thanksgiving');
 }
 function renderSheets(data){
   const main = document.getElementById('main');
   main.innerHTML = '';
-  const cols = data && data.cols ? data.cols : SHEETS.length;
-  document.documentElement.style.setProperty('--cols', cols);
-  const labels = (data && data.sheetLabels) || SHEETS;
+  const labels = labels();
   const current = data && data.current;
   const games = (current && current.games) || [];
   const gameBySheet = {};
   games.forEach(g=>{ gameBySheet[g.sheet]=g; });
+  const tag = document.querySelector('.tbtag');
+  if(current){ tag.textContent='ON THE ICE'; tag.style.background='#b3122a'; }
+  else { tag.textContent='NEXT'; tag.style.background='#29abe2'; }
+  document.getElementById('tbname').textContent = current ? (current.name||'The draw') : ((data&&data.next&&data.next.name)||'Curling Sheets');
+  // times column
+  const tc = document.getElementById('timescol');
+  tc.innerHTML = '';
   labels.forEach(lb=>{
     const g = gameBySheet[lb];
-    const h = (data && data.sheetHouses && data.sheetHouses[lb]) || HOUSES[lb];
+    const row = document.createElement('div');
+    row.className='trow';
+    row.innerHTML = `<div class="ttime">${g ? (g.time||'') : ''}</div><div class="tsheet">Sheet ${lb}</div>`;
+    tc.appendChild(row);
+  });
+  labels.forEach(lb=>{
+    const g = gameBySheet[lb];
+    const h = STATE.houses ? (HOUSES[lb]||HOUSES['1']) : {ring12:'#b0b0b0',ring4:'#909090',ice:'#e8e8e8'};
     const sh = document.createElement('div');
     sh.className='sheet';
     let teamsHtml = '';
     if(g){ teamsHtml = `<div class="teams"><div class="team">${g.a||''}</div><div class="vs">vs</div><div class="team">${g.b||''}</div></div>`; }
     else { teamsHtml = `<div class="teams noteams"><div class="team">&nbsp;</div><div class="vs">vs</div><div class="team">&nbsp;</div></div>`; }
+    let logosHtml = '';
+    if(STATE.logos){ logosHtml = `<div class="logos"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='40'%3E%3Crect width='80' height='40' rx='6' fill='%23ffffff' stroke='%23ccc'/%3E%3Ctext x='40' y='24' font-size='12' text-anchor='middle' fill='%23333'%3ESponsor%3C/text%3E%3C/svg%3E" alt="sponsor"></div>`; }
     sh.innerHTML = `
       <div class="house top">${houseSvg(h)}</div>
       <div class="mid">
         <div class="num">${lb}</div>
         <div class="dname${current?'':' next'}">${current?`<span>${current.name||'The draw'}</span>`:`<span class="next"><b>Next</b>${(data&&data.next&&data.next.name)||'—'}</span>`}</div>
         ${teamsHtml}
+        ${logosHtml}
       </div>
       <div class="house bot">${houseSvg(h)}</div>
     `;
     main.appendChild(sh);
   });
   if(data && data.paused){ document.body.classList.add('is-paused'); } else { document.body.classList.remove('is-paused'); }
+  applyState();
 }
 function tickClock(){
   const d = new Date();
   const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  document.getElementById('date').textContent = days[d.getDay()]+' · '+months[d.getMonth()]+' '+d.getDate();
+  document.getElementById('tbdate').textContent = days[d.getDay()]+' · '+months[d.getMonth()]+' '+d.getDate();
   let h = d.getHours(); const h12 = h%12||12;
   const mm = (d.getMinutes()<10?'0':'')+d.getMinutes();
-  document.getElementById('time').textContent = h12+':'+mm+(h>=12?' PM':' AM');
+  document.getElementById('tbtime').textContent = h12+':'+mm+(h>=12?' PM':' AM');
 }
 setInterval(tickClock,1000); tickClock();
 
-// Demo data
 const DEMO = {
-  cols:6, sheetLabels:SHEETS,
   current:{ name:"Thursday Men's League", games:[
-    {sheet:'1',a:'Bouchard',b:'Wright'},{sheet:'2',a:'Fraser',b:'Kowalski'},
-    {sheet:'3',a:'Wilson',b:'Roy'},{sheet:'4',a:'Campbell',b:'Dubois'},
-    {sheet:'5',a:'Murphy',b:'Lee'},{sheet:'6',a:'Martin',b:'Clarke'}]},
-  sheetHouses:HOUSES, paused:false
+    {sheet:'1',a:'Bouchard',b:'Wright',time:'7:00'},{sheet:'2',a:'Fraser',b:'Kowalski',time:'7:00'},
+    {sheet:'3',a:'Wilson',b:'Roy',time:'7:15'},{sheet:'4',a:'Campbell',b:'Dubois',time:'7:15'},
+    {sheet:'5',a:'Murphy',b:'Lee',time:'7:30'},{sheet:'6',a:'Martin',b:'Clarke',time:'7:30'}]},
+  paused:false
 };
 renderSheets(DEMO);
 
-// Fullscreen
 document.getElementById('fsBtn').addEventListener('click',()=>{
   if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen();
 });
-document.getElementById('tryBtn').addEventListener('click',()=>{ renderSheets(DEMO); });
+const themeBtn = document.getElementById('themeBtn');
+themeBtn.addEventListener('click',()=>{
+  document.body.classList.toggle('dark');
+  themeBtn.textContent = document.body.classList.contains('dark') ? '☀️ Light' : '🌙 Dark';
+});
+if(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches){
+  document.body.classList.add('dark'); themeBtn.textContent='☀️ Light';
+}
+// panel
+const panel = document.getElementById('panel');
+document.getElementById('panelBtn').addEventListener('click',()=>{ panel.classList.toggle('hid'); });
+panel.querySelectorAll('[data-grp]').forEach(g=>{
+  g.querySelectorAll('button').forEach(b=>{
+    b.addEventListener('click',()=>{
+      g.querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+      b.classList.add('on');
+      const grp=g.dataset.grp;
+      if(grp==='sheets') STATE.sheets=Number(b.dataset.v);
+      if(grp==='hs') STATE.hs=Number(b.dataset.v);
+      renderSheets(DEMO);
+    });
+  });
+});
+panel.querySelectorAll('.sw').forEach(sw=>{
+  sw.addEventListener('click',()=>{
+    sw.classList.toggle('on');
+    const k=sw.dataset.k;
+    STATE[k]=sw.classList.contains('on');
+    if(k==='messages') document.getElementById('notify').classList.toggle('hid', !STATE.messages);
+    renderSheets(DEMO);
+  });
+});
+// chip groups place & theme
+panel.querySelectorAll('[data-grp="place"],[data-grp="theme"]').forEach(g=>{
+  g.querySelectorAll('button').forEach(b=>{
+    b.addEventListener('click',()=>{
+      g.querySelectorAll('button').forEach(x=>x.classList.remove('on'));
+      b.classList.add('on');
+      const grp=g.dataset.grp;
+      if(grp==='place') STATE.place=b.dataset.v;
+      if(grp==='theme') STATE.theme=b.dataset.v;
+      renderSheets(DEMO);
+      // snow particles
+      const fx=document.getElementById('fx');
+      fx.innerHTML='';
+      if(STATE.theme==='snow'){ for(let i=0;i<22;i++){ const s=document.createElement('span'); s.textContent='❄'; s.style.left=Math.random()*100+'vw'; s.style.animationDuration=(6+Math.random()*6)+'s'; s.style.animationDelay=Math.random()*6+'s'; fx.appendChild(s);} }
+    });
+  });
+});
 
-// Optional polling: ?api=/club/api/icesheets/live
 const params = new URLSearchParams(location.search);
 const api = params.get('api');
 if(api){
