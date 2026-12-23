@@ -454,7 +454,9 @@ ApiResponse PiTimerApi::get_settings() {
   JsonDocument doc;
   model_into_json(doc, model);
   doc["version"] = version;
-  return from_document(doc);
+  ApiResponse resp = from_document(doc);
+  resp.extra_headers.emplace_back("ETag", "\\"" + version + "\\"");
+  return resp;
 }
 
 // Append the automatic-backup result of the save that just happened. A
@@ -524,7 +526,9 @@ ApiResponse PiTimerApi::get_raw() {
   JsonDocument doc;
   doc["version"] = version;
   doc["text"] = text;
-  return from_document(doc);
+  ApiResponse resp = from_document(doc);
+  resp.extra_headers.emplace_back("ETag", "\\"" + version + "\\"");
+  return resp;
 }
 
 ApiResponse PiTimerApi::put_raw(JsonObjectConst data) {

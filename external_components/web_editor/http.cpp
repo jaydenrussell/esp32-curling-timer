@@ -143,6 +143,24 @@ static const char *cache_control_for(httpd_req_t *req, const std::string &path) 
 
 static esp_err_t send_response(httpd_req_t *req, const ApiResponse &resp,
                                const std::string &path) {
+  // Conditional GET: if the client sends If-None-Match matching our ETag,
+  // reply 304 Not Modified with no body to save bandwidth.
+  std::string if_none_match;
+  size_t inm_len = httpd_req_get_hdr_value_len(req, "If-None-Match");
+  if (inm_len > 0) {
+    std::vector<char> buf(inm_len + 1);
+    if (httpd_req_get_hdr_value_str(req, "If-None-Match", buf.data(), buf.size()) == ESP_OK)
+      if_none_match.assign(buf.data());
+  }
+  std::string etag;
+  for (const auto &h : resp.extra_headers)
+    if (h.first == "ETag") { etag = h.second; break; }
+  if (!if_none_match.empty() && !etag.empty() && if_none_match == etag && resp.status == 200) {
+    httpd_resp_set_status(req, "304 Not Modified");
+    for (const auto &h : resp.extra_headers)
+      httpd_resp_set_hdr(req, h.first.c_str(), h.second.c_str());
+    return httpd_resp_send(req, nullptr, 0);
+  }
   httpd_resp_set_status(req, status_line(resp.status));
   httpd_resp_set_type(req, resp.content_type.c_str());
   httpd_resp_set_hdr(req, "Cache-Control", cache_control_for(req, path));
