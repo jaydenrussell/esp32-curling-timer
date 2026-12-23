@@ -1,301 +1,1101 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>Curling Sheets — Live</title>
-<meta name="theme-color" content="#07182a">
-<meta name="color-scheme" content="dark light">
+<meta charset="UTF-8">
+<script src="/static/tzfix.js?v=v1.65.5.mwd8skst"></script><!-- Nov 12 2026: MB / AB / BC / NWT keep one time all year -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Curling Sheets</title>
+<!-- ─────────────────────────────────────────────────────────────
+     IceSheets — THE DISPLAY (icesheets.ca/<club>). Grew out of the IceCam
+     module (v3.114, v3.116); this is the only copy since Oct 13, 2026.
+     The page a lounge TV shows: a sheet per column on white ice, half a
+     house at the top and the bottom of each sheet, the sheet number, the
+     draw name, who plays whom, sponsor logos or the club crest in the
+     middle — each of those optional — a small clock, an optional picture
+     panel on the LEFT, an optional ticker along the bottom.
+     claude/FEATURE-icesheets-signage.md.
+
+     Served login-less at /<club>. Reads ONE thing, /<club>/api/icesheets/live,
+     and polls /<club>/api/icesheets/version every 5 s: a changed stamp
+     refetches, a changed app version reloads the page, a full refetch once
+     a minute regardless so the draw in play rolls over on time.
+
+     The TV keeps the last answer in its own browser storage, so if the
+     club's internet drops on a Friday night the sheets stay up and the page
+     quietly catches up when it is back. When the club is on hold the server
+     says so in the same answer and the page shows the paused screen.
+
+     v1.1 (Oct 14): IceCam's colours (cyan, no yellow). Display Control decides
+     what shows (live.show): IceSheets, IceDeck full screen, or the two taking
+     turns — sheetsSec of sheets, deckSec of pictures — except that the sheets
+     stay up from keepSheetsMin before a draw until keepSheetsAfterMin after it starts. "Reload TV" in
+     Display Control changes live.reloadAt; a TV that sees it change reloads.
+
+     The lounge box is on the club LAN WITH internet and never shares a box
+     with live video, so this page may animate freely (the ticker scrolls)
+     and may load a webfont (display=swap — a slow font never blocks it).
+     ───────────────────────────────────────────────────────────── -->
+<link href="/static/fonts/fonts.css?v=v1.65.5.mvicd2co" rel="stylesheet"><!-- v1.18: an ad's words can use the IceDeck lettering -->
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&family=Open+Sans:wght@600;700;800&family=Lora:wght@600;700&display=swap" rel="stylesheet">
 <style>
-:root{
-  --ice:#f4f5f7; --ink:#1e2a38; --ink2:rgba(30,42,56,0.55); --line:rgba(30,42,56,0.14);
-  --num:rgba(30,42,56,0.22); --pill:#1e2a38; --pill-ink:#ffffff; --accent:#29abe2; --tick:#c8102e;
-  --ring12:#1f5fbf; --ring4:#c8102e; --house-ice:#ffffff;
-  --cols:4; --bg:#f4f5f7; --house-show:50; --muted:.55;
-}
-body.dark{
-  --ice:#1e2a38; --ink:#f0f4f8; --ink2:rgba(240,244,248,0.6); --line:rgba(255,255,255,0.10);
-  --num:rgba(240,244,248,0.22); --pill:rgba(0,0,0,0.5); --pill-ink:#f0f4f8; --tick:#29abe2;
-  --bg:#1e2a38;
-}
-*{margin:0;padding:0;box-sizing:border-box}
-html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Open Sans',Segoe UI,Arial,sans-serif;transition:background .3s,color .3s}
-body{display:flex;flex-direction:column}
-.topbar{flex:none;height:7vh;background:var(--pill);color:var(--pill-ink);display:flex;align-items:center;gap:1.6vw;padding:0 1.6vw;font-family:Montserrat,sans-serif;position:relative;z-index:5;box-shadow:0 .4vh 1.2vh rgba(0,0,0,.18);white-space:nowrap;overflow:hidden}
-.topbar .tbdate{font-weight:800;font-size:2.2vh;letter-spacing:.06em;color:var(--accent)}
-.topbar .tbname{flex:1;min-width:0;font-weight:900;font-size:2.6vh;text-align:center;overflow:hidden;text-overflow:ellipsis}
-.topbar .tbtime{font-weight:900;font-size:3.4vh;font-variant-numeric:tabular-nums}
-.topbar .tbtag{display:inline-flex;align-items:center;gap:.5em;padding:.3em .8em;border-radius:99px;font-size:1.6vh;font-weight:900;letter-spacing:.12em;background:#b3122a;color:#fff}
-.stage{flex:1;display:flex;min-height:0;position:relative}
-.sheets{flex:1;position:relative;display:flex;min-width:0;min-height:0}
-main{flex:1;display:grid;grid-template-columns:repeat(var(--cols),1fr);min-height:0;min-width:0;gap:0}
-.sheet{position:relative;display:flex;flex-direction:column;align-items:center;border-right:2px solid var(--line);overflow:hidden;padding:0 .6vw}
-.sheet:last-child{border-right:0}
-.house{width:min(100%,40vh);height:auto;aspect-ratio:2/1;flex:none;display:block}
-.house.top{margin-top:0}
-.house.bot{margin-top:auto}
-/* house show: 50/75/100 */
-body.hs75 .house{aspect-ratio:4/3;width:min(100%,32vh)}
-body.hs100 .house{aspect-ratio:1/1;width:min(100%,26vh)}
-.mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;width:100%;min-height:0;padding:1.5vh 0 1vh}
-.num{font-family:Montserrat,sans-serif;font-weight:900;font-size:7vh;line-height:1;color:var(--num);letter-spacing:.02em;height:9vh;display:flex;align-items:center;flex:none}
-.dname{font-family:Montserrat,sans-serif;font-weight:800;font-size:2.2vh;line-height:1.2;text-transform:uppercase;text-align:center;letter-spacing:.04em;height:9vh;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;width:100%}
-.dname span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
-.dname.next{color:var(--ink2);text-transform:none;letter-spacing:0}
-.dname.next b{color:var(--ink);display:block;text-transform:uppercase;letter-spacing:.04em}
-.teams{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.4vh;width:100%;text-align:center;min-height:13vh;flex:none;margin-top:1vh}
-.team{font-family:Montserrat,sans-serif;font-weight:800;font-size:3vh;line-height:1.15;width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
-.teams.noteams{visibility:hidden}
-.vs{font-size:1.5vh;letter-spacing:.4em;color:var(--accent);font-weight:800}
-.logos{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.4vh;width:100%;min-height:0;padding:1vh 0}
-.logos img{max-width:78%;max-height:11vh;object-fit:contain;background:#fff;border-radius:.6vh;padding:.6vh 1vh}
-/* times column on left */
-.timescol{flex:none;width:9vw;min-width:90px;background:var(--pill);color:var(--pill-ink);display:flex;flex-direction:column;padding:1vh .6vw;gap:.6vh;font-family:Montserrat,sans-serif}
-.timescol .trow{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;border-bottom:1px solid var(--line)}
-.timescol .trow:last-child{border-bottom:0}
-.timescol .ttime{font-weight:900;font-size:2.4vh;font-variant-numeric:tabular-nums}
-.timescol .tsheet{font-weight:700;font-size:1.4vh;opacity:.7}
-footer{flex:none;height:5.6vh;overflow:hidden;background:#1e2a38;position:relative}
-.tick{position:absolute;white-space:nowrap;top:0;line-height:5.6vh;font-family:Montserrat,sans-serif;font-weight:900;font-size:3.4vh;color:#fff;font-variant-numeric:tabular-nums;will-change:transform;animation:tick linear infinite}
-@keyframes tick{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}
-.paused{position:fixed;top:0;right:0;bottom:0;left:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:2.4vh;text-align:center;background:var(--bg);color:var(--ink);z-index:20;padding:6vh}
-body.is-paused .paused{display:flex}
-.paused .big{font-family:Montserrat,sans-serif;font-weight:900;font-size:5vh;letter-spacing:.04em}
-.paused .txt{font-size:2.6vh;color:var(--ink2);font-weight:600;max-width:60vw;line-height:1.4}
-/* snow particles */
-#fx{position:fixed;top:0;right:0;bottom:0;left:0;pointer-events:none;overflow:hidden;z-index:3}
-#fx span{position:absolute;top:-8vh;font-size:3vh;line-height:1;opacity:.85;animation:fall linear infinite;will-change:transform}
-@keyframes fall{0%{transform:translate3d(0,0,0) rotate(0)}50%{transform:translate3d(3vw,55vh,0) rotate(180deg)}100%{transform:translate3d(-2vw,112vh,0) rotate(360deg)}}
-body.t-snow #fx span{color:#9cc8f0}
-/* notifications */
-.notify{position:fixed;bottom:7vh;right:12px;width:280px;max-height:40vh;overflow:auto;z-index:25;background:rgba(14,24,36,.9);color:#f0f4f8;border:1.5px solid rgba(41,171,226,.5);border-radius:12px;padding:10px 12px;font:13px/1.4 'Open Sans',Arial,sans-serif;backdrop-filter:blur(6px)}
-.notify.hid{display:none}
-.notify h4{font:800 13px Montserrat,Arial,sans-serif;margin:0 0 6px;color:#29abe2}
-.notify .nitem{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.07);font-size:13px}
-.notify .nitem:last-child{border-bottom:0}
-.controls{position:fixed;bottom:8px;right:8px;z-index:30;display:flex;gap:8px;flex-wrap:wrap}
-.controls button{font:700 13px 'Open Sans',Arial,sans-serif;color:#fff;background:rgba(10,22,40,.88);border:1.5px solid rgba(41,171,226,.8);border-radius:10px;padding:8px 14px;cursor:pointer}
-.panel{position:fixed;top:8vh;right:12px;width:320px;max-height:84vh;overflow:auto;z-index:40;background:rgba(14,24,36,.94);color:#f0f4f8;border:1.5px solid rgba(41,171,226,.55);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.5);padding:14px 16px;font:14px/1.4 'Open Sans',Arial,sans-serif;backdrop-filter:blur(6px)}
-.panel.hid{display:none}
-.panel h3{font:900 16px Montserrat,Arial,sans-serif;margin:0 0 8px}
-.panel .row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.07)}
-.panel .row b{font:700 14px Montserrat,Arial,sans-serif}
-.panel .chips{display:flex;gap:6px;flex-wrap:wrap}
-.panel .chips button{border:1.5px solid rgba(255,255,255,.18);background:transparent;color:#f0f4f8;border-radius:20px;padding:5px 10px;font:700 12px Montserrat,Arial,sans-serif;cursor:pointer}
-.panel .chips button.on{border-color:#29abe2;background:rgba(41,171,226,.2)}
-.panel .sw{width:42px;height:24px;border-radius:99px;background:rgba(255,255,255,.18);position:relative;transition:background .2s;cursor:pointer}
-.panel .sw::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s}
-.panel .sw.on{background:#29abe2}
-.panel .sw.on::after{transform:translateX(18px)}
-@media (max-width:768px){
-  main{grid-template-columns:1fr !important}
-  .sheet{border-right:0;border-bottom:2px solid var(--line)}
-  .house{width:min(100%,60vw)}
-  .num{font-size:9vh}
-  .team{font-size:4vh}
-  body{overflow:auto}
-  html,body{overflow:auto;height:auto}
-  .stage{min-height:60vh}
-  .topbar{height:9vh}
-  .timescol{width:100%;flex-direction:row;min-width:0}
-  .panel{width:calc(100vw - 24px)}
-}
-@media (min-width:769px) and (max-width:1024px){
-  main{grid-template-columns:repeat(2,1fr)}
-}
+  :root{
+    /* ── the ice ── */
+    --ice:#f4f5f7; --ink:#1e2a38; --ink2:rgba(30,42,56,0.55); --line:rgba(30,42,56,0.14);
+    --num:rgba(30,42,56,0.22); --pill:#1e2a38; --pill-ink:#ffffff; --accent:#29abe2; --tick:#c8102e;
+    --ring12:#1f5fbf; --ring4:#c8102e; --house-ice:#ffffff;
+    --cols:4; --side:0%;
+  }
+  /* ── the dark alternative (Setup → Theme) ── */
+  body.dark{ --ice:#1e2a38; --ink:#f0f4f8; --ink2:rgba(240,244,248,0.6); --line:rgba(255,255,255,0.10);
+    --num:rgba(240,244,248,0.22); --pill:rgba(0,0,0,0.5); --pill-ink:#f0f4f8; --tick:#29abe2 }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:var(--ice);color:var(--ink);font-family:'Open Sans',Segoe UI,Arial,sans-serif;cursor:none}
+  body{display:flex;flex-direction:column}
+  /* a faint frost on the ice — an SVG noise, no image to fetch */
+  body::before{content:'';position:fixed;top:0;right:0;bottom:0;left:0;pointer-events:none;opacity:.55;mix-blend-mode:multiply;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.86 0 0 0 0 0.88 0 0 0 0 0.91 0 0 0 .18 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+  body.dark::before{opacity:.25;mix-blend-mode:screen}
+
+  .stage{flex:1;display:flex;min-height:0;position:relative}
+
+  /* ── the picture panel: slides cross-fade, left or right ── */
+  aside{width:var(--side);flex:none;display:none;position:relative;overflow:hidden;background:#000;border-right:3px solid var(--accent)}
+  body.has-side aside{display:block}
+  body.side-right aside{order:2;border-right:0;border-left:3px solid var(--accent)}
+  body.side-right .sheets{order:1}
+  aside > img{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.2s ease}
+  aside > img.on{opacity:1}
+  aside .isslide{position:absolute;top:0;right:0;bottom:0;left:0;opacity:0;transition:opacity 1.2s ease}
+  aside .isslide.on{opacity:1}
+
+  /* ── IceDeck full screen: over the sheets AND the bottom bar's place. Oct 22 (Yuri: a white line under Bar menu / Club info):
+     it covered only the sheets' part, and the hidden bottom bar left the ice showing under it (and black sides) ── */
+  .deck{position:fixed;top:0;right:0;bottom:0;left:0;z-index:7;background:#000;opacity:0;pointer-events:none;transition:opacity 1s ease}
+  body.on-deck .deck{opacity:1}
+  .deck > img{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity 1.2s ease}
+  .deck > img.on{opacity:1}
+  .deck > iframe{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;border:0;opacity:0;z-index:0;transition:opacity 0s linear 1.2s}   /* v1.47: one per IceDeck screen it takes turns with */
+  .deck > iframe.on{opacity:1;z-index:1;transition:opacity 1.2s ease}   /* v1.47.5 (Yuri: "when it switches it is quick"): the next one fades in over it, like the ads; the old one goes once it is covered */
+  .deck > iframe{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;border:0;background:#000}   /* v1.9: the main TV's IceDeck turn = /<club>/deck/main */
+
+  /* ── holiday themes: a few slow particles, nothing in the way ── */
+  #fx{position:fixed;top:0;right:0;bottom:0;left:0;pointer-events:none;overflow:hidden;z-index:3;contain:strict}
+  /* v1.3: holiday characters peek out from the edge of the sheets for about a second */
+  #pop{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;overflow:hidden;z-index:4}
+  .peek{position:absolute;width:19vh;height:19vh}
+  .peek .in{width:100%;height:100%;transform:translateY(105%);animation:peek 2.2s cubic-bezier(.3,.7,.3,1) forwards}
+  .peek .in svg{width:100%;height:100%;display:block;filter:drop-shadow(0 .6vh 1vh rgba(0,0,0,.25))}
+  @keyframes peek{0%{transform:translateY(105%) rotate(0)}22%{transform:translateY(14%) rotate(-4deg)}32%{transform:translateY(20%) rotate(3deg)}
+    44%{transform:translateY(16%) rotate(-2deg)}62%{transform:translateY(18%) rotate(0)}100%{transform:translateY(105%) rotate(0)}}
+  /* Nov 24 (Yuri: "the snowflakes jitter" on a club's box): no CSS filter on the falling items. A filter is redrawn by the
+     TV box's graphics chip on every frame for every flake (22 blurs, 60 times a second); a text-shadow is drawn once.
+     They also fall a bit faster: very slow movement looks like it stutters on a TV. */
+  #fx span{position:absolute;top:-8vh;font-size:3vh;line-height:1;opacity:.85;animation:fall linear infinite;will-change:transform;text-shadow:0 2px 3px rgba(0,0,0,.15);backface-visibility:hidden}
+  /* Nov 11 (Yuri): nothing falls over the bottom message bar */
+  body.has-ticker #fx{bottom:var(--tkH,5.6vh)}
+  @keyframes fall{0%{transform:translate3d(0,0,0) rotate(0)}50%{transform:translate3d(3vw,55vh,0) rotate(180deg)}100%{transform:translate3d(-2vw,112vh,0) rotate(360deg)}}
+  body.t-snow #fx span{color:#9cc8f0;text-shadow:0 0 6px rgba(120,170,220,.6)}
+  body.fx-lite #fx span{animation-name:fall-lite;text-shadow:none}   /* a slow box: no spinning, no glow */
+  @keyframes fall-lite{0%{transform:translate3d(0,0,0)}100%{transform:translate3d(0,112vh,0)}}
+  body.dark.t-snow #fx span{color:#fff}
+  /* v1.3.2 (Yuri, Oct 14): Remembrance Day = a poppy in each corner of the sheets, nothing falling, no characters */
+  .poppy{position:absolute;width:9vh;height:9vh;display:none;z-index:6;filter:drop-shadow(0 .4vh 1vh rgba(0,0,0,.25))}
+  .poppy svg{width:100%;height:100%;display:block}
+  .poppy.tl{top:1.4vh;left:1.2vw;transform:rotate(-12deg)}  .poppy.tr{top:1.4vh;right:1.2vw;transform:rotate(14deg)}
+  .poppy.bl{bottom:1.4vh;left:1.2vw;transform:rotate(10deg)} .poppy.br{bottom:1.4vh;right:1.2vw;transform:rotate(-8deg)}
+  body.t-remembrance .poppy{display:block}
+
+  /* ── sheets ── */
+  .sheets{flex:1;position:relative;display:flex;min-width:0;min-height:0}
+  main{flex:1;display:grid;grid-template-columns:repeat(var(--cols),1fr);min-height:0;min-width:0}
+  .sheet{position:relative;display:flex;flex-direction:column;align-items:center;border-right:2px solid var(--line);overflow:hidden;padding:0 .6vw}
+  .sheet:last-child{border-right:0}
+  .house{width:min(100%,46vh);height:auto;aspect-ratio:2/1;flex:none;display:block}
+  .house.top{margin-top:0}
+  .house.bot{margin-top:auto}
+  .mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;width:100%;min-height:0;padding:0.5vh 0 1vh}
+  .num{font-family:Montserrat,sans-serif;font-weight:900;font-size:7vh;line-height:1;color:var(--num);letter-spacing:.02em;height:6vh;display:flex;align-items:center;flex:none;margin-top:0}
+  .dname{font-family:Montserrat,sans-serif;font-weight:800;font-size:2.2vh;line-height:1.2;text-transform:uppercase;text-align:center;letter-spacing:.04em;height:9vh;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none;width:100%}
+  .dname span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word;hyphens:auto}   /* v1.30: whole lines only (was cut through the letters) */
+  .dname.next{color:var(--ink2);text-transform:none;letter-spacing:0}
+  .dname.next b{color:var(--ink);display:block;text-transform:uppercase;letter-spacing:.04em}
+  .teams{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.4vh;width:100%;text-align:center;min-height:13vh;flex:none;margin-top:1vh}
+  /* v1.30 (review): a team name wraps to 2 lines on narrow sheets instead of "Tea…" */
+  .team{font-family:Montserrat,sans-serif;font-weight:800;font-size:3vh;line-height:1.15;width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word;hyphens:auto}
+  .teams.noteams{visibility:hidden}
+  .vs{font-size:1.5vh;letter-spacing:.4em;color:var(--accent);font-weight:800}
+  .logos{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.4vh;width:100%;min-height:0;padding:1vh 0}
+  /* v1.2: logo size follows the sheet's width (set by sizeLogos): bigger with no Ad display beside the sheets */
+  .logos img{max-width:var(--lgW,78%);max-height:min(var(--lg1H,11vh),var(--fitH,100vh));object-fit:contain;background:#fff;border-radius:.6vh;padding:.6vh 1vh}
+  .logos.two img{max-height:min(var(--lg2H,9vh),var(--fitH,100vh))}
+  .logos.two.row{flex-direction:row;gap:1.6vw}
+  .logos.two.row img{max-width:41%;max-height:min(var(--lg1H,11vh),var(--fitH,100vh))}
+  /* Oct 21 (Yuri: "logos need to resize automatically"): --fitH = the room really left on the sheet (fitLogos), so a tall logo or two logos never run over the house */
+  /* Dec 16 (Yuri: "still not transparent"): a logo with a see-through background sits on the ice, not on the white card */
+  .logos img.clear{background:none;padding:0}
+  .crest{max-width:var(--lgW,72%);max-height:min(var(--crestH,24vh),var(--fitH,100vh));object-fit:contain}
+  main.dense .num{font-size:5.5vh}
+  main.dense .dname{font-size:1.8vh}
+  main.dense .mid{padding-top:7.5vh}   /* v1.30 (review): room for the clock above the sheet numbers on narrow sheets */
+  main.dense .team{font-size:2.1vh}
+  /* Oct 21: 1–3 sheets = wide sheets. Smaller houses (they were as tall as the screen allowed and took half of it),
+     bigger names, and the room they free goes to the sponsor logos (side by side). */
+  main.few .house{width:min(100%,34vh)}
+  /* Dec 17 (Yuri): how much of each house shows — half (the classic look), three quarters, or the whole house.
+     Each step keeps about the same height on screen, so the names and logos keep their room. */
+  body.hs75 .house{aspect-ratio:4/3;width:min(100%,34vh)}
+  body.hs100 .house{aspect-ratio:1/1;width:min(100%,27vh)}
+  body.hs75 main.few .house{width:min(100%,26vh)}
+  body.hs100 main.few .house{width:min(100%,21vh)}
+  main.few .mid{padding-top:2vh}
+  main.few .num{font-size:8vh;height:9vh}
+  main.few .dname{font-size:2.8vh;height:7vh}
+  main.few .teams{min-height:15vh}
+  main.few .team{font-size:4.4vh}
+  main.few .vs{font-size:1.9vh}
+
+  /* ── clock, small, top centre of the sheets ── */
+  .clock{position:absolute;top:1.4vh;left:50%;transform:translateX(-50%);background:var(--pill);color:var(--pill-ink);
+    border-radius:1.2vh;padding:.7vh 2.2vw;text-align:center;box-shadow:0 .6vh 2vh rgba(0,0,0,.25);z-index:5;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .clock .date{font-family:Montserrat,sans-serif;font-weight:800;font-size:1.9vh;letter-spacing:.06em;color:var(--accent)}
+  .clock .time{font-family:Montserrat,sans-serif;font-weight:900;font-size:3.6vh;line-height:1.1}
+  .clock .colon{display:inline-block;width:.4em;text-align:center;transition:opacity .12s}
+  .clock .colon.off{opacity:.2}
+  .clock .ap{font-size:.45em;font-weight:800;margin-left:.3em;vertical-align:.3em}
+  /* Oct 21 (Yuri): with a draw on (or the next one coming), the box says the draw's date, its name and when it starts */
+  .clock .cdn,.clock .cst{display:none}
+  .clock.draw .cdn{display:block;font-family:Montserrat,sans-serif;font-weight:800;font-size:2.3vh;line-height:1.25;max-width:40vw;overflow:hidden;text-overflow:ellipsis}
+  .clock.draw .cdn i{font-style:normal;font-weight:700;opacity:.8}
+
+  /* ── Dec 17 (Yuri): the time and the draw in a bar across the top, standing still (the box in the middle is the other choice).
+     "ON THE ICE" glows red slowly while a draw is on; "NEXT ON THE ICE" (cyan) before it. Only opacity/box-shadow animate. ── */
+  .topbar{display:none;flex:none;height:var(--tbH,7vh);background:#1e2a38;color:#fff;align-items:center;gap:1.6vw;padding:0 1.6vw;
+    font-family:Montserrat,sans-serif;position:relative;z-index:5;box-shadow:0 .4vh 1.2vh rgba(0,0,0,.18);font-size:var(--tbH,7vh);white-space:nowrap;overflow:hidden}
+  body.tb .topbar{display:flex}
+  body.tb #clock{display:none}
+  .topbar .tbst{height:.62em;flex:none}
+  .topbar .tbd{font-weight:800;font-size:.29em;color:#29abe2;letter-spacing:.08em;text-transform:uppercase}
+  .topbar .tbm{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:.25em;font-size:.43em;font-weight:900}
+  .topbar .tbm .nm{overflow:hidden;text-overflow:ellipsis}
+  .topbar .tbm .at{font-weight:600;color:#cbd5e1}
+  .topbar .tbm .at b{font-weight:900;color:#fff}
+  .topbar .tbt{font-weight:900;font-size:.64em;font-variant-numeric:tabular-nums}
+  .topbar .tbt small{font-size:.42em;margin-left:.25em}
+  .topbar .tbt .cl{display:inline-block;width:.35em;text-align:center}
+  .topbar .tbt .cl.off{opacity:.25}
+  .tbtag{display:none;align-items:center;gap:.5em;padding:.25em .8em;border-radius:99px;font-size:.62em;font-weight:900;letter-spacing:.12em;flex:none}
+  .topbar.live .tbtag.on{display:inline-flex;background:#b3122a;color:#fff;position:relative}
+  .topbar.live .tbtag.on::after{content:'';position:absolute;inset:0;border-radius:99px;background:#e63946;box-shadow:0 0 1.2em .3em rgba(230,57,70,.75);opacity:0;animation:onice 2.6s ease-in-out infinite}
+  .topbar.live .tbtag.on > *{position:relative;z-index:1}
+  .topbar.live .tbtag.on i{width:.6em;height:.6em;border-radius:50%;background:#fff}
+  .topbar.next .tbtag.nx{display:inline-flex;background:#29abe2;color:#0b1220}
+  .topbar.next .tbm .at{color:#29abe2}
+  .topbar.next .tbm .at b{color:#29abe2}
+  @keyframes onice{0%,100%{opacity:0}50%{opacity:1}}
+  .topbar.none .tbm{visibility:hidden}
+  /* Dec 17 (Yuri): clock background = the ice colour (box and bar), a thin line keeps it apart from the ice */
+  body.cbice .clock{background:var(--ice);color:var(--ink);border:.25vh solid var(--line);box-shadow:0 .5vh 1.6vh rgba(0,0,0,.16)}
+  body.cbice .topbar{background:var(--ice);color:var(--ink);border-bottom:.3vh solid var(--line)}
+  body.cbice .topbar .tbd{color:#1d8fc0}
+  body.cbice .topbar .tbm .at{color:var(--ink2)}
+  body.cbice .topbar .tbm .at b{color:var(--ink)}
+  body.cbice .topbar.next .tbm .at,body.cbice .topbar.next .tbm .at b{color:#1d8fc0}
+
+  /* ── ticker ── */
+  /* v1.3.3: the clock's font (Montserrat Black, as typed — no forced capitals); colours and size from the club */
+  footer{display:none;flex:none;height:var(--tkH,5.6vh);overflow:hidden;background:var(--tkBg,#1e2a38);position:relative}
+  body.has-ticker footer{display:block}
+  body.on-deck footer{visibility:hidden}   /* Oct 21 (Yuri): the IceSheets message is for the sheets; a Bar menu or Club info turn shows its own screen only */
+  .tick{position:absolute;white-space:nowrap;top:0;line-height:var(--tkH,5.6vh);font-family:Montserrat,sans-serif;font-weight:900;font-size:var(--tkF,3.4vh);
+    color:var(--tkC,#fff);font-variant-numeric:tabular-nums;will-change:transform;animation:tick linear infinite}
+  @keyframes tick{from{transform:translateX(100vw)}to{transform:translateX(-100%)}}
+  /* Nov 11 (Yuri): "Pops up" — the message a part at a time, still, centred; it rises in and fades (opacity + transform only) */
+  .tkpop{display:none;position:absolute;top:0;bottom:0;left:0;right:var(--tkR,0px);align-items:center;justify-content:center;padding:0 2vw;white-space:nowrap;overflow:hidden;
+    font-family:Montserrat,sans-serif;font-weight:900;font-size:var(--tkF,3.4vh);color:var(--tkC,#fff);font-variant-numeric:tabular-nums}
+  .tkpop span{display:block;opacity:0;transform:translateY(60%);transition:opacity .5s ease,transform .5s ease}
+  .tkpop span.on{opacity:1;transform:none}
+  footer.tkpopm .tkpop{display:flex}
+  footer.tkpopm .tick{display:none}
+  footer.nbonly .tkpop{display:none}
+  /* Oct 21 (Yuri): the time now, at the bottom — looks nothing like the draw box at the top (flat dark strip, red NOW, ticking seconds) */
+  .nowbar{display:none;position:absolute;top:0;bottom:0;right:0;align-items:center;gap:1vw;padding:0 1.6vw;background:#0b1320;color:#fff;font-family:Montserrat,sans-serif;z-index:3;border-left:.35vh solid #e63946}
+  footer.nbonly .nowbar,footer.nbboth .nowbar{display:flex}
+  footer.nbonly .tick{display:none}
+  footer.nbonly .nowbar{left:0;border-left:0;border-top:.35vh solid #e63946;padding:0 2vw;gap:2.2vw}
+  .nowbar .nbd{display:none;font-weight:800;font-size:calc(var(--tkF,3.4vh) * .7);letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.7)}
+  footer.nbonly .nowbar .nbd{display:block;margin-right:auto}
+  .nowbar .nbtag{background:#e63946;color:#fff;font-weight:900;font-size:calc(var(--tkF,3.4vh) * .52);letter-spacing:.16em;border-radius:.7vh;padding:.45vh .85vh;line-height:1.2}
+  .nowbar .nbt{font-weight:900;font-size:calc(var(--tkF,3.4vh) * 1.02);font-variant-numeric:tabular-nums;letter-spacing:.02em;line-height:1}
+  .nowbar .nbt s{text-decoration:none;color:#29abe2}
+  .nowbar .nbt small{font-size:.55em;font-weight:800;margin-left:.3em}
+
+  /* ── paused (on hold / deactivated): polite, plain, nothing aimed at the room ── */
+  .paused{position:fixed;top:0;right:0;bottom:0;left:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:2.4vh;text-align:center;
+    background:var(--ice);color:var(--ink);z-index:20;padding:6vh}
+  body.is-paused .paused{display:flex}
+  .paused .house{width:22vh;height:22vh;aspect-ratio:1}
+  .paused .big{font-family:Montserrat,sans-serif;font-weight:900;font-size:5vh;letter-spacing:.04em}
+  .paused .txt{font-size:2.6vh;color:var(--ink2);font-weight:600;max-width:60vw;line-height:1.4}
+  .pill{position:fixed;bottom:1.4vh;right:1.4vw;padding:.8vh 1.4vw;border-radius:99px;font-size:1.6vh;font-weight:700;color:#fff;
+    background:rgba(230,57,70,0.85);display:none;z-index:9}
+  .pill.on{display:block}
+  /* Oct 19 (Yuri): the IceSheets preview tab — click for Full screen on/off and Close preview, like IceDeck's */
+  .pvbtns{position:fixed;top:18px;right:18px;z-index:60;display:none;gap:10px;opacity:0;pointer-events:none;transition:opacity .25s}
+  body.pvtab .pvbtns{display:flex}
+  .pvbtns.on{opacity:1;pointer-events:auto}
+  .pvbtns button{font:700 17px 'Open Sans',Arial,sans-serif;color:#fff;background:rgba(10,22,40,.88);border:1.5px solid rgba(41,171,226,.8);border-radius:12px;padding:11px 18px;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+  .pvbtns button:hover{background:#29abe2;color:#0a1628}
+
+  /* v1.42 (Yuri, Oct 21): the website's demo — icesheets.ca/demo/sheets?try=1. A "Try it" panel switches things on and off
+     for this visitor only (nothing is saved; the demo club and its TVs never change). Full screen and Close on top. */
+  .try{position:fixed;top:84px;right:18px;bottom:calc(var(--tkH, 0px) + 18px);width:min(360px,calc(100vw - 36px));z-index:58;display:flex;flex-direction:column;
+    background:rgba(14,24,36,.94);color:#f0f4f8;border:1.5px solid rgba(41,171,226,.55);border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.5);
+    font:15px/1.45 'Open Sans',Arial,sans-serif;transition:transform .3s ease,opacity .3s;backdrop-filter:blur(6px)}
+  body:not(.has-ticker) .try{bottom:18px}
+  .try.hid{transform:translateX(calc(100% + 30px));opacity:0;pointer-events:none}
+  .try h2{font:900 21px Montserrat,Arial,sans-serif;margin:0;padding:18px 20px 4px;display:flex;align-items:center;gap:10px}
+  .try h2 em{font-style:normal;color:#29abe2}
+  .try .sub{padding:0 20px 12px;color:rgba(240,244,248,.68);font-size:13.5px;border-bottom:1px solid rgba(255,255,255,.1)}
+  .try .body{overflow:auto;padding:6px 20px 14px;flex:1}
+  .try .row{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.07);cursor:pointer}
+  /* Dec 18: sponsor houses in the demo */
+  .trycall{position:fixed;z-index:40;display:none;width:max-content;max-width:30vw;text-align:center;background:#fff;color:#1e2a38;border:3px solid #29abe2;border-radius:14px;padding:9px 16px;font:600 max(13px,.95vw)/1.3 Montserrat,Arial,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);pointer-events:none;animation:tcb 2.2s ease-in-out infinite}
+  .trycall.on{display:block}
+  .trycall b{display:block;font-weight:800;font-size:1.12em;color:#1f78b4;margin-bottom:3px}
+  .trycall i{position:absolute;left:50%;bottom:-17px;margin-left:-14px;border:14px solid transparent;border-top-color:#29abe2;border-bottom:0}
+  @keyframes tcb{50%{transform:translateY(-6px)}}
+  .try .chips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0 12px;border-bottom:1px solid rgba(255,255,255,.07)}
+  .try .chips span{flex-basis:100%;display:block;color:rgba(240,244,248,.66);font-size:13px;margin:0 0 2px}
+  .try .chips button{border:1.5px solid rgba(255,255,255,.18);background:transparent;color:#f0f4f8;border-radius:20px;padding:6px 11px;font:700 12.5px Montserrat,Arial,sans-serif;cursor:pointer}
+  .try .chips button.on{border-color:#29abe2;background:rgba(41,171,226,.2)}
+  .try .row .t{flex:1}
+  .try .row b{display:block;font:800 15.5px Montserrat,Arial,sans-serif}
+  .try .row span{display:block;color:rgba(240,244,248,.66);font-size:13px;margin-top:2px}
+  .try .sw{flex:none;width:46px;height:26px;border-radius:99px;background:rgba(255,255,255,.18);position:relative;margin-top:2px;transition:background .2s}
+  .try .sw::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s}
+  .try .row.on .sw{background:#29abe2}
+  .try .row.on .sw::after{transform:translateX(20px)}
+  .try .hd{font:900 12px Montserrat,Arial,sans-serif;letter-spacing:.16em;color:#29abe2;text-transform:uppercase;margin:16px 0 2px}
+  .try .hol .row{padding:8px 0}
+  .try .hol .row b{font-size:14.5px}
+  .try .nx{margin-top:12px;width:100%;font:800 15px Montserrat,Arial,sans-serif;color:#0e1824;background:#29abe2;border:0;border-radius:12px;padding:12px;cursor:pointer}
+  .try .nx:hover{background:#4bbbe9}
+  .try .foot{padding:12px 20px 16px;border-top:1px solid rgba(255,255,255,.1);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .try .foot a{font:800 14px Montserrat,Arial,sans-serif;text-decoration:none;border-radius:10px;padding:10px 14px}
+  .try .foot a.go{background:#29abe2;color:#0e1824}
+  .try .foot a.back{color:rgba(240,244,248,.8)}
+  .try .x{margin-left:auto;font:800 14px Montserrat,Arial,sans-serif;color:#fff;background:#e63946;border:0;border-radius:9px;padding:7px 14px;cursor:pointer;box-shadow:0 4px 14px rgba(230,57,70,.35)}
+  .try .x:hover{background:#cf2f3c}
+  /* Oct 21 (Yuri): Hide, Full screen and Close slowly pulse red, so people notice them */
+  @keyframes trypulse{0%,100%{box-shadow:0 0 0 0 rgba(230,57,70,.75)}50%{box-shadow:0 0 0 10px rgba(230,57,70,0)}}
+  .try .x, body.trying .pvbtns button{animation:trypulse 2.4s ease-in-out infinite}
+  /* Oct 21 (Yuri): on the demo and the preview tab the mouse pointer shows as soon as it moves (a TV keeps it hidden) */
+  html.mouse-on, html.mouse-on body{cursor:default}
+  body.trying .pvbtns{opacity:1;pointer-events:auto}   /* the demo: always there (a busy screen hides buttons that come and go) */
+  body.trying .pvbtns button{background:#e63946;border:3px solid #29abe2;color:#fff}
+  body.trying .pvbtns button:hover{background:#cf2f3c;color:#fff}
+  @media (prefers-reduced-motion:reduce){ .try .x, body.trying .pvbtns button{animation:none} }
+  .try .more{display:block;color:rgba(240,244,248,.66);font-size:13px;padding:8px 0 4px;border-bottom:1px solid rgba(255,255,255,.07)}
+  .trytab{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:58;display:none;writing-mode:vertical-rl;font:900 15px Montserrat,Arial,sans-serif;letter-spacing:.12em;
+    color:#0e1824;background:#29abe2;border:0;border-radius:12px 0 0 12px;padding:18px 10px;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+  .trytab.on{display:block}
+  .try .turn{display:none;margin-top:6px;color:#29abe2;font-weight:700}
+  @media (orientation:portrait) and (max-width:700px){ .try .turn{display:block} }
+  body.trying .pvbtns{display:flex}
+  @media (max-width:700px){
+    .try{top:auto;left:10px;right:10px;width:auto;bottom:10px;max-height:52vh}
+    .try.hid{transform:translateY(calc(100% + 30px))}
+    .trytab{top:auto;bottom:0;right:50%;transform:translateX(50%);writing-mode:horizontal-tb;border-radius:12px 12px 0 0;padding:10px 18px}
+  }
+  html.noclock #clock,html.noclock .dk-clock,html.noclock .dk-ap,html.noclock .dk-date,html.noclock .dk-cck,html.noclock .dk-ci-clk{visibility:hidden}
 </style>
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&family=Open+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" href="/static/brand/stone.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/static/brand/stone-180.png">
+<script>/* Nov 12 2026 (Yuri: on power-up the TV flashed IceSheets, then went to the Bar menu): the page shows nothing but a dark
+   screen until it knows what this TV starts with (and that screen has drawn), then shows it without the fade. 8 s at most. */
+if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { document.documentElement.className += ' boot'; setTimeout(function(){ document.documentElement.classList.remove('boot'); }, 8000); }</script>
+<style>
+  html.boot, html.boot body{background:#0b1220}
+  html.boot body > *{visibility:hidden}
+  html.boot .deck, html.boot .deck > iframe{transition:none !important}
+</style>
 </head>
 <body>
-<div class="topbar" id="topbar">
-  <div class="tbdate" id="tbdate"></div>
-  <div class="tbname" id="tbname">Curling Sheets</div>
-  <div class="tbtag">ON THE ICE</div>
-  <div class="tbtime" id="tbtime"></div>
+<div class="topbar" id="topbar"><img class="tbst" src="/static/brand/stone.svg" alt=""><span class="tbd" id="tbDate"></span><span class="tbm"><span class="tbtag on"><i></i><span>ON THE ICE</span></span><span class="tbtag nx"><span>NEXT ON THE ICE</span></span><span class="nm" id="tbName"></span><span class="at" id="tbAt"></span></span><span class="tbt"><span id="tbH"></span><span class="cl" id="tbC">:</span><span id="tbM"></span><small id="tbAp"></small></span></div>
+<div class="stage">
+  <aside id="side" data-part="side"></aside>
+  <!-- the clock is centred on the SHEETS, not the screen: it lives in the
+       sheets' own box, so the picture panel never pushes it off centre -->
+  <div class="sheets"><main id="main"></main><div id="pop"></div>
+  <div class="poppy tl"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="#c8102e"><ellipse cx="50" cy="28" rx="24" ry="22"/><ellipse cx="72" cy="50" rx="22" ry="24"/><ellipse cx="50" cy="72" rx="24" ry="22"/><ellipse cx="28" cy="50" rx="22" ry="24"/></g><g fill="none" stroke="#8f0b20" stroke-width="2" opacity=".55"><path d="M50 22 Q50 34 50 40"/><path d="M78 50 Q66 50 60 50"/><path d="M50 78 Q50 66 50 60"/><path d="M22 50 Q34 50 40 50"/></g><circle cx="50" cy="50" r="12" fill="#111"/><circle cx="46" cy="46" r="3" fill="#444"/></svg></div><div class="poppy tr"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="#c8102e"><ellipse cx="50" cy="28" rx="24" ry="22"/><ellipse cx="72" cy="50" rx="22" ry="24"/><ellipse cx="50" cy="72" rx="24" ry="22"/><ellipse cx="28" cy="50" rx="22" ry="24"/></g><g fill="none" stroke="#8f0b20" stroke-width="2" opacity=".55"><path d="M50 22 Q50 34 50 40"/><path d="M78 50 Q66 50 60 50"/><path d="M50 78 Q50 66 50 60"/><path d="M22 50 Q34 50 40 50"/></g><circle cx="50" cy="50" r="12" fill="#111"/><circle cx="46" cy="46" r="3" fill="#444"/></svg></div><div class="poppy bl"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="#c8102e"><ellipse cx="50" cy="28" rx="24" ry="22"/><ellipse cx="72" cy="50" rx="22" ry="24"/><ellipse cx="50" cy="72" rx="24" ry="22"/><ellipse cx="28" cy="50" rx="22" ry="24"/></g><g fill="none" stroke="#8f0b20" stroke-width="2" opacity=".55"><path d="M50 22 Q50 34 50 40"/><path d="M78 50 Q66 50 60 50"/><path d="M50 78 Q50 66 50 60"/><path d="M22 50 Q34 50 40 50"/></g><circle cx="50" cy="50" r="12" fill="#111"/><circle cx="46" cy="46" r="3" fill="#444"/></svg></div><div class="poppy br"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="#c8102e"><ellipse cx="50" cy="28" rx="24" ry="22"/><ellipse cx="72" cy="50" rx="22" ry="24"/><ellipse cx="50" cy="72" rx="24" ry="22"/><ellipse cx="28" cy="50" rx="22" ry="24"/></g><g fill="none" stroke="#8f0b20" stroke-width="2" opacity=".55"><path d="M50 22 Q50 34 50 40"/><path d="M78 50 Q66 50 60 50"/><path d="M50 78 Q50 66 50 60"/><path d="M22 50 Q34 50 40 50"/></g><circle cx="50" cy="50" r="12" fill="#111"/><circle cx="46" cy="46" r="3" fill="#444"/></svg></div>
+  <div class="clock" id="clock">
+    <div class="date" id="date">&nbsp;</div>
+    <div class="cdn" id="cdn"></div><div class="cst" id="cst"></div>
+    <div class="time" id="ctime"><span id="hh">--</span><span class="colon" id="colon">:</span><span id="mm">--</span><span class="ap" id="ap"></span></div>
+  </div></div>
+  <div class="deck" id="deck"></div>
 </div>
-<div class="stage" id="stage">
-  <div class="timescol" id="timescol"></div>
-  <div class="sheets">
-    <main id="main"></main>
-  </div>
-</div>
-<footer id="foot"><div class="tick" id="tick">Welcome to the club — sheets in play. Have a great game!</div></footer>
-<div class="paused" id="paused"><div class="big">ON HOLD</div><div class="txt">IceSheets is paused — please ask at the club office.</div></div>
+<footer id="foot"><div class="tick" id="tick"></div><div class="tkpop" id="tkpop"><span id="tkpopT"></span></div><div class="nowbar"><span class="nbd" id="nbDate"></span><span class="nbtag">NOW</span><span class="nbt" id="nbTime"></span></div></footer>
 <div id="fx"></div>
-<div class="notify" id="notify"><h4>Club communications</h4><div class="nitem">Sheets in play — please stay off the ice.</div><div class="nitem">Kitchen open 5–8 pm.</div></div>
-<div class="controls">
-  <button id="panelBtn">⚙ Customize</button>
-  <button id="themeBtn">🌙 Dark</button>
-  <button id="fsBtn">⛶ Full screen</button>
+<div class="paused" id="paused">
+  <svg class="house" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="var(--ring12)"/><circle cx="50" cy="50" r="32" fill="var(--house-ice)"/><circle cx="50" cy="50" r="16" fill="var(--ring4)"/><circle cx="50" cy="50" r="4" fill="var(--house-ice)"/></svg>
+  <div class="big" id="paused-club">Curling Sheets</div>
+  <div class="txt" id="paused-txt">Paused — please ask at the club office.</div>
 </div>
-<div class="panel hid" id="panel">
-  <h3>Customize</h3>
-  <div class="row"><b>Sheets</b><div class="chips" data-grp="sheets"><button data-v="4">4</button><button data-v="6" class="on">6</button><button data-v="8">8</button></div></div>
-  <div class="row"><b>House show</b><div class="chips" data-grp="hs"><button data-v="50" class="on">Half</button><button data-v="75">¾</button><button data-v="100">Whole</button></div></div>
-  <div class="row"><b>Sponsor houses</b><div class="sw on" data-k="houses" role="switch" tabindex="0"></div></div>
-  <div class="row"><b>Sponsor logos</b><div class="sw on" data-k="logos" role="switch" tabindex="0"></div></div>
-  <div class="row"><b>Game times column</b><div class="sw on" data-k="times" role="switch" tabindex="0"></div></div>
-  <div class="row"><b>Mute house contrast</b><div class="sw on" data-k="muted" role="switch" tabindex="0"></div></div>
-  <div class="row"><b>Clock place</b><div class="chips" data-grp="place"><button data-v="box" class="on">Box</button><button data-v="top">Top bar</button></div></div>
-  <div class="row"><b>Holiday theme</b><div class="chips" data-grp="theme"><button data-v="" class="on">None</button><button data-v="snow">Snow</button><button data-v="thanksgiving">Thanks</button></div></div>
-  <div class="row"><b>Club communications</b><div class="sw on" data-k="messages" role="switch" tabindex="0"></div></div>
-</div>
+<div class="pill" id="pill">Connecting…</div>
+<div class="pvbtns" id="pvBtns"><button type="button" id="pvFull">⛶ Full screen</button><button type="button" id="pvClose">✕ Close preview</button></div>
+
+<script src="/static/characters.js?v=v1.65.5.mvepdkvb"></script>
+<script src="/static/adscenes.js?v=v1.65.5.mveutt71"></script>
+<script src="/static/adlayouts.js?v=v1.65.5.mwdoil5u"></script>
+<script src="/static/sponsorplay.js?v=v1.65.5.mxt6n4wp"></script><!-- v1.22: sponsor ads full screen -->
+<script src="/static/playcount.js?v=v1.65.5.mxt6n4wp"></script><!-- Dec 17: sponsor screen time for the sponsor report -->
+<script src="/static/tvlink.js?v=v1.65.5.mvhkdha5"></script><!-- v1.37: a box linked with a code follows Display Control -->
 <script>
-const HOUSES = {
-  '1': {ring12:'#1f5fbf',ring4:'#c8102e'},
-  '2': {ring12:'#0b7a3b',ring4:'#e0a800'},
-  '3': {ring12:'#7c3aed',ring4:'#f59e0b'},
-  '4': {ring12:'#0891b2',ring4:'#dc2626'},
-  '5': {ring12:'#be123c',ring4:'#1d4ed8'},
-  '6': {ring12:'#15803d',ring4:'#b45309'},
-  '7': {ring12:'#4338ca',ring4:'#ea580c'},
-  '8': {ring12:'#0f766e',ring4:'#9333ea'},
-};
-const STATE = { sheets:6, hs:50, houses:true, logos:true, times:true, muted:true, place:'box', theme:'', messages:true };
-function labels(){ return Array.from({length:STATE.sheets},(_,i)=>String(i+1)); }
-function houseSvg(h){
-  const r12 = (h&&h.ring12)||'#1f5fbf', r4=(h&&h.ring4)||'#c8102e', ice=(h&&h.ice)||'#ffffff';
-  const op = STATE.muted ? '0.55' : '0.9';
-  return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"><circle cx="50" cy="50" r="48" fill="${ice}" stroke="#c9d3df" stroke-width="2"/><circle cx="50" cy="50" r="34" fill="${r12}" opacity="${op}"/><circle cx="50" cy="50" r="20" fill="${ice}"/><circle cx="50" cy="50" r="9" fill="${r4}" opacity="${op}"/></svg>`;
-}
-function applyState(){
-  document.body.classList.toggle('hs75', STATE.hs===75);
-  document.body.classList.toggle('hs100', STATE.hs===100);
-  document.documentElement.style.setProperty('--cols', STATE.sheets);
-  document.getElementById('timescol').style.display = STATE.times ? '' : 'none';
-  document.body.classList.toggle('tb', STATE.place==='top');
-  document.body.classList.remove('t-snow','t-thanksgiving');
-  if(STATE.theme==='snow') document.body.classList.add('t-snow');
-  if(STATE.theme==='thanksgiving') document.body.classList.add('t-thanksgiving');
-}
-function renderSheets(data){
-  const main = document.getElementById('main');
-  main.innerHTML = '';
-  const labels = labels();
-  const current = data && data.current;
-  const games = (current && current.games) || [];
-  const gameBySheet = {};
-  games.forEach(g=>{ gameBySheet[g.sheet]=g; });
-  const tag = document.querySelector('.tbtag');
-  if(current){ tag.textContent='ON THE ICE'; tag.style.background='#b3122a'; }
-  else { tag.textContent='NEXT'; tag.style.background='#29abe2'; }
-  document.getElementById('tbname').textContent = current ? (current.name||'The draw') : ((data&&data.next&&data.next.name)||'Curling Sheets');
-  // times column
-  const tc = document.getElementById('timescol');
-  tc.innerHTML = '';
-  labels.forEach(lb=>{
-    const g = gameBySheet[lb];
-    const row = document.createElement('div');
-    row.className='trow';
-    row.innerHTML = `<div class="ttime">${g ? (g.time||'') : ''}</div><div class="tsheet">Sheet ${lb}</div>`;
-    tc.appendChild(row);
-  });
-  labels.forEach(lb=>{
-    const g = gameBySheet[lb];
-    const h = STATE.houses ? (HOUSES[lb]||HOUSES['1']) : {ring12:'#b0b0b0',ring4:'#909090',ice:'#e8e8e8'};
-    const sh = document.createElement('div');
-    sh.className='sheet';
-    let teamsHtml = '';
-    if(g){ teamsHtml = `<div class="teams"><div class="team">${g.a||''}</div><div class="vs">vs</div><div class="team">${g.b||''}</div></div>`; }
-    else { teamsHtml = `<div class="teams noteams"><div class="team">&nbsp;</div><div class="vs">vs</div><div class="team">&nbsp;</div></div>`; }
-    let logosHtml = '';
-    if(STATE.logos){ logosHtml = `<div class="logos"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='40'%3E%3Crect width='80' height='40' rx='6' fill='%23ffffff' stroke='%23ccc'/%3E%3Ctext x='40' y='24' font-size='12' text-anchor='middle' fill='%23333'%3ESponsor%3C/text%3E%3C/svg%3E" alt="sponsor"></div>`; }
-    sh.innerHTML = `
-      <div class="house top">${houseSvg(h)}</div>
-      <div class="mid">
-        <div class="num">${lb}</div>
-        <div class="dname${current?'':' next'}">${current?`<span>${current.name||'The draw'}</span>`:`<span class="next"><b>Next</b>${(data&&data.next&&data.next.name)||'—'}</span>`}</div>
-        ${teamsHtml}
-        ${logosHtml}
-      </div>
-      <div class="house bot">${houseSvg(h)}</div>
-    `;
-    main.appendChild(sh);
-  });
-  if(data && data.paused){ document.body.classList.add('is-paused'); } else { document.body.classList.remove('is-paused'); }
-  applyState();
-}
-function tickClock(){
-  const d = new Date();
-  const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  document.getElementById('tbdate').textContent = days[d.getDay()]+' · '+months[d.getMonth()]+' '+d.getDate();
-  let h = d.getHours(); const h12 = h%12||12;
-  const mm = (d.getMinutes()<10?'0':'')+d.getMinutes();
-  document.getElementById('tbtime').textContent = h12+':'+mm+(h>=12?' PM':' AM');
-}
-setInterval(tickClock,1000); tickClock();
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var main = $('main');
+  var live = null, raw = null, lastV = null, sinceFull = 0, seenApp = null, seenReload = null, failures = 0, lastKey = '';
+  // /<club> is the first path segment; everything this page asks for hangs off it
+  var CLUB = 'demo';
+  var BASE = '/demo';
+  window.IceSheetsMediaBase = BASE + '/api/icesheets/media/';   // v1.15: Media files (pictures, logos)
+  // v1.3: /<club>/sheets = IceSheets only, /<club>/deck = IceDeck only, /<club> = the main TV (Display Control)
+  var TV = (location.pathname.split('/')[2] || '').replace(/[^a-z]/g, '');
+  // v1.39: an IceDeck TV's address (/<club>/deck/<id>) shows this page too when that TV shows IceSheets or takes turns
+  if (TV === 'deck') { var TID = (location.pathname.split('/')[3] || '').replace(/[^a-z0-9]/g, ''); if (TID && TID !== 'main') TV = 'deck:' + TID; }
+  else if (TV !== 'sheets') TV = '';
+  var IS_PREVIEW = /[?&]preview=1/.test(location.search);   // the settings preview is not a TV: no heartbeat
+  var TRY = true;   // local demo: always show the Try it panel with sample data
+  var FORCED = IS_PREVIEW && /[?&]page=(deck|display)/.test(location.search);   // v1.39: a club page's preview of this page
+  var Q = (IS_PREVIEW || TRY || TV) ? '?' + [IS_PREVIEW || TRY ? 'preview=1' : '', TV ? 'tv=' + TV : '', FORCED ? 'page=display' : ''].filter(Boolean).join('&') : '';
+  if (window.IceSponsors && !IS_PREVIEW && !TRY) IceSponsors.start({ base: BASE + '/api/icesheets', tv: TV || 'main' });   // v1.22
+  // Dec 17 (Yuri): the sponsor report counts what this TV really shows (not in a preview or a try)
+  if (window.IcePlays && !IS_PREVIEW && !TRY) IcePlays.start({ base: BASE + '/api/icesheets', tv: TV || 'main', screen: function(){ return live && !live.paused ? 'sheets' : ''; } });
+  // v1.2: Holidays → Preview shows a theme in the settings preview only (never on a TV: preview=1 is required)
+  // Dec 17 (Yuri): the club page tries a look in its preview before saving it: ?lk=<box|top>.<50|75|100>.<bar size> (preview only, never a TV)
+  var LK_TRY = (function(m){ return IS_PREVIEW && m ? { clockPlace: m[1], houseShow: Number(m[2]), topBarH: Number(m[3]), clockBg: m[4] || 'dark' } : null; })(location.search.match(/[?&]lk=(box|top)\.(50|75|100)\.(\d{1,2}(?:\.5)?)(?:\.(dark|ice))?/));
+  var PREVIEW_THEME = IS_PREVIEW ? ((location.search.match(/[?&]theme=([a-z]+)/) || [])[1] || '') : '';
+  var PREVIEW_POP = IS_PREVIEW && /[?&]pop=1/.test(location.search);
+  var PREVIEW_FALL = IS_PREVIEW && /[?&]fall=[01]/.test(location.search) ? /[?&]fall=1/.test(location.search) : null;   // the Holidays preview follows its tick box   // the Holidays preview: characters every few seconds
+  var CACHE_KEY = 'icesheets:' + CLUB + (TV ? ':' + TV : '') + ':live';
 
-const DEMO = {
-  current:{ name:"Thursday Men's League", games:[
-    {sheet:'1',a:'Bouchard',b:'Wright',time:'7:00'},{sheet:'2',a:'Fraser',b:'Kowalski',time:'7:00'},
-    {sheet:'3',a:'Wilson',b:'Roy',time:'7:15'},{sheet:'4',a:'Campbell',b:'Dubois',time:'7:15'},
-    {sheet:'5',a:'Murphy',b:'Lee',time:'7:30'},{sheet:'6',a:'Martin',b:'Clarke',time:'7:30'}]},
-  paused:false
-};
-renderSheets(DEMO);
-
-document.getElementById('fsBtn').addEventListener('click',()=>{
-  if(document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen();
-});
-const themeBtn = document.getElementById('themeBtn');
-themeBtn.addEventListener('click',()=>{
-  document.body.classList.toggle('dark');
-  themeBtn.textContent = document.body.classList.contains('dark') ? '☀️ Light' : '🌙 Dark';
-});
-if(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches){
-  document.body.classList.add('dark'); themeBtn.textContent='☀️ Light';
-}
-// panel
-const panel = document.getElementById('panel');
-document.getElementById('panelBtn').addEventListener('click',()=>{ panel.classList.toggle('hid'); });
-panel.querySelectorAll('[data-grp]').forEach(g=>{
-  g.querySelectorAll('button').forEach(b=>{
-    b.addEventListener('click',()=>{
-      g.querySelectorAll('button').forEach(x=>x.classList.remove('on'));
-      b.classList.add('on');
-      const grp=g.dataset.grp;
-      if(grp==='sheets') STATE.sheets=Number(b.dataset.v);
-      if(grp==='hs') STATE.hs=Number(b.dataset.v);
-      renderSheets(DEMO);
-    });
-  });
-});
-panel.querySelectorAll('.sw').forEach(sw=>{
-  sw.addEventListener('click',()=>{
-    sw.classList.toggle('on');
-    const k=sw.dataset.k;
-    STATE[k]=sw.classList.contains('on');
-    if(k==='messages') document.getElementById('notify').classList.toggle('hid', !STATE.messages);
-    renderSheets(DEMO);
-  });
-});
-// chip groups place & theme
-panel.querySelectorAll('[data-grp="place"],[data-grp="theme"]').forEach(g=>{
-  g.querySelectorAll('button').forEach(b=>{
-    b.addEventListener('click',()=>{
-      g.querySelectorAll('button').forEach(x=>x.classList.remove('on'));
-      b.classList.add('on');
-      const grp=g.dataset.grp;
-      if(grp==='place') STATE.place=b.dataset.v;
-      if(grp==='theme') STATE.theme=b.dataset.v;
-      renderSheets(DEMO);
-      // snow particles
-      const fx=document.getElementById('fx');
-      fx.innerHTML='';
-      if(STATE.theme==='snow'){ for(let i=0;i<22;i++){ const s=document.createElement('span'); s.textContent='❄'; s.style.left=Math.random()*100+'vw'; s.style.animationDuration=(6+Math.random()*6)+'s'; s.style.animationDelay=Math.random()*6+'s'; fx.appendChild(s);} }
-    });
-  });
-});
-
-const params = new URLSearchParams(location.search);
-const api = params.get('api');
-if(api){
-  async function fetchLive(){
-    try{ const r = await fetch(api,{cache:'no-store'}); if(!r.ok) throw 0; const j=await r.json(); renderSheets(j); }catch(e){}
+  // Half a house. 'top' shows the LOWER half of the rings hanging from the top
+  // edge; 'bot' shows the UPPER half rising from the bottom edge — the sheet
+  // seen from above. Real proportions 12:8:4-foot and the 1-foot button.
+  var HS = 50;   // Dec 17: how much of each house shows, in % of its height (50, 75 or 100)
+  // Dec 17 (Yuri): a sheet may have its own house: its own colours, or a picture of the real house (cut round when added)
+  function halfHouse(which, i){
+    var vb = which === 'top' ? '0 ' + (100 - HS) + ' 100 ' + HS : '0 0 100 ' + HS;
+    var own = (live && live.sheetHouses && i != null) ? live.sheetHouses[String(i + 1)] : null;
+    var c12 = 'var(--ring12)', c4 = 'var(--ring4)', ci = 'var(--house-ice)';
+    if (own && (own.ref || own.url)) return '<svg class="house ' + which + '" viewBox="' + vb + '" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+      '<image href="' + esc(own.url && /^\/static\//.test(own.url) ? own.url : window.IceSheetsMediaBase + own.ref) + '" x="2" y="2" width="96" height="96"/></svg>';   // url: the website demo's sample houses
+    if (own) { c12 = esc(own.ring12); c4 = esc(own.ring4); ci = esc(own.ice); }
+    return '<svg class="house ' + which + '" viewBox="' + vb + '" preserveAspectRatio="xMidYMid slice" aria-hidden="true">' +
+      '<circle cx="50" cy="50" r="48" fill="' + c12 + '"/>' +
+      '<circle cx="50" cy="50" r="32" fill="' + ci + '"/>' +
+      '<circle cx="50" cy="50" r="16" fill="' + c4 + '"/>' +
+      '<circle cx="50" cy="50" r="4"  fill="' + ci + '"/>' +
+      '</svg>';
   }
-  fetchLive(); setInterval(fetchLive,30000);
-}
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+  var DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  // v1.2 — the club's wall clock (live.timezone), whatever time zone the display box is set to.
+  // Returns something with the Date getters the code below uses; falls back to the box's own time.
+  var tzFmt = null, tzFor = '', WD = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  function wall(d){
+    var tz = live && live.timezone;
+    if (!tz) return d;
+    try {
+      if (tzFor !== tz) { tzFmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', weekday: 'short', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }); tzFor = tz; }
+      var o = {}; tzFmt.formatToParts(d).forEach(function(p){ o[p.type] = p.value; });
+      var y = +o.year, mo = +o.month - 1, dd = +o.day, h = (+o.hour) % 24, mi = +o.minute, se = +o.second, wd = WD.indexOf(o.weekday);
+      return { getFullYear: function(){ return y; }, getMonth: function(){ return mo; }, getDate: function(){ return dd; }, getDay: function(){ return wd; },
+               getHours: function(){ return h; }, getMinutes: function(){ return mi; }, getSeconds: function(){ return se; },
+               toDateString: function(){ return y + '-' + mo + '-' + dd; } };
+    } catch (e) { return d; }
+  }
+  function fmtTime(d){
+    var h = d.getHours(), m = d.getMinutes(), ap = h >= 12 ? 'pm' : 'am';
+    h = h % 12; if (h === 0) h = 12;
+    return h + ':' + (m < 10 ? '0' : '') + m + ' ' + ap;
+  }
+  function fmtWhen(iso, nowD){
+    var d = wall(new Date(iso)), now = wall(nowD);
+    var tomorrow = wall(new Date(nowD.getTime() + 864e5));
+    var day = d.toDateString() === now.toDateString() ? 'Today' :
+              d.toDateString() === tomorrow.toDateString() ? 'Tomorrow' : DAYS[d.getDay()] + ' ' + MONTHS[d.getMonth()] + ' ' + d.getDate();
+    return day + ' · ' + fmtTime(d);
+  }
+
+  // ── render ──
+  function render(){
+    if (!live) return;
+    var r = document.documentElement.style, L = live.look || {};
+    if (LK_TRY) L = Object.assign({}, L, LK_TRY);
+    // on hold / deactivated: the paused screen and nothing else
+    var p = live.paused;
+    document.body.classList.toggle('is-paused', !!p);
+    if (p) {
+      $('paused-club').textContent = live.title || live.clubName || 'IceSheets';
+      $('paused-txt').textContent = p.reason === 'deactivated' ? 'IceSheets is not active for this club.' :
+        p.reason === 'off' ? (p.feature || 'This') + ' is turned off for this club.' :
+        p.reason === 'empty' ? 'No ' + (p.feature || '') + ' pictures yet.' :
+        'IceSheets is paused — please ask at the club office.';
+      r.setProperty('--ring12', live.house.ring12); r.setProperty('--ring4', live.house.ring4); r.setProperty('--house-ice', live.house.ice);
+      setTheme(null); setSlides([], 10); setDeck(false); document.body.classList.remove('on-deck');
+      return;
+    }
+    r.setProperty('--ring12', live.house.ring12);
+    r.setProperty('--ring4',  live.house.ring4);
+    r.setProperty('--house-ice', live.house.ice);
+    document.body.classList.toggle('dark', L.theme === 'dark');
+    HS = [75, 100].indexOf(Number(L.houseShow)) >= 0 ? Number(L.houseShow) : 50;
+    document.body.classList.toggle('hs75', HS === 75); document.body.classList.toggle('hs100', HS === 100);
+    document.body.classList.toggle('tb', L.clockPlace === 'top');
+    document.body.classList.toggle('cbice', L.clockBg === 'ice');   // Dec 17 (Yuri): the clock's background the ice colour
+    r.setProperty('--tbH', (Number(L.topBarH) >= 4 && Number(L.topBarH) <= 14 ? Number(L.topBarH) : 7) + 'vh'); lastTb = '';
+
+    // the picture panel
+    var side = live.side || {}, slides = side.slides || [];
+    var hasSide = side.mode === 'slides' && slides.length > 0;
+    document.body.classList.toggle('has-side', hasSide);
+    document.body.classList.toggle('side-right', side.position === 'right');
+    r.setProperty('--side', (hasSide ? side.widthPct : 0) + '%');
+    setSlides(hasSide ? slides : [], side.seconds || 10);
+    var sh = live.show || { sheets: true, deck: false };
+    setDeck(!!sh.deck);   // v1.9: IceDeck's turn is its own page, in a frame
+    rotate();
+
+    // holiday theme
+    setTheme(PREVIEW_THEME || live.theme || null, PREVIEW_FALL !== null ? PREVIEW_FALL : live.fall !== false);
+    setPops(PREVIEW_THEME || live.theme || null, PREVIEW_POP ? { on: true, everySec: 0 } : (live.pop || {}));
+
+    // ticker — restart the animation only when the text changes
+    var tk = live.ticker || {};
+    var tkShow = tk.show || 'message', tkMsg = tkShow !== 'clock' && !!tk.text, tkClock = tkShow !== 'message';   // Oct 21: message | clock | both
+    var hasTick = !!tk.enabled && (tkMsg || tkClock);
+    document.body.classList.toggle('has-ticker', hasTick);
+    $('foot').classList.toggle('nbonly', hasTick && tkClock && !tkMsg);   // not 'clock': that is the draw box's class
+    $('foot').classList.toggle('nbboth', hasTick && tkClock && tkMsg);
+    var TK = { small: [4.4, 2.6], medium: [5.6, 3.4], large: [7, 4.4], xlarge: [8.8, 5.6] }[tk.size] || [5.6, 3.4];   // bar height, letters (vh)
+    r.setProperty('--tkH', TK[0] + 'vh'); r.setProperty('--tkF', TK[1] + 'vh');
+    r.setProperty('--tkC', tk.color || '#ffffff'); r.setProperty('--tkBg', tk.bg || '#1e2a38');
+    tkSet(hasTick && tkMsg ? tk : null);
+
+    var now = new Date(), cur = live.current, nxt = live.next;
+    var shown = live.showDraw !== undefined ? live.showDraw : (cur || nxt);   // Oct 21: the server says which draw the TV shows (on the ice, or the next one)
+    drawBox = shown ? { d: shown } : null;   // its teams are on the sheets too
+    var labels = live.sheetLabels || [];
+    r.setProperty('--cols', String(Math.max(1, labels.length)));
+    main.classList.toggle('dense', labels.length >= 7 || (hasSide && labels.length >= 5));
+    main.classList.toggle('few', labels.length >= 1 && labels.length <= 3);   // Oct 21 (Yuri: "the layout for 2 does not feel right")
+
+    // Rebuild the columns only when something they show has changed, so the
+    // sponsor logos never flicker on the once-a-minute refetch.
+    // Dec 11 (bug review): built from the draw that is SHOWN (and its teams). Before, the sheets kept the old draw's teams
+    // for up to an hour after the box switched to the next draw, and a team-name fix to the next draw waited until it started.
+    var key = JSON.stringify([labels, L, shown && shown.id, shown && shown.startsAt, shown && shown.games, cur && cur.id, cur && cur.games, nxt && nxt.id, nxt && nxt.games, nxt && fmtWhen(nxt.startsAt, now), live.sheetLogos, live.sheetHouses, live.clubLogo ? live.clubLogo.length : 0]);   // v1.30: "Tomorrow" becomes "Today" at midnight
+    sizeLogos(labels.length);
+    if (key === lastKey) { fitLogos(main); return; }   // Oct 21: re-measured each time (the ad panel or message may have come or gone)
+    lastKey = key;
+
+    var byShe = {};
+    ((shown && shown.games) || []).forEach(function(g){ byShe[String(g.sheet)] = g; });
+    // Nov 11 (Yuri: "when only some sheets have players, the logos shift up"): a sheet with no game this draw keeps an empty
+    // (invisible) teams space, and every teams space is as tall as the tallest, so every sheet's logos sit at the same height
+    var gameOf = function(lb, i){ return byShe[lb] || byShe[String(i + 1)] || null; };
+    var anyTeams = L.showTeams !== false && !!shown && labels.some(function(lb, i){ var g = gameOf(lb, i); return g && (g.a || g.b); });
+    main.innerHTML = labels.map(function(lb, i){
+      var g = gameOf(lb, i);
+      var a = g && g.a, b = g && g.b;
+      var mid = '<div class="num">' + esc(lb) + '</div>';
+      if (false) {   // Oct 21 (Yuri): the draw's name and time are in the box at the top now, not on each sheet
+        if (cur) mid += '<div class="dname"><span>' + esc(cur.name) + '</span></div>';
+        else if (nxt) mid += '<div class="dname next"><span>Next draw<b>' + esc(nxt.name) + '</b>' + esc(fmtWhen(nxt.startsAt, now)) + '</span></div>';
+        else mid += '<div class="dname"></div>';
+      }
+      if (L.showTeams !== false && shown && (a || b)) {
+        mid += '<div class="teams"><div class="team">' + esc(a || '—') + '</div><div class="vs">VS</div><div class="team">' + esc(b || '—') + '</div></div>';
+      } else if (anyTeams) mid += '<div class="teams noteams" aria-hidden="true"><div class="team">—</div><div class="vs">VS</div><div class="team">—</div></div>';
+      var lg = ((live.sheetLogos || {})[lb] || []).map(function(x){ return { id: x.id, data: x.data || (live.logoLib || {})[x.id] }; }).filter(function(x){ return x.data; });   // v1.30: pictures once, in logoLib
+      if (L.showSheetLogos !== false && lg.length) {
+        mid += '<div class="logos' + (lg.length > 1 ? ' two' : '') + '" data-part="sheet:' + esc(lb) + '">' + lg.map(function(x){ return '<img src="' + x.data + '" alt="" data-sp="L:' + esc(x.id) + '">'; }).join('') + '</div>';   // Dec 17: counted for the sponsor report
+      }
+      if (L.showClubLogo && live.clubLogo) mid += '<div class="logos"><img class="crest" src="' + live.clubLogo + '" alt=""></div>';
+      return '<div class="sheet">' + halfHouse('top', i) + '<div class="mid">' + mid + '</div>' + halfHouse('bot', i) + '</div>';
+    }).join('');
+    fitNames(main);
+    evenTeams(main);
+    clearLogos(main);
+    fitLogos(main);
+  }
+  // Oct 21: each sheet's logos get only the height that is really left between the names and the bottom house
+  function fitLogos(host){
+    Array.prototype.forEach.call((host || main).querySelectorAll('.logos'), function(el){
+      var n = el.children.length; if (!n || !el.clientWidth) return;   // hidden right now: measure when it shows
+      var cs = getComputedStyle(el), gap = parseFloat(cs.rowGap) || 0;
+      // Yuri: "it cannot be touching houses": 6% of the screen height stays free (about 3% above and below the logos)
+      var room = el.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) - gap * (n - 1) - window.innerHeight * 0.06;
+      // a wide sheet (2 or 3 sheets on the TV): two logos side by side, each as tall as the room, instead of one above the other
+      var side = n === 2 && el.clientWidth * 0.41 > (room + gap) / 2;   // side by side when that makes them bigger than one above the other
+      el.classList.toggle('row', side);
+      if (side) room += gap * (n - 1);
+      el.style.setProperty('--fitH', Math.max(24, Math.floor(side ? room : room / n)) + 'px');
+    });
+  }
+  // a sheet logo whose corners are see-through (a transparent PNG) loses the white card behind it
+  var CLEAR = {};
+  function clearLogos(host){
+    Array.prototype.forEach.call(host.querySelectorAll('.logos img:not(.crest)'), function(img){
+      var k = img.getAttribute('src'); if (!k) return;
+      function mark(){ if (CLEAR[k]) img.classList.add('clear'); }
+      if (k in CLEAR) return mark();
+      function test(){
+        try {
+          var w = img.naturalWidth, h = img.naturalHeight; if (!w || !h) return;
+          var c = document.createElement('canvas'); c.width = w; c.height = h;
+          var x = c.getContext('2d'); x.drawImage(img, 0, 0);
+          var pts = [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1], [w >> 1, 0], [w >> 1, h - 1], [0, h >> 1], [w - 1, h >> 1]];
+          CLEAR[k] = pts.filter(function(p){ return x.getImageData(p[0], p[1], 1, 1).data[3] < 128; }).length >= 3;
+        } catch (e) { CLEAR[k] = false; }
+        mark(); fitLogos(host);
+      }
+      if (img.complete && img.naturalWidth) test(); else img.addEventListener('load', test, { once: true });
+    });
+  }
+  function evenTeams(host){
+    var ts = host.querySelectorAll('.teams'), h = 0;
+    Array.prototype.forEach.call(ts, function(el){ el.style.height = ''; h = Math.max(h, el.offsetHeight); });
+    if (ts.length > 1 && h) Array.prototype.forEach.call(ts, function(el){ el.style.height = h + 'px'; });
+  }
+  // v1.30 (review): a team name longer than its sheet is wide gets smaller letters (never cut through a word)
+  function fitNames(host){
+    Array.prototype.forEach.call(host.querySelectorAll('.team, .dname span'), function(el){
+      el.style.fontSize = '';
+      var longest = (el.textContent || '').split(/[\s-]+/).reduce(function(m, w){ return w.length > m.length ? w : m; }, '');
+      if (!longest) return;
+      var probe = document.createElement('span'); probe.textContent = longest; probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font:inherit;letter-spacing:inherit;text-transform:inherit';
+      el.appendChild(probe);
+      var w = probe.getBoundingClientRect().width, room = el.clientWidth - 4; el.removeChild(probe);
+      if (w > room && room > 0) { var fs = parseFloat(getComputedStyle(el).fontSize); el.style.fontSize = Math.max(9, Math.floor(fs * room / w)) + 'px'; }
+    });
+  }
+
+  // ── pictures: rebuilt only when the set changes; cross-fade every N seconds.
+  //    Two of them: the panel beside the sheets, and IceDeck full screen. ──
+  function rotator(hostId){
+    var key = '', timer = null, idx = 0, last = null;
+    // made ads measure their words to fit: draw them again once the TV's lettering has loaded
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ if (last && last[0].some(function(x){ return x.ad; })) { key = ''; build(last[0], last[1]); } });
+    return build;
+    function build(list, secs){
+      last = [list, secs];
+      var k = list.map(function(x){ return x.id + (x.v || ''); }).join(',') + '|' + secs + '|' + ((live && live.clubLogo) ? live.clubLogo.length : 0);
+      if (k === key) { mounted.forEach(function(x){ x.m.resize(); }); return; }   // same ads; the box may have changed size
+      key = k;
+      if (timer) { clearInterval(timer); timer = null; }
+      var host = $(hostId); host.innerHTML = '';
+      mounted = mounted.filter(function(m){ return m.host !== host; });
+      list.forEach(function(x, i){
+        var el;
+        if (x.ad && window.IceSheetsAds) {   // v1.5: an ad made in IceSheets — drawn here, sized to the box
+          el = document.createElement('div'); el.className = 'isslide';
+          host.appendChild(el);
+          mounted.push({ host: host, m: IceSheetsAds.mount(el, x.ad, { clubLogo: live && live.clubLogo, fit: 'cover' }) });
+        } else { el = document.createElement('img'); el.src = x.data; el.alt = ''; host.appendChild(el); }
+        el.setAttribute('data-sp', 'A:' + (x.lib || x.id));   // Dec 17: counted for the sponsor report
+        if (i === 0) el.classList.add('on');
+      });
+      idx = 0;
+      if (list.length > 1) timer = setInterval(function(){
+        var ims = host.children; if (!ims.length) return;
+        ims[idx % ims.length].classList.remove('on');
+        idx = (idx + 1) % ims.length;
+        ims[idx].classList.add('on');
+      }, secs * 1000);
+    }
+  }
+  var mounted = [];   // made ads on screen: re-sized when the box changes size
+  window.addEventListener('resize', function(){ mounted.forEach(function(x){ x.m.resize(); }); });
+  var setSlides = rotator('side');
+  // v1.9: the main TV's IceDeck turn is the IceDeck page for the main TV (/<club>/deck/main), framed.
+  // That page says when none of its slides is on right now (deckEmpty), and the turn is skipped.
+  // v1.47: a TV can take turns with several IceDeck screens: one frame each (/<club>/turn/<this TV>?i=n), the one on screen shown
+  var deckEmpty = {}, deckReady = {}, deckKey = '';
+  function deckCount(){ var r = (live && live.show && live.show.rot) || []; return r.reduce(function(m, x){ return x === 'sheets' ? m : Math.max(m, x + 1); }, 0); }
+  function setDeck(on){
+    var host = $('deck'), n = on ? Math.max(1, deckCount()) : 0, key = n ? ((live && live.turnKey) || 'main') + '|' + n : '';
+    if (key === deckKey) return;
+    deckKey = key; deckEmpty = {}; deckReady = {}; host.innerHTML = '';
+    for (var i = 0; i < n; i++) host.insertAdjacentHTML('beforeend', '<iframe data-i="' + i + '" src="' + BASE + '/turn/' + encodeURIComponent((live && live.turnKey) || 'main') +
+      '?i=' + i + (IS_PREVIEW ? '&preview=1' : '') + '" title="IceDeck" scrolling="no"></iframe>');
+  }
+  window.addEventListener('message', function(e){
+    if (e.origin !== location.origin || !e.data || e.data.iceDeck !== 'state') return;
+    var frs = $('deck').querySelectorAll('iframe');
+    for (var i = 0; i < frs.length; i++) if (frs[i].contentWindow === e.source) { deckEmpty[i] = !!e.data.empty; deckReady[i] = true; }
+    rotate();
+  });
+  function deckTurn(i){ var fr = $('deck').querySelector('iframe[data-i="' + i + '"]'); try { fr && fr.contentWindow.postMessage({ iceDeck: 'next' }, location.origin); } catch (e) {} }
+
+  // ── Display Control: sheets, IceDeck, or the two taking turns ──
+  var phase = 'sheets', phaseUntil = 0, rotPos = 0;
+  function keepSheets(now, sh){
+    var before = sh.keepSheetsMin || 0, after = sh.keepSheetsAfterMin || 0;   // v1.37: and a few minutes after it starts
+    if (!before && !after) return false;
+    return [live.current, live.next].some(function(o){
+      if (!o) return false;
+      var t = Date.parse(o.startsAt);
+      return now >= t - before * 60e3 && now < t + after * 60e3;
+    });
+  }
+  // v1.47: around and around the list the club picked (rot: 'sheets' or the nth IceDeck screen), each for its seconds;
+  // an IceDeck screen with nothing to show right now is skipped; around a draw only the sheets (when they are in the list)
+  function rotate(){
+    if (!live || live.paused) return;
+    var sh = live.show || { sheets: true, deck: false }, now = Date.now() + offset;
+    var rot = (sh.rot && sh.rot.length ? sh.rot : (sh.deck && sh.sheets ? ['sheets', 0] : sh.deck ? [0] : ['sheets'])).filter(function(x){ return x === 'sheets' || (sh.deck && !deckEmpty[x]); });
+    if (!rot.length) rot = ['sheets'];
+    var secs = function(x){ var j = sh.rot && sh.rotSec ? sh.rot.indexOf(x) : -1;   // v1.61.2: each screen its own seconds
+      return (j >= 0 && sh.rotSec[j] ? sh.rotSec[j] : x === 'sheets' ? sh.sheetsSec : sh.deckSec) * 1000; }, want;
+    if (rot.indexOf('sheets') !== -1 && rot.length > 1 && keepSheets(now, sh)) { want = 'sheets'; rotPos = rot.indexOf('sheets'); phaseUntil = now + secs('sheets'); }
+    else if (!phaseUntil || rotPos >= rot.length) { rotPos = 0; want = rot[0]; phaseUntil = now + secs(want); }   // a fresh page starts at the top of the list
+    else if (now >= phaseUntil) { rotPos = (rotPos + 1) % rot.length; want = rot[rotPos]; phaseUntil = now + secs(want); }
+    else want = rot[rotPos];
+    if (want !== phase) { phase = want; if (want !== 'sheets') deckTurn(want); }
+    var frs = $('deck').querySelectorAll('iframe');
+    for (var i = 0; i < frs.length; i++) frs[i].classList.toggle('on', phase !== 'sheets' && Number(frs[i].dataset.i) === phase);
+    document.body.classList.toggle('on-deck', phase !== 'sheets');
+    // Nov 12: the first screen is ready (the sheets, or the IceDeck screen once its page said it has drawn) → show the page
+    if (document.documentElement.classList.contains('boot') && (phase === 'sheets' || deckReady[phase]))
+      setTimeout(function(){ document.documentElement.classList.remove('boot'); }, phase === 'sheets' ? 0 : 150);
+  }
+
+  // ── holiday themes: CSS particles from a small glyph set per theme ──
+  var GLYPHS = { snow: ['❄','❅','❆','•'], halloween: ['🎃','👻','🦇','🕸️'], thanksgiving: ['🍁','🍂','🍁'], valentines: ['❤️','💗','💕'],
+                 stpatricks: ['☘️','🍀'], easter: ['🐣','🥚','🌷'], victoria: ['🎆','🎇','✨'], canadaday: ['🍁'], remembrance: [] };
+  var themeNow = '';
+  // ── holiday characters: one peeks out from the bottom, left or right edge of the sheets, now and then ──
+  var popKey = '', popTimer = null;
+  function setPops(id, pop){
+    var chars = (id && pop.on && window.IceSheetsCharacters) ? window.IceSheetsCharacters.forTheme(id) : [];
+    var key = id + '|' + (pop.on ? 1 : 0) + '|' + pop.everySec;
+    if (key === popKey) return;
+    popKey = key;
+    if (popTimer) { clearTimeout(popTimer); popTimer = null; }
+    if (!chars.length) return;
+    var gap = function(){ return pop.everySec ? pop.everySec * 1e3 * (0.85 + Math.random() * 0.3) : 4500; };   // v1.3.4: seconds; preview: every ~4.5 s
+    var next = function(){ popTimer = setTimeout(function(){ peekOnce(chars); next(); }, gap()); };
+    popTimer = setTimeout(function(){ peekOnce(chars); next(); }, pop.everySec ? gap() : 1200);
+  }
+  var lastEdge = '';
+  function peekOnce(chars){
+    if (document.body.classList.contains('on-deck') || document.body.classList.contains('is-paused')) return;
+    var host = $('pop'); if (!host) return;
+    var edges = ['bottom', 'left', 'right'].filter(function(e){ return e !== lastEdge; });
+    var edge = edges[Math.floor(Math.random() * edges.length)]; lastEdge = edge;
+    var el = document.createElement('div'); el.className = 'peek';
+    var S = Math.round(window.innerHeight * 0.19), W = host.clientWidth, H = host.clientHeight;
+    if (edge === 'bottom') { el.style.left = Math.round(W * 0.05 + Math.random() * (W * 0.9 - S)) + 'px'; el.style.bottom = '0'; }
+    else {
+      el.style.top = Math.round(H * 0.5 + Math.random() * Math.max(0, H * 0.32 - S)) + 'px';   // below the team names
+      el.style[edge] = '0';
+      el.style.transform = 'rotate(' + (edge === 'left' ? 90 : -90) + 'deg)';   // its feet toward the edge it comes out of
+    }
+    el.innerHTML = '<div class="in">' + chars[Math.floor(Math.random() * chars.length)] + '</div>';
+    host.appendChild(el);
+    setTimeout(function(){ if (el.parentNode) el.parentNode.removeChild(el); }, 2400);
+  }
+
+  // v1.3.1: `fall` false = no falling snowflakes/leaves/pumpkins (the Remembrance poppy and the characters stay)
+  function setTheme(id, fall){
+    var key = id + '|' + (fall === false ? 0 : 1);
+    if (key === themeNow) return;
+    themeNow = key;
+    Object.keys(GLYPHS).forEach(function(k){ document.body.classList.remove('t-' + k); });
+    var fx = $('fx'); fx.innerHTML = '';
+    if (!id || !GLYPHS[id]) return;
+    document.body.classList.add('t-' + id);
+    if (fall === false) return;
+    var g = GLYPHS[id], n = id === 'snow' ? 18 : 12;   // Nov 24: a few fewer (was 22 / 14), lighter for small TV boxes
+    for (var i = 0; i < n; i++) {
+      var sp = document.createElement('span');
+      sp.textContent = g[i % g.length];
+      sp.style.left = (Math.random() * 100) + 'vw';
+      sp.style.fontSize = (2 + Math.random() * 2.2) + 'vh';
+      sp.style.animationDuration = (9 + Math.random() * 7) + 's';   // Nov 24: 9–16 s top to bottom (was 14–28 s)
+      sp.style.animationDelay = (-Math.random() * 16) + 's';
+      sp.style.opacity = (0.45 + Math.random() * 0.45).toFixed(2);
+      fx.appendChild(sp);
+    }
+    watchFx(key);
+  }
+
+  /* Nov 24 (Yuri: "it feels like 2 frames a second" on a cheap Android TV box): the TV measures itself. For 4 seconds
+     after the falling items start it counts frames. Too slow (under 24 a second) → half as many and no spinning;
+     still under 15 → nothing falls (the characters still peek out). A Google TV Streamer stays at 60 and keeps them all. */
+  var fxLite = 0;   // 0 full, 1 lighter, 2 off; kept until the page reloads
+  function watchFx(key){
+    if (!window.requestAnimationFrame || fxLite >= 2) return applyLite();
+    applyLite();
+    var n = 0, t0 = 0;
+    function step(t){
+      if (themeNow !== key) return;                 // the theme changed meanwhile
+      if (!t0) t0 = t; n++;
+      if (t - t0 < 4000) return requestAnimationFrame(step);
+      var fps = n * 1000 / (t - t0);
+      if (fps < 24 && fxLite < 2) { fxLite = fps < 15 && fxLite === 1 ? 2 : fxLite + 1; applyLite(); if (fxLite < 2) setTimeout(function(){ watchFx(key); }, 3000); }
+    }
+    setTimeout(function(){ requestAnimationFrame(step); }, 2500);   // let the page settle first
+  }
+  function applyLite(){
+    var fx = $('fx'); if (!fx) return;
+    document.body.classList.toggle('fx-lite', fxLite === 1);
+    if (fxLite === 2) { fx.innerHTML = ''; return; }
+    if (fxLite === 1) [].slice.call(fx.children).forEach(function(sp, i){ if (i % 2) sp.remove(); });
+  }
+
+  // ── sponsor logos fill their sheet: sizes from the sheet's real width ──
+  var lastCols = 4;
+  function sizeLogos(cols){
+    lastCols = cols || lastCols;
+    var colW = main.clientWidth / Math.max(1, lastCols), vh = window.innerHeight / 100, st = main.style;
+    if (!colW) return;
+    st.setProperty('--lgW',   Math.round(colW * 0.84) + 'px');
+    // Oct 21: higher limits than before; fitLogos keeps them off the names and the houses, so with no draw name or
+    // no teams showing (more room) the logos grow by themselves
+    st.setProperty('--lg1H',  Math.round(Math.min(36 * vh, colW * 0.8)) + 'px');
+    st.setProperty('--lg2H',  Math.round(Math.min(22 * vh, colW * 0.62)) + 'px');
+    st.setProperty('--crestH', Math.round(Math.min(30 * vh, colW * 0.8)) + 'px');
+  }
+  window.addEventListener('resize', function(){ sizeLogos(); evenTeams(main); fitLogos(main); });
+  if (window.ResizeObserver) try { new ResizeObserver(function(){ fitLogos(main); }).observe(main); } catch (e) {}
+
+  // ── the clock: blinking colon = this display is live ──
+  var offset = 0;   // server − box, applied only if the box's clock is badly out
+  var drawBox = null, lastNm = '', lastNb = '', lastTb = '';   // Oct 21: the draw the box tells about (in play, else the next one)
+  function setText(id, t){ var e = $(id); if (e && e.textContent !== t) e.textContent = t; }
+  // ── the bottom message (Nov 11, Yuri): speed (slow | normal | fast) and how it moves (scroll | pop) ──
+  // Scroll: the speed is measured (screen + message width), so a long message moves as fast as a short one.
+  // Pop: split at · • | and sentence ends, then into pieces that fit the bar; each stays a while, then the next rises in.
+  var TK_VW = { slow: 4, normal: 6, fast: 9 }, TK_HOLD = { slow: 1.4, normal: 1, fast: 0.7 };   // vw a second (normal = about what it was before); how long a popped-up part stays
+  var tkKey = '', tkParts = [], tkI = 0, tkTimer = null;
+  var tkLast = null;
+  function tkSet(tk){
+    tkLast = tk;
+    var foot = $('foot'), pop = !!tk && tk.motion === 'pop';
+    foot.classList.toggle('tkpopm', pop);
+    var key = tk ? [tk.text, tk.speed || 'normal', tk.motion || 'scroll', tk.size || 'medium', tk.show || '', window.innerWidth, window.innerHeight].join('|') : '';
+    if (key === tkKey) return;
+    tkKey = key; clearTimeout(tkTimer); tkTimer = null;
+    var el = $('tick'), pt = $('tkpopT');
+    if (!tk) { el.textContent = ''; pt.textContent = ''; pt.classList.remove('on'); return; }
+    if (!pop) {
+      pt.textContent = ''; pt.classList.remove('on');
+      el.style.animationName = 'none'; el.textContent = tk.text;   // (the shorthand would wipe the duration set below)
+      var w = el.offsetWidth, W = window.innerWidth || 1920, pxs = W * (TK_VW[tk.speed] || 6) / 100;
+      el.style.animationDuration = Math.max(6, (W + w) / pxs).toFixed(1) + 's';
+      void el.offsetWidth; el.style.animationName = '';
+      return;
+    }
+    el.textContent = ''; el.style.animationName = 'none';
+    var nb = foot.classList.contains('nbboth') ? (foot.querySelector('.nowbar') || {}).offsetWidth || 0 : 0;
+    document.documentElement.style.setProperty('--tkR', nb + 'px');
+    tkParts = tkSplit(tk.text, $('tkpop').clientWidth - (window.innerWidth || 1920) * 0.04, pt);
+    tkI = 0;
+    var hold = TK_HOLD[tk.speed] || 1;
+    function show(){
+      var t = tkParts[tkI % tkParts.length];
+      pt.textContent = t; void pt.offsetWidth; pt.classList.add('on');
+      if (tkParts.length < 2) return;   // one piece: it just stays (nothing moves at all)
+      var words = t.split(/\s+/).length;
+      tkTimer = setTimeout(function(){
+        pt.classList.remove('on');
+        tkTimer = setTimeout(function(){ tkI++; show(); }, 550);
+      }, Math.min(12, Math.max(3.5, 2 + words * 0.45)) * hold * 1000);
+    }
+    show();
+  }
+  function tkSplit(text, maxW, meas){
+    var parts = String(text).replace(/([.!?])\s+(?=\S)/g, '$1\u0001').split(/\s*[·•|]\s*|\u0001/)   // no look-behind: old TV boxes' browsers don't know it
+      .map(function(x){ return x.trim(); }).filter(Boolean), out = [];
+    meas.classList.remove('on');
+    parts.forEach(function(p){
+      meas.textContent = p;
+      if (meas.offsetWidth <= maxW) { out.push(p); return; }
+      var line = '';
+      p.split(/\s+/).forEach(function(wd){
+        var t = line ? line + ' ' + wd : wd;
+        meas.textContent = t;
+        if (meas.offsetWidth > maxW && line) { out.push(line); line = wd; } else line = t;
+      });
+      if (line) out.push(line);
+    });
+    return out.length ? out : [String(text)];
+  }
+  window.addEventListener('resize', function(){ if (tkLast) tkSet(tkLast); });
+
+  // Dec 17: a long draw name or a big bar: the words in the bar get smaller until everything fits (never cut)
+  function fitTop(){
+    var tb = $('topbar'); if (!document.body.classList.contains('tb')) return;
+    var k = 1; tb.style.fontSize = '';
+    for (var i = 0; i < 12 && (tb.scrollWidth > tb.clientWidth + 1 || $('tbName').scrollWidth > $('tbName').clientWidth + 1); i++) { k -= 0.05; tb.style.fontSize = 'calc(var(--tbH,7vh) * ' + k.toFixed(2) + ')'; }
+  }
+  window.addEventListener('resize', function(){ lastTb = ''; });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function(){ lastTb = ''; });
+  function tickClock(){
+    var d = wall(new Date(Date.now() + offset));
+    var h = d.getHours(); var h12 = h % 12; if (h12 === 0) h12 = 12;
+    // Nov 24: only write what changed (this runs 4 times a second; rewriting the same text made the TV box redo the page's layout)
+    setText('hh', String(h12));
+    setText('mm', (d.getMinutes() < 10 ? '0' : '') + d.getMinutes());
+    setText('ap', h >= 12 ? 'PM' : 'AM');
+    // Yuri, Oct 17: no seconds on the clock; the blinking colon still shows the TV is live
+    $('colon').classList.toggle('off', d.getSeconds() % 2 === 1);
+    var B = drawBox && drawBox.d && drawBox.d.startsAt ? drawBox : null;
+    $('clock').classList.toggle('draw', !!B);
+    if (B) {   // Oct 21 (Yuri): "Men's League starts at" + the draw's time; "started at" once that time has passed
+      var at = new Date(B.d.startsAt), sd = wall(at), sh = sd.getHours(), s12 = sh % 12 || 12;
+      $('date').textContent = DAYS[sd.getDay()] + ' · ' + MONTHS[sd.getMonth()] + ' ' + sd.getDate();
+      var nm = esc(B.d.name || 'The draw') + ' <i>' + (Date.now() + offset >= at.getTime() ? 'started at' : 'starts at') + '</i>';
+      if (lastNm !== nm) { lastNm = nm; $('cdn').innerHTML = nm; }
+      $('hh').textContent = s12; $('mm').textContent = (sd.getMinutes() < 10 ? '0' : '') + sd.getMinutes(); $('ap').textContent = sh >= 12 ? 'PM' : 'AM';
+      $('colon').classList.remove('off');
+    } else
+    $('date').textContent = DAYS[d.getDay()] + ' · ' + MONTHS[d.getMonth()] + ' ' + d.getDate();
+    // Dec 17: the bar across the top: today's date, the draw (ON THE ICE / NEXT ON THE ICE) and the time now
+    if (document.body.classList.contains('tb')) {
+      var tb = $('topbar'), st = B ? (Date.now() + offset >= new Date(B.d.startsAt).getTime() ? 'live' : 'next') : 'none';
+      if (tb.dataset.st !== st) { tb.dataset.st = st; tb.className = 'topbar ' + st; }
+      setText('tbDate', DAYS[d.getDay()] + ' · ' + MONTHS[d.getMonth()].slice(0, 3) + ' ' + d.getDate());
+      if (B) {
+        var at2 = wall(new Date(B.d.startsAt)), ah = at2.getHours(), sameDay = at2.getDate() === d.getDate() && at2.getMonth() === d.getMonth();
+        setText('tbName', B.d.name || 'The draw');
+        var atx = (st === 'live' ? 'started at ' : 'starts ' + (sameDay ? 'at ' : DAYS[at2.getDay()] + ' at ')) + '<b>' + (ah % 12 || 12) + ':' + (at2.getMinutes() < 10 ? '0' : '') + at2.getMinutes() + ' ' + (ah >= 12 ? 'PM' : 'AM') + '</b>';
+        if (lastTb !== atx + B.d.name) { lastTb = atx + B.d.name; $('tbAt').innerHTML = atx; fitTop(); }
+      }
+      setText('tbH', String(h12)); setText('tbM', (d.getMinutes() < 10 ? '0' : '') + d.getMinutes()); setText('tbAp', h >= 12 ? 'PM' : 'AM');
+      $('tbC').classList.toggle('off', d.getSeconds() % 2 === 1);
+      if (d.getSeconds() % 5 === 0 && !(tickClock.tbs === d.getSeconds())) { tickClock.tbs = d.getSeconds(); var nmE = $('tbName'); if (nmE.scrollWidth > nmE.clientWidth + 1) fitTop(); }   // fonts may arrive late
+    }
+    // the time now along the bottom (Oct 21), with seconds
+    var nb = h12 + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes() + '<s>:' + (d.getSeconds() < 10 ? '0' : '') + d.getSeconds() + '</s><small>' + (h >= 12 ? 'PM' : 'AM') + '</small>';
+    if (lastNb !== nb) { lastNb = nb; $('nbTime').innerHTML = nb; $('nbDate').textContent = DAYS[d.getDay()] + ' · ' + MONTHS[d.getMonth()] + ' ' + d.getDate(); }
+    if (d.getSeconds() === 0) render();   // the draw in play changes with the clock, not the file
+    rotate();
+  }
+  setInterval(tickClock, 250);   // Oct 21: 4 a second, so the seconds along the bottom never skip one
+
+  // ── fetch + poll, the same shape as the TV overlay ──
+  function pageSwap(){
+    var k = 'icesheets:swap', a = [];
+    try { a = JSON.parse(sessionStorage.getItem(k) || '[]').filter(function(t){ return Date.now() - t < 60000; }); } catch (e) {}
+    if (a.length >= 3) return false;
+    a.push(Date.now()); try { sessionStorage.setItem(k, JSON.stringify(a)); } catch (e) {}
+    location.reload(); return true;
+  }
+  function fetchLive(){
+    return fetch(BASE + '/api/icesheets/live' + Q, { cache: 'no-store' })
+      .then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(j){
+        // "Reload TV" in Display Control: a new stamp after the first one this page saw
+        if (seenReload === null) seenReload = j.reloadAt || 0;
+        else if ((j.reloadAt || 0) !== seenReload) { location.reload(); return; }
+        // v1.39: this TV now shows a Bar menu, Club info or Slideshow → reload; the server sends that page (at most 3 a minute)
+        if (j.page && j.page !== 'display' && !FORCED && pageSwap()) return;
+        if (live && live.turnKey && j.turnKey !== live.turnKey) setDeck(false);
+        document.documentElement.classList.remove('noclock'); raw = j; live = TRY ? tryView(j) : j; failures = 0; $('pill').classList.remove('on');
+        // v1.53: inside the IceSheets TV app — how long after someone presses Home it comes back by itself (set in Display Control)
+        try { if (window.IceSheetsTV && IceSheetsTV.setComeBack && typeof j.comeBack === 'number') IceSheetsTV.setComeBack(j.comeBack); } catch (e) {}
+        if (window.IceSponsors && !IS_PREVIEW) IceSponsors.update(j.sponsors);   // v1.22
+        try { localStorage.setItem(CACHE_KEY, JSON.stringify(j)); } catch(e){}
+        var srv = Date.parse(j.serverTime);
+        if (srv) { var diff = srv - Date.now(); offset = Math.abs(diff) > 60000 ? diff : 0; }
+        if (window.IceSponsors) IceSponsors.clockOffset(offset);
+        render();
+      })
+      .catch(function(){ failures++; if (failures >= 6) $('pill').classList.add('on'); });
+  }
+  function pollVersion(){
+    fetch(BASE + '/api/icesheets/version' + Q, { cache: 'no-store' })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){
+        sinceFull++;
+        var app = j && j.app;
+        if (app) {
+          if (seenApp === null) seenApp = app;
+          else if (app !== seenApp) { setTimeout(function(){ location.reload(); }, Math.random() * 3000); return; }
+        }
+        var v = j && j.v;
+        if (v !== lastV || sinceFull >= 12) { lastV = v; sinceFull = 0; fetchLive(); }
+      })
+      .catch(function(){ failures++; if (failures >= 6) $('pill').classList.add('on'); });
+  }
+  // last known answer first — a TV with no internet still shows last week's sheets
+  try { var cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); if (cached && cached.house) { raw = cached; live = TRY ? tryView(cached) : cached; render(); } } catch(e){}
+  if (TRY && !raw) { raw = { house: true, serverTime: new Date().toISOString(), sheetLabels: ['1','2','3','4','5','6'], paused: false }; live = tryView(raw); render(); }
+  fetchLive();
+  setInterval(pollVersion, 5000);
+  // Oct 19: opened from IceSheets → 📺 Open TV preview: follows each save at once; a click shows Full screen and Close preview
+  if (IS_PREVIEW && /[?&]tab=1/.test(location.search)) {
+    document.body.classList.add('pvtab');
+    try { var isBc = new BroadcastChannel('icesheets-saved:' + CLUB); isBc.onmessage = function(){ fetchLive(); }; } catch(e){}
+    var pvT = null, pvShow = function(ms){ $('pvBtns').classList.add('on'); clearTimeout(pvT); pvT = setTimeout(function(){ $('pvBtns').classList.remove('on'); }, ms || 4000); };
+    var pvLabel = function(){ $('pvFull').textContent = document.fullscreenElement ? '⛶ Exit full screen' : '⛶ Full screen'; };
+    document.addEventListener('click', function(e){ if (!e.target.closest('#pvBtns')) pvShow(5000); });
+    document.addEventListener('mousemove', function(){ pvShow(3000); });
+    document.addEventListener('fullscreenchange', pvLabel);
+    $('pvFull').addEventListener('click', function(){
+      if (document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function(){});
+      pvShow(2500);
+    });
+    $('pvClose').addEventListener('click', function(){
+      if (document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      window.close();
+      setTimeout(function(){ location.href = BASE + '/admin?tab=sheets'; }, 300);
+    });
+    pvShow(6000);
+  }
+
+  // ── v1.42 (Yuri, Oct 21): the website's demo — "Try it". What the visitor switches applies to this page only. ──
+  var TRYO = { ad: true, msg: false, logos: false, theme: 'snow', pop: true, next: false, houses: true, place: 'top', hs: 50 };
+  // Dec 18 (Yuri): the demo shows sponsor houses — two sheets in their own colours, four with a sponsor's own house (made-up sponsors)
+  var TRY_HOUSES = { '1': { ring12: '#1f5fbf', ring4: '#c8102e', ice: '#ffffff' }, '2': { ring12: '#0b7a3b', ring4: '#e0a800', ice: '#ffffff' },
+    '3': { url: '/static/examples/houses/h2.png' }, '4': { url: '/static/examples/houses/h3.png' }, '5': { url: '/static/examples/houses/h4.png' }, '6': { url: '/static/examples/houses/h5.png' } };
+  var TRY_THEMES = [['thanksgiving', 'Thanksgiving'], ['snow', 'Christmas']];   // Oct 21 (Yuri): just these two here; the rest are named below them
+  var TRY_AD = { id: 'tryad', v: '1', ad: { layout: 'menu', colors: { c1: '#14213d', c2: '#e3b65b', c3: '#ffffff' }, kicker: 'From the club kitchen', title: "Tonight's Dinner Specials",
+    items: [{ name: 'Fish & Chips', note: 'Beer-battered haddock, coleslaw', price: '$16' }, { name: "Curler's Chili", note: 'With a warm bun', price: '$12' }, { name: 'Club Burger', note: 'Fries or salad', price: '$15' }, { name: 'Soup of the Day', note: 'Ask at the bar', price: '$7' }],
+    lines: ['Kitchen open 5 – 8 pm', 'Order at the bar'], logo: 'none' } };
+  var TRY_NEXT = ['Bouchard', 'Wright', 'Fraser', 'Kowalski', 'Wilson', 'Roy', 'Campbell', 'Dubois', 'Murphy', 'Lee', 'Martin', 'Clarke', 'Fortin', 'Grant', 'Lavoie', 'Ross', 'Bergeron', 'Scott', 'Taylor', 'Park', 'Leblanc', 'Hughes', 'Patel', 'MacLeod', 'Tremblay', "O'Neil", 'Sinclair', 'Novak', 'Chen', 'Gauthier', 'Morrison', 'Singh'];
+  function tryView(j){
+    if (!TRYO) return j;   // the saved copy drawn before this part of the page has run
+    var v = JSON.parse(JSON.stringify(j));
+    if (v.paused) return v;
+    var sd = v.side || {};
+    v.side = TRYO.ad ? { mode: 'slides', position: sd.position || 'left', widthPct: sd.widthPct || 32, seconds: sd.seconds || 10, slides: (sd.slides && sd.slides.length) ? sd.slides : [TRY_AD] }
+                     : { mode: 'off', position: 'left', widthPct: 0, seconds: 10, slides: [] };
+    var tk = v.ticker || {};
+    v.ticker = { enabled: TRYO.msg, text: tk.text || 'Games are in progress. For everyone’s safety, please avoid entering the sheets until the draw is over.', color: tk.color || '#ffffff', bg: tk.bg || '#1e2a38', size: tk.size || 'medium' };
+    v.look = Object.assign({}, v.look, { showSheetLogos: TRYO.logos && !(TRYO.houses && TRYO.hs > 50), showDrawName: true, showTeams: true,
+      clockPlace: TRYO.place, houseShow: TRYO.hs });   // Dec 18: logos need Half; with more house they'd be tiny, so the demo leaves them out
+    v.sheetHouses = TRYO.houses ? TRY_HOUSES : {};
+    // Dec 18 (Yuri): logos show first so visitors see what it's about; a demo with none saved gets four made-up sponsors
+    if (!Object.keys(v.sheetLogos || {}).length) {
+      var tl = ['ridgeline', 'northpour', 'pebblepine', 'lakeshore'], tlb = v.sheetLabels || [];
+      v.logoLib = Object.assign({}, v.logoLib); v.sheetLogos = {};
+      tl.forEach(function(n){ v.logoLib['try-' + n] = '/static/examples/logos/' + n + '.png'; });
+      tlb.forEach(function(lb, i){ v.sheetLogos[lb] = i === 5 ? [{ id: 'try-' + tl[i % 4] }, { id: 'try-' + tl[(i + 1) % 4] }] : [{ id: 'try-' + tl[i % 4] }]; });
+    }
+    v.theme = TRYO.theme || null; v.fall = true; v.pop = { on: TRYO.pop, everySec: 7 };
+    v.show = { sheets: true, deck: false };
+    if (TRYO.next) {
+      var labels = v.sheetLabels || [];
+      var nx = new Date(Math.ceil((Date.parse(v.serverTime) || Date.now()) / 1800e3) * 1800e3 + 1800e3);   // Oct 21: "starts at" the half hour after next
+      v.current = { id: 'trynext', name: "Thursday Men's League", startsAt: nx.toISOString(), games: labels.map(function(lb, i){ return { sheet: lb, a: TRY_NEXT[(2 * i) % TRY_NEXT.length], b: TRY_NEXT[(2 * i + 1) % TRY_NEXT.length] }; }) };
+      v.next = null; v.showDraw = v.current;
+    }
+    return v;
+  }
+  if (TRY) (function(){
+    document.body.classList.add('trying');
+    var sw = function(k, title, txt){ return '<div class="row' + (TRYO[k] ? ' on' : '') + '" data-k="' + k + '" role="switch" tabindex="0" aria-checked="' + !!TRYO[k] + '"><div class="t"><b>' + title + '</b><span>' + txt + '</span></div><i class="sw"></i></div>'; };
+    var p = document.createElement('div'); p.className = 'try'; p.id = 'try';
+    p.innerHTML = '<h2><span><em>Try</em> IceSheets</span><button class="x" type="button" id="tryHide">Hide ›</button></h2>' +
+      '<div class="sub">Switch things on and off to see what your TV can show. Only you see these changes.<span class="turn">📱 Turn your phone sideways to see it like a TV.</span></div><div class="body">' +
+      sw('ad', 'Club communications beside the sheets', 'Club messages and announcements. Off: the sheets fill the screen.') +
+      sw('logos', 'Sponsor logos on the sheets', 'One big logo or two smaller ones on each sheet.') +
+      '<div class="hd">Your houses</div>' +
+      sw('houses', 'Sponsor houses', 'Each sheet in your own colours, or the sponsor\'s own house design.') +
+      '<div class="chips" data-grp="place"><span>The time and the draw</span><button type="button" data-v="box">Box in the middle</button><button type="button" data-v="top">Bar across the top</button></div>' +
+      '<div class="chips" data-grp="hs"><span>How much of each house</span><button type="button" data-v="50">Half</button><button type="button" data-v="75">Three quarters</button><button type="button" data-v="100">Whole</button></div>' +
+      '<div class="hd">Holidays</div><span style="display:block;color:rgba(240,244,248,.66);font-size:13px">Each one comes on by itself around its date. Switch one on to see it now.</span>' +
+      '<div class="hol">' + TRY_THEMES.map(function(t){ return '<div class="row' + (TRYO.theme === t[0] ? ' on' : '') + '" data-th="' + t[0] + '" role="switch" tabindex="0"><div class="t"><b>' + t[1] + '</b></div><i class="sw"></i></div>'; }).join('') + '</div>' +
+      '<span class="more">…and more: Halloween, Remembrance Day, Valentine\'s Day, St. Patrick\'s Day, Easter, Victoria Day and Canada Day.</span>' +
+      sw('pop', 'Characters peeking out', 'Now and then, a holiday character peeks out from the edge.') +
+      '<div class="hd">The next draw</div><span style="display:block;color:rgba(240,244,248,.66);font-size:13px">Your TV switches to the next draw by itself, 30 minutes before it starts. Nobody has to touch it.</span>' +
+      '<button class="nx" type="button" id="tryNext">⏭ Show the next draw</button>' +
+      '</div><div class="foot"></div>';
+    document.body.appendChild(p);
+    // Dec 18 (Yuri): point at a sponsor house and say clubs can upload their own
+    var call = document.createElement('div'); call.className = 'trycall';
+    call.innerHTML = '<b>Your sponsors\' own houses</b>Upload any house design you like.<i></i>';
+    document.body.appendChild(call);
+    var placeCall = function(){
+      var h = document.querySelectorAll('.sheet')[2], hb = h && h.querySelector('.house.bot');
+      if (!TRYO.houses || TRYO.next || !hb || (live && live.paused)) { call.classList.remove('on'); return; }
+      var r = hb.getBoundingClientRect(), w = call.offsetWidth, ht = call.offsetHeight;
+      call.style.left = Math.max(8, r.left + r.width / 2 - w / 2) + 'px';
+      call.style.top = Math.max(8, r.top - ht - 18) + 'px';
+      call.classList.add('on');
+    };
+    setInterval(placeCall, 700); window.addEventListener('resize', placeCall);
+    var tab = document.createElement('button'); tab.type = 'button'; tab.className = 'trytab'; tab.textContent = 'Try it'; document.body.appendChild(tab);
+    var redraw = function(){ if (!raw) return; live = tryView(raw); lastKey = ''; render(); };
+    var paint = function(){
+      [].forEach.call(p.querySelectorAll('[data-k]'), function(r){ r.classList.toggle('on', !!TRYO[r.dataset.k]); r.setAttribute('aria-checked', !!TRYO[r.dataset.k]); });
+      [].forEach.call(p.querySelectorAll('[data-th]'), function(r){ r.classList.toggle('on', TRYO.theme === r.dataset.th); r.setAttribute('aria-checked', TRYO.theme === r.dataset.th); });
+      $('tryNext').textContent = TRYO.next ? '⏮ Back to this draw' : '⏭ Show the next draw';
+      [].forEach.call(p.querySelectorAll('.chips button'), function(b){ var g = b.parentNode.dataset.grp; b.classList.toggle('on', String(TRYO[g]) === b.dataset.v); });
+    };
+    p.addEventListener('click', function(e){ var b = e.target.closest('.chips button'); if (!b) return; var g = b.parentNode.dataset.grp; TRYO[g] = g === 'hs' ? Number(b.dataset.v) : b.dataset.v; paint(); redraw(); });
+    paint();
+    var flip = function(r){
+      if (r.dataset.k) TRYO[r.dataset.k] = !TRYO[r.dataset.k];
+      else if (r.dataset.th) TRYO.theme = TRYO.theme === r.dataset.th ? '' : r.dataset.th;   // one holiday at a time, as on a real TV
+      paint(); redraw();
+    };
+    p.addEventListener('click', function(e){ var r = e.target.closest('[data-k],[data-th]'); if (r) flip(r); });
+    p.addEventListener('keydown', function(e){ var r = e.target.closest('[data-k],[data-th]'); if (r && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); flip(r); } });
+    $('tryNext').addEventListener('click', function(){ TRYO.next = !TRYO.next; paint(); redraw(); });
+    $('tryHide').addEventListener('click', function(){ p.classList.add('hid'); tab.classList.add('on'); });
+    tab.addEventListener('click', function(){ p.classList.remove('hid'); tab.classList.remove('on'); });
+    // Full screen and Close, as on the preview
+    $('pvClose').textContent = '✕ Close';
+    var tT = null, tShow = function(ms){ $('pvBtns').classList.add('on'); clearTimeout(tT); tT = setTimeout(function(){ $('pvBtns').classList.remove('on'); }, ms || 4000); };
+    var tLabel = function(){ $('pvFull').textContent = document.fullscreenElement ? '⛶ Exit full screen' : '⛶ Full screen'; };
+    document.addEventListener('mousemove', function(){ tShow(3000); });
+    document.addEventListener('click', function(e){ if (!e.target.closest('#pvBtns')) tShow(5000); });
+    document.addEventListener('fullscreenchange', tLabel);
+    $('pvFull').addEventListener('click', function(){
+      if (document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(function(){});
+      tShow(2500);
+    });
+    $('pvClose').addEventListener('click', function(){
+      if (document.fullscreenElement) document.exitFullscreen().catch(function(){});
+      window.close();
+      setTimeout(function(){ location.href = '/'; }, 300);   // a tab the browser won't close goes back to icesheets.ca
+    });
+    tShow(8000);
+  })();
+  // Oct 21 (Yuri): the demo and the preview tab are looked at with a mouse — show the pointer when it moves, hide it after 3 s still
+  // Oct 21 (Yuri): on every TV page (real TVs too) the pointer shows while the mouse moves and hides after 3 s still.
+  // Only a real move counts (the browser also sends 'moves' when the page changes under a still mouse).
+  (function(){
+    var t = null, root = document.documentElement, lx = -1, ly = -1;
+    var on = function(e){ if (e && e.type === 'mousemove') { if (e.screenX === lx && e.screenY === ly) return; lx = e.screenX; ly = e.screenY; }
+      root.classList.add('mouse-on'); clearTimeout(t); t = setTimeout(function(){ root.classList.remove('mouse-on'); }, 3000); };
+    ['mousemove', 'mousedown', 'wheel', 'touchstart'].forEach(function(ev){ document.addEventListener(ev, on, { passive: true }); });
+  })();
+  // v1.3.5: a fresh start every night, between 4:00 and 4:20 am club time (each TV picks its own minute).
+  // Cheap TV browsers slow down after weeks on one page. Only when the server answers, so a TV
+  // without internet never reloads into an error page; and only once (the page must be an hour old).
+  var loadedAt = Date.now(), nightMin = Math.floor(Math.random() * 20);
+  setInterval(function(){
+    if (IS_PREVIEW || TRY || failures > 0 || Date.now() - loadedAt < 3600e3) return;
+    var d = wall(new Date(Date.now() + offset));
+    if (d.getHours() !== 4 || d.getMinutes() < nightMin) return;
+    fetch(BASE + '/api/icesheets/version' + Q, { cache: 'no-store' })
+      .then(function(r){ if (r.ok) location.reload(); }).catch(function(){});
+  }, 60000);
+})();
 </script>
+<script src="/static/flexgap.js?v=v1.65.5.mwdqtlw9"></script><!-- Nov 12 2026: spaces between words and dates on older TV boxes -->
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"cc4a31bdc3dd4e70baa80481aea5dbf2","r":1,"spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>

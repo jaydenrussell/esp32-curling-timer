@@ -830,7 +830,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <div id="login"><form class="card" id="login-form">
   <h2>Curling Timer <span class="version">{{version}}</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
-  <input id="username" type="hidden" name="username" value="curling" autocomplete="username" tabindex="-1">
+  <input id="username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="password">Password</label>
   <input id="password" type="password" autocomplete="current-password" required">
   <div class="muted small" style="margin-top:8px">Forgot your password? Hold the onboard button (GPIO45) for 10 seconds at boot to factory-reset the device, then set a new password here.</div>
@@ -841,7 +841,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <form id="setup-form" class="card hidden">
   <h2>Curling Timer <span class="version">{{version}}</span></h2>
   <p>Factory reset detected — set a new web editor password. The username is fixed as "curling" and is not used for access control.</p>
-  <input id="setup-username" type="hidden" name="username" value="curling" autocomplete="username" tabindex="-1" required>
+  <input id="setup-username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" required style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="setup-password">New password (min 6 characters)</label>
   <input id="setup-password" type="password" autocomplete="new-password" required>
   <div id="setup-error" class="banner bad hidden"></div>
@@ -5213,7 +5213,7 @@ async function renderDiagnostics() {
 
   // ---- Factory reset (Settings) ----
   const frForm = el('form', { id: 'fr-form', novalidate: true },
-    el('input', { id: 'fr-username', type: 'hidden', name: 'username', value: 'curling', autocomplete: 'username', tabindex: -1 }),
+    el('input', { id: 'fr-username', type: 'text', name: 'username', value: 'curling', autocomplete: 'username', tabindex: -1, 'aria-hidden': 'true', style: 'position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0' }),
     el('input', { id: 'fr-password', type: 'password', placeholder: 'Enter your password to confirm', autocomplete: 'current-password' }));
   const frScope = el('select',
     el('option', { value: 'settings' }, 'Reset settings only (keeps web password)'),
