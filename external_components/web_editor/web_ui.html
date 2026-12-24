@@ -909,7 +909,7 @@ const TABS = [
   ['leagues', '🏆', 'Leagues'],
   ['config', '⚙️', 'Settings']
 ];
-const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, modelVersion: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null,
+const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, modelVersion: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null, wakeLock: null, fsMode: false,
                 configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false, fsMode: false, forceRender: false, todayLast: 0 };
 
 // HDMI progress geometry: 1224px inner track, fixed band x/width pairs and
@@ -3319,10 +3319,16 @@ function toggleLiveFullscreen() {
     if (req) try { req.call(document.documentElement); } catch (e) {}
     const bg = (state.status && state.status.background_color) || '#000';
     document.body.style.background = bg;
+    // Keep the screen awake while the live display is in fullscreen mode
+    // (like a video player). Re-acquired on visibility change below.
+    if ('wakeLock' in navigator) {
+      navigator.wakeLock.request('screen').then((lock) => { state.wakeLock = lock; }).catch(() => {});
+    }
   } else {
     const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
     if (exit && document.fullscreenElement) try { exit.call(document); } catch (e) {}
     document.body.style.background = '';
+    if (state.wakeLock) { try { state.wakeLock.release(); } catch (e) {} state.wakeLock = null; }
   }
   state.forceRender = true;
   renderStatus();
@@ -3332,9 +3338,17 @@ document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && document.body.classList.contains('fs-mode')) {
     document.body.classList.remove('fs-mode');
     state.fsMode = false;
+    if (state.wakeLock) { try { state.wakeLock.release(); } catch (e) {} state.wakeLock = null; }
     state.forceRender = true;
     renderStatus();
     state.forceRender = false;
+  }
+});
+// Re-acquire the wake lock when the tab becomes visible again while in
+// fullscreen mode (the lock is automatically released on hide).
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && state.fsMode && 'wakeLock' in navigator && !state.wakeLock) {
+    navigator.wakeLock.request('screen').then((lock) => { state.wakeLock = lock; }).catch(() => {});
   }
 });
 

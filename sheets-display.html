@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<script src="/static/tzfix.js?v=v1.65.5.mwd8skst"></script><!-- Nov 12 2026: MB / AB / BC / NWT keep one time all year -->
+
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Curling Sheets</title>
 <!-- ─────────────────────────────────────────────────────────────
@@ -35,8 +35,17 @@
      with live video, so this page may animate freely (the ticker scrolls)
      and may load a webfont (display=swap — a slow font never blocks it).
      ───────────────────────────────────────────────────────────── -->
-<link href="/static/fonts/fonts.css?v=v1.65.5.mvicd2co" rel="stylesheet"><!-- v1.18: an ad's words can use the IceDeck lettering -->
+
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&family=Open+Sans:wght@600;700;800&family=Lora:wght@600;700&display=swap" rel="stylesheet">
+<link href="static/fonts.css?v=v1.65.5.mvicd2co" rel="stylesheet">
+<script src="static/flexgap.js?v=v1.65.5.mwdqtlw9"></script>
+<script src="static/tzfix.js?v=v1.65.5.mwd8skst"></script>
+<script src="static/characters.js?v=v1.65.5.mvepdkvb"></script>
+<script src="static/adscenes.js?v=v1.65.5.mveutt71"></script>
+<script src="static/adlayouts.js?v=v1.65.5.mwdoil5u"></script>
+<script src="static/sponsorplay.js?v=v1.65.5.mxt6n4wp"></script>
+<script src="static/playcount.js?v=v1.65.5.mxt6n4wp"></script>
+<script src="static/tvlink.js?v=v1.65.5.mvhkdha5"></script>
 <style>
   :root{
     /* ── the ice ── */
@@ -67,7 +76,7 @@
   .stage.right .timescol{order:3}
 
   /* ── the picture panel: slides cross-fade, left or right ── */
-  aside{width:var(--side);flex:none;display:none;position:relative;overflow:hidden;background:#000;border-right:3px solid var(--accent)}
+  aside{width:var(--side);flex:none;display:none;position:relative;overflow:auto;background:#ffffff;border-right:3px solid var(--accent);height:100%;min-height:100%;align-self:stretch}
   body.has-side aside{display:block}
   body.side-right aside{order:2;border-right:0;border-left:3px solid var(--accent)}
   body.side-right .sheets{order:1}
@@ -75,6 +84,7 @@
   aside > img.on{opacity:1}
   aside .isslide{position:absolute;top:0;right:0;bottom:0;left:0;opacity:0;transition:opacity 1.2s ease}
   aside .isslide.on{opacity:1}
+  aside > iframe{position:absolute;top:0;left:0;right:0;bottom:0;border:0;overflow:auto;height:100%;min-height:100%}
 
   /* ── IceDeck full screen: over the sheets AND the bottom bar's place. Oct 22 (Yuri: a white line under Bar menu / Club info):
      it covered only the sheets' part, and the hidden bottom bar left the ice showing under it (and black sides) ── */
@@ -248,8 +258,10 @@
     background:rgba(230,57,70,0.85);display:none;z-index:9}
   .pill.on{display:block}
   /* Oct 19 (Yuri): the IceSheets preview tab — click for Full screen on/off and Close preview, like IceDeck's */
-  .pvbtns{position:fixed;top:18px;right:18px;z-index:60;display:flex;gap:10px;opacity:1;pointer-events:auto}
+  .err{position:fixed;top:12vh;left:50%;transform:translateX(-50%);z-index:60;background:#c8102e;color:#fff;padding:12px 20px;border-radius:8px;font:700 16px 'Open Sans',Arial,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.4);border:2px solid #fff}
+  .err.hid{display:none}
   body.pvtab .pvbtns{display:flex}
+  .pvbtns{position:fixed;top:18px;right:18px;z-index:60;display:flex;gap:10px;opacity:1;pointer-events:auto}
   .pvbtns.on{opacity:1;pointer-events:auto}
   .pvbtns button{font:700 17px 'Open Sans',Arial,sans-serif;color:#fff;background:rgba(10,22,40,.88);border:1.5px solid rgba(41,171,226,.8);border-radius:12px;padding:11px 18px;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.5)}
   .pvbtns button:hover{background:#29abe2;color:#0a1628}
@@ -302,7 +314,31 @@
   body.trying .pvbtns{opacity:1;pointer-events:auto}   /* the demo: always there (a busy screen hides buttons that come and go) */
   body.trying .pvbtns button{background:#e63946;border:3px solid #29abe2;color:#fff}
   body.trying .pvbtns button:hover{background:#cf2f3c;color:#fff}
+  /* ── CCM load feedback (works even when the panel is closed) ── */
+  .ccmtoast{position:fixed;left:50%;bottom:18px;transform:translate(-50%,12px);z-index:90;max-width:min(92vw,640px);
+    background:#1e2a38;color:#f0f4f8;border:2px solid #29abe2;border-radius:12px;padding:10px 16px;
+    font:700 14px/1.35 Montserrat,Arial,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.45);
+    opacity:0;pointer-events:none;transition:opacity .18s ease, transform .18s ease}
+  .ccmtoast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+  .ccmtoast.err{border-color:#e63946}
+  .timescol .trow.now{background:rgba(41,171,226,.20);box-shadow:inset 3px 0 0 var(--accent)}
+
   @media (prefers-reduced-motion:reduce){ .try .x, body.trying .pvbtns button{animation:none} }
+  /* ── mobile / narrow screens ── */
+  @media (max-width: 720px){
+    .stage{flex-direction:column}
+    aside{width:100%;height:32vh;max-height:32vh;order:2;border-right:0;border-top:3px solid var(--accent)}
+    body.side-right aside{order:2;border-left:0;border-top:3px solid var(--accent)}
+    .sheets{order:1;min-height:60vh}
+    .timescol{width:100%;min-width:0;flex-direction:row;overflow-x:auto;padding:.4vh .6vw;gap:1vw}
+    .timescol .trow{flex-direction:row;flex:0 0 auto;padding:0 2vw;border-bottom:0;border-right:1px solid var(--line)}
+    .sheet{padding:0 .3vw}
+    .num{font-size:5.5vh}
+    .team{font-size:2.4vh}
+    .dname{font-size:1.8vh;height:7vh}
+    .topbar{font-size:1.6vh}
+    .try{width:92vw;max-height:88vh}
+  }
   .try .more{display:block;color:rgba(240,244,248,.66);font-size:13px;padding:8px 0 4px;border-bottom:1px solid rgba(255,255,255,.07)}
   .trytab{position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:58;display:none;writing-mode:vertical-rl;font:900 15px Montserrat,Arial,sans-serif;letter-spacing:.12em;
     color:#0e1824;background:#29abe2;border:0;border-radius:12px 0 0 12px;padding:18px 10px;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.45)}
@@ -317,10 +353,7 @@
   }
   html.noclock #clock,html.noclock .dk-clock,html.noclock .dk-ap,html.noclock .dk-date,html.noclock .dk-cck,html.noclock .dk-ci-clk{visibility:hidden}
 </style>
-<link rel="icon" href="/static/brand/stone.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/static/brand/stone-180.png">
-<script>/* Nov 12 2026 (Yuri: on power-up the TV flashed IceSheets, then went to the Bar menu): the page shows nothing but a dark
-   screen until it knows what this TV starts with (and that screen has drawn), then shows it without the fade. 8 s at most. */
-if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { document.documentElement.className += ' boot'; setTimeout(function(){ document.documentElement.classList.remove('boot'); }, 8000); }</script>
+<link rel="icon" href="static/brand/stone.svg" type="image/svg+xml">
 <style>
   html.boot, html.boot body{background:#0b1220}
   html.boot body > *{visibility:hidden}
@@ -328,7 +361,7 @@ if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { docu
 </style>
 </head>
 <body>
-<div class="topbar" id="topbar"><img class="tbst" src="/static/brand/stone.svg" alt=""><span class="tbd" id="tbDate"></span><span class="tbm"><span class="tbtag on"><i></i><span>ON THE ICE</span></span><span class="tbtag nx"><span>NEXT ON THE ICE</span></span><span class="nm" id="tbName"></span><span class="at" id="tbAt"></span></span><span class="tbt"><span id="tbH"></span><span class="cl" id="tbC">:</span><span id="tbM"></span><small id="tbAp"></small></span></div>
+<div class="topbar" id="topbar"><img class="tbst" src="static/brand/stone.svg" alt=""><span class="tbd" id="tbDate"></span><span class="tbm"><span class="tbtag on"><i></i><span>ON THE ICE</span></span><span class="tbtag nx"><span>NEXT ON THE ICE</span></span><span class="nm" id="tbName"></span><span class="at" id="tbAt"></span></span><span class="tbt"><span id="tbH"></span><span class="cl" id="tbC">:</span><span id="tbM"></span><small id="tbAp"></small></span></div>
 <div class="stage" id="stage">
   <div class="timescol" id="timescol"></div>
   <aside id="side" data-part="side"></aside>
@@ -353,40 +386,47 @@ if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { docu
 
 <div class="pvbtns" id="pvBtns"><button type="button" id="gearTop" style="background:none;border:none;color:rgba(30,42,56,.55);font-size:2vh;cursor:pointer;padding:.3vh .6vw;text-shadow:0 1px 2px rgba(255,255,255,.8)" aria-label="Settings">⚙</button><button type="button" id="pvFull" style="background:none;border:none;color:rgba(30,42,56,.55);font-size:2vh;cursor:pointer;padding:.3vh .6vw;text-shadow:0 1px 2px rgba(255,255,255,.8)" aria-label="Full screen">⛶</button></div>
 
-<script src="/static/characters.js?v=v1.65.5.mvepdkvb"></script>
-<script src="/static/adscenes.js?v=v1.65.5.mveutt71"></script>
-<script src="/static/adlayouts.js?v=v1.65.5.mwdoil5u"></script>
-<script src="/static/sponsorplay.js?v=v1.65.5.mxt6n4wp"></script><!-- v1.22: sponsor ads full screen -->
-<script src="/static/playcount.js?v=v1.65.5.mxt6n4wp"></script><!-- Dec 17: sponsor screen time for the sponsor report -->
-<script src="/static/tvlink.js?v=v1.65.5.mvhkdha5"></script><!-- v1.37: a box linked with a code follows Display Control -->
+<div id="err" class="err hid">You must select how many sheets to show. Open ⚙ Customize and pick a number before the display can load.</div>
+
+
 <script>
 (function(){
   'use strict';
   var $ = function(id){ return document.getElementById(id); };
   var main = $('main');
+  // ── demo constants & settings (must be defined before any render runs) ──
+  var TRYO = { ad: true, msg: false, logos: false, theme: 'snow', pop: true, next: false, houses: false, place: 'top', hs: 50, letters: '0', sheets: null, times: true, timesSide: 'left', dark: false, adUrl: '', sidePos: 'right', adFit: true, adZoom: 1 };
+  try { var _saved = JSON.parse(localStorage.getItem('tryo') || 'null'); if (_saved && typeof _saved === 'object') Object.assign(TRYO, _saved); } catch(e) {}
+  if (TRYO.dark === true || TRYO.dark === '1' || TRYO.dark === 'true') document.body.classList.add('dark');
+  if (TRYO.place === 'top') document.body.classList.add('tb');
+  window.addEventListener('beforeunload', function(){ try { localStorage.setItem('tryo', JSON.stringify(TRYO)); } catch(e){} });
+  var TRY_HOUSES = { '1': { ring12: '#1f5fbf', ring4: '#c8102e', ice: '#ffffff' }, '2': { ring12: '#0b7a3b', ring4: '#e0a800', ice: '#ffffff' } };
+  var TRY_THEMES = [['thanksgiving', 'Thanksgiving'], ['halloween', 'Halloween'], ['remembrance', 'Remembrance'], ['valentine', 'Valentine'], ['stpatricks', "St. Patrick's"], ['easter', 'Easter'], ['snow', 'Christmas']];
+  var TRY_AD = { id: 'tryad', v: '1', ad: { layout: 'menu', colors: { c1: '#14213d', c2: '#e3b65b', c3: '#ffffff' }, kicker: 'From the club kitchen', title: "Tonight's Dinner Specials", items: [{ name: 'Fish & Chips', note: 'Beer-battered haddock, coleslaw', price: '$16' }, { name: "Curler's Chili", note: 'With a warm bun', price: '$12' }, { name: 'Club Burger', note: 'Fries or salad', price: '$15' }, { name: 'Soup of the Day', note: 'Ask at the bar', price: '$7' }], lines: ['Kitchen open 5 – 8 pm', 'Order at the bar'], logo: 'none' } };
+  var TRY_NEXT = ['Bouchard', 'Wright', 'Fraser', 'Kowalski', 'Wilson', 'Roy', 'Campbell', 'Dubois', 'Murphy', 'Lee', 'Martin', 'Clarke', 'Fortin', 'Grant', 'Lavoie', 'Ross', 'Bergeron', 'Scott', 'Taylor', 'Park', 'Leblanc', 'Hughes', 'Patel', 'MacLeod', 'Tremblay', "O'Neil", 'Sinclair', 'Novak', 'Chen', 'Gauthier', 'Morrison', 'Singh'];
   var live = null, raw = null, lastV = null, sinceFull = 0, seenApp = null, seenReload = null, failures = 0, lastKey = '';
   // /<club> is the first path segment; everything this page asks for hangs off it
   var CLUB = 'demo';
-  var BASE = '/demo';
+  var BASE = '';
   window.IceSheetsMediaBase = BASE + '/api/icesheets/media/';   // v1.15: Media files (pictures, logos)
   // v1.3: /<club>/sheets = IceSheets only, /<club>/deck = IceDeck only, /<club> = the main TV (Display Control)
   var TV = (location.pathname.split('/')[2] || '').replace(/[^a-z]/g, '');
   // v1.39: an IceDeck TV's address (/<club>/deck/<id>) shows this page too when that TV shows IceSheets or takes turns
   if (TV === 'deck') { var TID = (location.pathname.split('/')[3] || '').replace(/[^a-z0-9]/g, ''); if (TID && TID !== 'main') TV = 'deck:' + TID; }
   else if (TV !== 'sheets') TV = '';
-  var IS_PREVIEW = /[?&]preview=1/.test(location.search);   // the settings preview is not a TV: no heartbeat
   var TRY = true;   // local demo: always show the Try it panel with sample data
-  var FORCED = IS_PREVIEW && /[?&]page=(deck|display)/.test(location.search);   // v1.39: a club page's preview of this page
-  var Q = (IS_PREVIEW || TRY || TV) ? '?' + [IS_PREVIEW || TRY ? 'preview=1' : '', TV ? 'tv=' + TV : '', FORCED ? 'page=display' : ''].filter(Boolean).join('&') : '';
-  if (window.IceSponsors && !IS_PREVIEW && !TRY) IceSponsors.start({ base: BASE + '/api/icesheets', tv: TV || 'main' });   // v1.22
+  var Q = '';
+  var IS_PREVIEW = false;   // no preview mode when run standalone
+  var FORCED = false;
+  if (window.IceSponsors && !TRY) IceSponsors.start({ base: BASE + '/api/icesheets', tv: TV || 'main' });   // v1.22
   // Dec 17 (Yuri): the sponsor report counts what this TV really shows (not in a preview or a try)
-  if (window.IcePlays && !IS_PREVIEW && !TRY) IcePlays.start({ base: BASE + '/api/icesheets', tv: TV || 'main', screen: function(){ return live && !live.paused ? 'sheets' : ''; } });
+  if (window.IcePlays && !TRY) IcePlays.start({ base: BASE + '/api/icesheets', tv: TV || 'main', screen: function(){ return live && !live.paused ? 'sheets' : ''; } });
   // v1.2: Holidays → Preview shows a theme in the settings preview only (never on a TV: preview=1 is required)
   // Dec 17 (Yuri): the club page tries a look in its preview before saving it: ?lk=<box|top>.<50|75|100>.<bar size> (preview only, never a TV)
-  var LK_TRY = (function(m){ return IS_PREVIEW && m ? { clockPlace: m[1], houseShow: Number(m[2]), topBarH: Number(m[3]), clockBg: m[4] || 'dark' } : null; })(location.search.match(/[?&]lk=(box|top)\.(50|75|100)\.(\d{1,2}(?:\.5)?)(?:\.(dark|ice))?/));
-  var PREVIEW_THEME = IS_PREVIEW ? ((location.search.match(/[?&]theme=([a-z]+)/) || [])[1] || '') : '';
-  var PREVIEW_POP = IS_PREVIEW && /[?&]pop=1/.test(location.search);
-  var PREVIEW_FALL = IS_PREVIEW && /[?&]fall=[01]/.test(location.search) ? /[?&]fall=1/.test(location.search) : null;   // the Holidays preview follows its tick box   // the Holidays preview: characters every few seconds
+  var LK_TRY = null;
+  var PREVIEW_THEME = '';
+  var PREVIEW_POP = false;
+  var PREVIEW_FALL = null;   // the Holidays preview follows its tick box   // the Holidays preview: characters every few seconds
   var CACHE_KEY = 'icesheets:' + CLUB + (TV ? ':' + TV : '') + ':live';
 
   // Half a house. 'top' shows the LOWER half of the rings hanging from the top
@@ -615,7 +655,8 @@ if (!/[?&]preview=1/.test(location.search) && window.top === window.self) { docu
           el = document.createElement('div'); el.className = 'isslide';
           host.appendChild(el);
           mounted.push({ host: host, m: IceSheetsAds.mount(el, x.ad, { clubLogo: live && live.clubLogo, fit: 'cover' }) });
-        } else { el = document.createElement('img'); el.src = x.data; el.alt = ''; host.appendChild(el); }
+        } else if (x.url) { el = document.createElement('iframe'); el.src = x.url; el.setAttribute('scrolling','yes'); el.style.border = '0'; el.style.overflow = 'auto'; var _z = (typeof TRYO!=='undefined'?Number(TRYO.adZoom):1)||1; el.style.transform='scale('+_z+')'; el.style.transformOrigin='top left'; el.style.width=(100/_z)+'%'; el.style.height=(100/_z)+'%'; el.style.minHeight='100%'; host.appendChild(el); }
+        else { el = document.createElement('img'); el.src = x.data; el.alt = ''; var _z2=(typeof TRYO!=='undefined'?Number(TRYO.adZoom):1)||1; el.style.transform='scale('+_z2+')'; el.style.transformOrigin='top left'; el.style.width=(100/_z2)+'%'; el.style.height=(100/_z2)+'%'; el.style.objectFit=(TRYO&&TRYO.adFit)?'contain':'cover'; host.appendChild(el); }
         el.setAttribute('data-sp', 'A:' + (x.lib || x.id));   // Dec 17: counted for the sponsor report
         if (i === 0) el.classList.add('on');
       });
@@ -930,7 +971,7 @@ var popKey = '', popTimer = null;
         // v1.39: this TV now shows a Bar menu, Club info or Slideshow → reload; the server sends that page (at most 3 a minute)
         if (j.page && j.page !== 'display' && !FORCED && pageSwap()) return;
         if (live && live.turnKey && j.turnKey !== live.turnKey) setDeck(false);
-        document.documentElement.classList.remove('noclock'); raw = j; live = TRY ? tryView(j) : j; failures = 0; $('pill').classList.remove('on');
+        document.documentElement.classList.remove('noclock'); raw = j; live = TRY ? tryView(j) : j; failures = 0;
         // v1.53: inside the IceSheets TV app — how long after someone presses Home it comes back by itself (set in Display Control)
         try { if (window.IceSheetsTV && IceSheetsTV.setComeBack && typeof j.comeBack === 'number') IceSheetsTV.setComeBack(j.comeBack); } catch (e) {}
         if (window.IceSponsors && !IS_PREVIEW) IceSponsors.update(j.sponsors);   // v1.22
@@ -940,7 +981,7 @@ var popKey = '', popTimer = null;
         if (window.IceSponsors) IceSponsors.clockOffset(offset);
         render();
       })
-      .catch(function(){ failures++; if (failures >= 6) $('pill').classList.add('on'); });
+      .catch(function(){ failures++; });
   }
   function pollVersion(){
     fetch(BASE + '/api/icesheets/version' + Q, { cache: 'no-store' })
@@ -955,14 +996,26 @@ var popKey = '', popTimer = null;
         var v = j && j.v;
         if (v !== lastV || sinceFull >= 12) { lastV = v; sinceFull = 0; fetchLive(); }
       })
-      .catch(function(){ failures++; if (failures >= 6) $('pill').classList.add('on'); });
+      .catch(function(){ failures++; });
   }
   // last known answer first — a TV with no internet still shows last week's sheets
-  try { var cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); if (cached && cached.house) { raw = cached; live = TRY ? tryView(cached) : cached; render(); } } catch(e){}
-  if (TRY && !raw) { var _n = (typeof TRYO !== 'undefined' ? (Number(TRYO.sheets) || 6) : 6); var _lbl = TRYO.letters === '1' ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').slice(0,_n) : Array.from({length:_n}, function(_,i){ return String(i+1); }); raw = { house: { ring12:'#1f5fbf', ring4:'#c8102e', ice:'#ffffff' }, serverTime: new Date().toISOString(), sheetLabels: _lbl, paused: false }; live = tryView(raw); render(); }
+  var needSheets = false;
+  if (TRY && !raw) {
+    var _tr = TRYO;
+    var _n = Number(_tr.sheets);
+    if (!_n || _n < 1 || _n > 8) {
+      needSheets = true;
+    } else {
+      var _lbl = _tr.letters === '1' ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').slice(0,_n) : Array.from({length:_n}, function(_,i){ return String(i+1); });
+      raw = { house: { ring12:'#1f5fbf', ring4:'#c8102e', ice:'#ffffff' }, serverTime: new Date().toISOString(), sheetLabels: _lbl, paused: false };
+      live = tryView(raw); render();
+    }
+  }
+  if (!needSheets) {
+    try { var cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); if (cached && cached.house) { raw = cached; live = TRY ? tryView(cached) : cached; render(); } } catch(e){}
+  }
   var _gear = document.getElementById('gearTop'); if (_gear) _gear.addEventListener('click', function(){ var t = document.getElementById('try'); if (t) t.classList.toggle('hid'); });
-  fetchLive();
-  setInterval(pollVersion, 5000);
+  if (!TRY) { fetchLive(); setInterval(pollVersion, 5000); }
   // Oct 19: opened from IceSheets → 📺 Open TV preview: follows each save at once; a click shows Full screen and Close preview
   if (IS_PREVIEW && /[?&]tab=1/.test(location.search)) {
     document.body.classList.add('pvtab');
@@ -986,8 +1039,8 @@ var popKey = '', popTimer = null;
   }
 
   // ── v1.42 (Yuri, Oct 21): the website's demo — "Try it". What the visitor switches applies to this page only. ──
-  var TRYO = { ad: true, msg: false, logos: false, theme: 'snow', pop: true, next: false, houses: false, place: 'top', hs: 50, letters: '0', sheets: 6, times: false, timesSide: 'left', dark: false };
-try { var _saved = JSON.parse(localStorage.getItem('tryo') || 'null'); if (_saved) Object.assign(TRYO, _saved); } catch(e) {}
+  var TRYO = { ad: true, msg: false, logos: false, theme: 'snow', pop: true, next: false, houses: false, place: 'top', hs: 50, letters: '0', sheets: null, times: false, timesSide: 'left', dark: false, adUrl: '', sidePos: 'right', adFit: true, adZoom: 1 };
+try { var _saved = JSON.parse(localStorage.getItem('tryo') || 'null'); if (_saved && typeof _saved === 'object') Object.assign(TRYO, _saved); } catch(e) {}
 if (TRYO.dark === true || TRYO.dark === '1' || TRYO.dark === 'true') document.body.classList.add('dark');
 if (TRYO.place === 'top') document.body.classList.add('tb');
 window.addEventListener('beforeunload', function(){ try { localStorage.setItem('tryo', JSON.stringify(TRYO)); } catch(e){} });
@@ -1004,8 +1057,11 @@ window.addEventListener('beforeunload', function(){ try { localStorage.setItem('
     var v = JSON.parse(JSON.stringify(j));
     if (v.paused) return v;
     var sd = v.side || {};
-    v.side = TRYO.ad ? { mode: 'slides', position: sd.position || 'left', widthPct: sd.widthPct || 32, seconds: sd.seconds || 10, slides: (sd.slides && sd.slides.length) ? sd.slides : [TRY_AD] }
-                     : { mode: 'off', position: 'left', widthPct: 0, seconds: 10, slides: [] };
+    var _slides = [];
+    if (TRYO.adUrl) { if (/\.(png|jpg|jpeg|gif|svg|webp)$/i.test(TRYO.adUrl)) _slides.push({ id: 'adurl', data: TRYO.adUrl }); else _slides.push({ id: 'adurl', url: TRYO.adUrl }); }
+    if (!_slides.length && TRYO.ad) _slides = [TRY_AD];
+    v.side = TRYO.ad ? { mode: 'slides', position: TRYO.sidePos || 'right', widthPct: sd.widthPct || 32, seconds: sd.seconds || 10, slides: _slides }
+                     : { mode: 'off', position: 'right', widthPct: 0, seconds: 10, slides: [] };
     var tk = v.ticker || {};
     v.ticker = { enabled: TRYO.msg, text: tk.text || 'Games are in progress. For everyone’s safety, please avoid entering the sheets until the draw is over.', color: tk.color || '#ffffff', bg: tk.bg || '#1e2a38', size: tk.size || 'medium' };
     v.look = Object.assign({}, v.look, { showSheetLogos: TRYO.logos && !(TRYO.houses && TRYO.hs > 50), showDrawName: true, showTeams: true,
@@ -1013,14 +1069,13 @@ window.addEventListener('beforeunload', function(){ try { localStorage.setItem('
     v.sheetHouses = TRYO.houses ? TRY_HOUSES : {};
     // Dec 18 (Yuri): logos show first so visitors see what it's about; a demo with none saved gets four made-up sponsors
     if (!Object.keys(v.sheetLogos || {}).length) {
-      var tl = ['ridgeline', 'northpour', 'pebblepine', 'lakeshore'], tlb = v.sheetLabels || [];
-      v.logoLib = Object.assign({}, v.logoLib); v.sheetLogos = {};
-      tl.forEach(function(n){ v.logoLib['try-' + n] = '/static/examples/logos/' + n + '.png'; });
-      tlb.forEach(function(lb, i){ v.sheetLogos[lb] = i === 5 ? [{ id: 'try-' + tl[i % 4] }, { id: 'try-' + tl[(i + 1) % 4] }] : [{ id: 'try-' + tl[i % 4] }]; });
+      v.sheetLogos = {};
     }
     v.theme = TRYO.theme || null; v.fall = true; v.pop = { on: TRYO.pop, everySec: 7 };
     v.show = { sheets: true, deck: false };
-    var nSheets = Number(TRYO.sheets) || 6;
+    if (v.source === 'ccm') return v;   // a real schedule keeps its own sheets and current/next
+    var nSheets = Number(TRYO.sheets);
+    if (!nSheets || nSheets < 1 || nSheets > 8) return v;
     v.sheetLabels = TRYO.letters === '1' ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').slice(0, nSheets) : Array.from({length: nSheets}, function(_,i){ return String(i+1); });
     if (TRYO.next) {
       var labels = v.sheetLabels || [];
@@ -1037,11 +1092,15 @@ window.addEventListener('beforeunload', function(){ try { localStorage.setItem('
     p.innerHTML = '<h2><span><em>Customize</em></span><button class="x" type="button" id="tryHide">Hide ›</button></h2>' +
       '<div class="sub">Switch things on and off to see what your TV can show. Only you see these changes.<span class="turn">📱 Turn your phone sideways to see it like a TV.</span></div><div class="body">' +
       sw('ad', 'Club communications beside the sheets', 'Club messages and announcements. Off: the sheets fill the screen.') +
+      sw('adFit', 'Fit to panel', 'Scale the content to fit the panel. Off: use manual zoom below.') +
+      '<div style="padding:8px 0"><input id="adUrl" placeholder="Image or web page URL for the side panel" style="width:100%;padding:6px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:#fff;margin:4px 0"></div>' +
+      '<div class="chips" data-grp="sidePos"><span>Communications position</span><button type="button" data-v="left">Left</button><button type="button" data-v="right" class="on">Right</button></div>' +
+      '<div style="padding:6px 0"><label style="color:rgba(240,244,248,.66);font-size:13px">Zoom <input id="adZoom" type="number" min="0.3" max="5" step="0.1" value="' + (TRYO.adZoom || 1) + '" style="width:70px;padding:4px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:#fff;margin-left:6px"></label></div>' +
       
       '<div class="hd">Your houses</div>' +
       
       '<div class="chips" data-grp="place"><span>The time and the draw</span><button type="button" data-v="box">Box in the middle</button><button type="button" data-v="top">Bar across the top</button></div>' +
-      '<div class="chips" data-grp="sheets"><span>Sheets</span><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5</button><button type="button" data-v="6" class="on">6</button><button type="button" data-v="7">7</button><button type="button" data-v="8">8</button></div>' +
+      '<div class="chips" data-grp="sheets"><span>Sheets</span><button type="button" data-v="1">1</button><button type="button" data-v="2">2</button><button type="button" data-v="3">3</button><button type="button" data-v="4">4</button><button type="button" data-v="5">5</button><button type="button" data-v="6">6</button><button type="button" data-v="7">7</button><button type="button" data-v="8">8</button></div>' +
       '<div class="chips" data-grp="hs"><span>How much of each house</span><button type="button" data-v="50">Half</button><button type="button" data-v="75">Three quarters</button><button type="button" data-v="100">Whole</button></div>' +
       '<div class="chips" data-grp="letters"><span>Sheet labels</span><button type="button" data-v="0" class="on">Numbers</button><button type="button" data-v="1">Letters</button></div>' +
       sw('times', 'Game times', 'Show game start times.') +
@@ -1050,59 +1109,25 @@ window.addEventListener('beforeunload', function(){ try { localStorage.setItem('
       '<div class="hd">Curling Club Manager</div>' +
       '<input id="ccmUrl" placeholder="CCM screen URL" style="width:100%;padding:6px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:#fff;margin:4px 0">' +
       '<button id="ccmFetch" class="nx" type="button">Load schedule</button>' +
+      '<div id="ccmStatus" style="color:rgba(240,244,248,.66);font-size:12px;margin-top:4px"></div>' +
+      '<textarea id="ccmPaste" placeholder="Or paste the CCM page HTML here" style="width:100%;min-height:80px;margin-top:6px;padding:6px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:#fff;font-size:11px"></textarea>' +
+      '<button id="ccmParsePaste" class="nx" type="button" style="margin-top:4px">Parse pasted HTML</button>' +
+      '<button id="ccmFileBtn" class="nx" type="button" style="margin-top:4px">Choose saved page…</button>' +
+      '<input id="ccmFile" type="file" accept=".html,.htm,text/html" style="display:none">' +
+      '<div class="more">Public, but cross-origin: browsers block a direct fetch without a CORS header. Live loads use a proxy; if that fails, save the page (Ctrl+S) and choose the file here.</div>' +
       '<div class="hd">Holidays</div><span style="display:block;color:rgba(240,244,248,.66);font-size:13px">Each one comes on by itself around its date. Switch one on to see it now.</span>' +
       '<div class="hol">' + TRY_THEMES.map(function(t){ return '<div class="row' + (TRYO.theme === t[0] ? ' on' : '') + '" data-th="' + t[0] + '" role="switch" tabindex="0"><div class="t"><b>' + t[1] + '</b></div><i class="sw"></i></div>'; }).join('') + '</div>' +
       '<span class="more">…and more: Halloween, Remembrance Day, Valentine\'s Day, St. Patrick\'s Day, Easter, Victoria Day and Canada Day.</span>' +
       sw('pop', 'Characters peeking out', 'Now and then, a holiday character peeks out from the edge.') +
-
-
+      
       '</div><div class="foot"></div>';
     p.classList.add('hid');
     document.body.appendChild(p);
     var ccmInput = document.getElementById('ccmUrl'); if (ccmInput) { try { ccmInput.value = localStorage.getItem('ccmUrl') || ''; } catch(e){} }
-    var ccmBtn = document.getElementById('ccmFetch');
-    if (ccmBtn) ccmBtn.addEventListener('click', function(){
-      var url = (document.getElementById('ccmUrl')||{}).value;
-      if (!url) return;
-      // prefer sheetdisplay layout which contains the games array
-      var fetchUrl = url.replace('layout=screen', 'layout=sheetdisplay');
-      var proxy = 'https://corsproxy.io/?' + encodeURIComponent(fetchUrl);
-      fetch(proxy).then(function(r){ return r.text(); }).then(function(html){
-        var m = html.match(/const games\s*=\s*(\[.*\]);/s);
-        if (!m) { console.log('no games found'); return; }
-        var games = JSON.parse(m[1]);
-        // build live object
-        var labels = [...new Set(games.filter(function(g){return g.sheetName;}).map(function(g){return g.sheetName;}))].sort();
-        var times = [...new Set(games.map(function(g){return g.start_time;}))].sort();
-        var currentGames = games.filter(function(g){ return g.start_time === times[0]; }).map(function(g){
-          return { sheet: g.sheetName, a: g.display_team1, b: g.display_team2, time: g.start_time };
-        });
-        raw = { house: { ring12:'#1f5fbf', ring4:'#c8102e', ice:'#ffffff' }, serverTime: new Date().toISOString(), sheetLabels: labels.length ? labels : ['A','B','C','D'], paused: false,
-          look: { clockPlace: TRYO.place, houseShow: TRYO.hs }, current: { name: (games[0] && games[0].leagueName) || 'Draw', games: currentGames } };
-        live = raw; render();
-        // populate times column
-        var tc = document.getElementById('timescol'); if (tc) { tc.innerHTML = ''; times.forEach(function(t){ var row = document.createElement('div'); row.className='trow'; row.innerHTML = '<div class="ttime">' + t.slice(0,5) + '</div><div class="tsheet">' + t + '</div>'; tc.appendChild(row); }); }
-        try { localStorage.setItem('ccmUrl', url); } catch(e) {}
-      }).catch(function(e){ console.log('CCM fetch failed', e); });
-      // auto-refresh every 15 min
-      if (window._ccmInterval) clearInterval(window._ccmInterval);
-      window._ccmInterval = setInterval(function(){ ccmBtn.click(); }, 15*60*1000);
-    });
-    // auto-load saved URL
-    try { var savedUrl = localStorage.getItem('ccmUrl'); if (savedUrl) { var ci = document.getElementById('ccmUrl'); if (ci) ci.value = savedUrl; setTimeout(function(){ if (ccmBtn) ccmBtn.click(); }, 500); } } catch(e) {}
-    // Dec 18 (Yuri): point at a sponsor house and say clubs can upload their own
-    var call = document.createElement('div'); call.className = 'trycall';
-    call.innerHTML = '<b>Your sponsors\' own houses</b>Upload any house design you like.<i></i>';
-    document.body.appendChild(call);
-    var placeCall = function(){
-      var h = document.querySelectorAll('.sheet')[2], hb = h && h.querySelector('.house.bot');
-      if (!TRYO.houses || TRYO.next || !hb || (live && live.paused)) { call.classList.remove('on'); return; }
-      var r = hb.getBoundingClientRect(), w = call.offsetWidth, ht = call.offsetHeight;
-      call.style.left = Math.max(8, r.left + r.width / 2 - w / 2) + 'px';
-      call.style.top = Math.max(8, r.top - ht - 18) + 'px';
-      call.classList.add('on');
-    };
-    setInterval(placeCall, 700); window.addEventListener('resize', placeCall);
+    var adInput = document.getElementById('adUrl'); if (adInput) { try { adInput.value = TRYO.adUrl || ''; } catch(e){} adInput.addEventListener('change', function(){ TRYO.adUrl = adInput.value.trim(); try { localStorage.setItem('tryo', JSON.stringify(TRYO)); } catch(e2){} redraw(); }); }
+    var adFitRow = document.createElement('div'); adFitRow.innerHTML = sw('adFit','Fit to panel','Scale the content to fit the panel. Off: use manual zoom.'); 
+    try { var adUrlEl = document.getElementById('adUrl'); if (adUrlEl && adUrlEl.parentNode) adUrlEl.parentNode.insertAdjacentHTML('afterend', "<div style='padding:6px 0'><label style='color:rgba(240,244,248,.66);font-size:13px'>Zoom <input id='adZoom' type='number' min='0.3' max='5' step='0.1' value='" + (TRYO.adZoom || 1) + "' style='width:70px;padding:4px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.3);color:#fff;margin-left:6px'></label></div>"); } catch(e){}
+    var zoomEl = document.getElementById('adZoom'); if (zoomEl) zoomEl.addEventListener('change', function(){ TRYO.adZoom = parseFloat(zoomEl.value)||1; try { localStorage.setItem('tryo', JSON.stringify(TRYO)); } catch(e2){} redraw(); });
 
     var redraw = function(){ if (!raw) return; live = tryView(raw); lastKey = ''; render(); };
     var paint = function(){
@@ -1113,23 +1138,20 @@ window.addEventListener('beforeunload', function(){ try { localStorage.setItem('
       document.body.classList.toggle('dark', TRYO.dark === true || TRYO.dark === '1' || TRYO.dark === 'true');
       document.getElementById('stage').classList.toggle('right', TRYO.timesSide === 'right');
       var tc = document.getElementById('timescol');
-      if (tc) { tc.style.display = (TRYO.times === true || TRYO.times === '1' || TRYO.times === 'true') ? '' : 'none';
-        tc.innerHTML = '';
+      if (tc) {
+        var showTimes = !(TRYO.times === false || TRYO.times === '0' || TRYO.times === 'false');
+        var hasCcm = !!(raw && raw.ccmBlocks && raw.ccmBlocks.length);
+        tc.style.display = (showTimes && hasCcm) ? '' : 'none';
+        if (showTimes && hasCcm) drawCcmTimes(raw.ccmBlocks, raw.ccmCurIdx || 0);
+        else tc.innerHTML = '';
       }
       try { localStorage.setItem('tryo', JSON.stringify(TRYO)); } catch(e) {}
     };
-    p.addEventListener('click', function(e){ var b = e.target.closest('.chips button'); if (!b) return; var g = b.parentNode.dataset.grp; TRYO[g] = (g === 'hs' || g === 'sheets') ? Number(b.dataset.v) : b.dataset.v; paint(); redraw(); });
-    paint();
-    var flip = function(r){
-      if (r.dataset.k) TRYO[r.dataset.k] = !TRYO[r.dataset.k];
-      else if (r.dataset.th) TRYO.theme = TRYO.theme === r.dataset.th ? '' : r.dataset.th;   // one holiday at a time, as on a real TV
-      paint(); redraw();
-    };
+    p.addEventListener('click', function(e){ var b = e.target.closest('.chips button'); if (!b) return; var g = b.parentNode.dataset.grp; TRYO[g] = (g === 'hs' || g === 'sheets') ? Number(b.dataset.v) : b.dataset.v; try { localStorage.setItem('tryo', JSON.stringify(TRYO)); } catch(e2) {} document.getElementById('err').classList.add('hid'); paint(); redraw(); });
     p.addEventListener('click', function(e){ var r = e.target.closest('[data-k],[data-th]'); if (r) flip(r); });
     p.addEventListener('keydown', function(e){ var r = e.target.closest('[data-k],[data-th]'); if (r && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); flip(r); } });
     if ($('tryNext')) $('tryNext').addEventListener('click', function(){ TRYO.next = !TRYO.next; paint(); redraw(); });
     $('tryHide').addEventListener('click', function(){ try { localStorage.setItem('tryo', JSON.stringify(TRYO)); } catch(e){} try { var u = (document.getElementById('ccmUrl')||{}).value; if (u) localStorage.setItem('ccmUrl', u); } catch(e){} p.classList.add('hid'); });
-    // Full screen only
     var tT = null, tShow = function(ms){ $('pvBtns').classList.add('on'); clearTimeout(tT); tT = setTimeout(function(){ $('pvBtns').classList.remove('on'); }, ms || 4000); };
     var tLabel = function(){ $('pvFull').textContent = document.fullscreenElement ? '✕' : '⛶'; };
     document.addEventListener('mousemove', function(){ tShow(3000); });
@@ -1141,19 +1163,433 @@ window.addEventListener('beforeunload', function(){ try { localStorage.setItem('
       tShow(2500);
     });
     tShow(8000);
+
+    paint();
+    if (needSheets) {
+      var _e = document.getElementById('err'); if (_e) _e.classList.remove('hid');
+      p.classList.remove('hid');
+    }
+
+    function flip(r){
+      if (r.dataset.k) TRYO[r.dataset.k] = !TRYO[r.dataset.k];
+      else if (r.dataset.th) TRYO.theme = TRYO.theme === r.dataset.th ? '' : r.dataset.th;
+      paint(); redraw();
+    }
+
+    // ── CCM schedule: the club's screen page has no API, so parse its HTML ──
+    function escCcm(s){
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+    function naturalCompare(a, b){
+      return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+    }
+    function ccmP2(n){ return (n < 10 ? '0' : '') + n; }
+    function ccmDayKey(d){
+      return d.getFullYear() + '-' + ccmP2(d.getMonth() + 1) + '-' + ccmP2(d.getDate());
+    }
+    function ccmLocalISO(d){
+      return d.getFullYear() + '-' + ccmP2(d.getMonth() + 1) + '-' + ccmP2(d.getDate()) +
+        'T' + ccmP2(d.getHours()) + ':' + ccmP2(d.getMinutes()) + ':' + ccmP2(d.getSeconds());
+    }
+    function ccmTimeLabel(d){
+      var h = d.getHours(), mi = d.getMinutes(), ap = h >= 12 ? 'PM' : 'AM';
+      h = h % 12; if (h === 0) h = 12;
+      return h + ':' + ccmP2(mi) + ' ' + ap;
+    }
+    // "6:00 PM" / "18:00" → today at that time; full date+time strings pass through
+    function ccmParseTime(label){
+      var s = String(label || '').trim();
+      if (!s) return null;
+      var m = s.match(/^(\d{1,2}):(\d{2})\s*(am|pm)?$/i);
+      if (m) {
+        var h = parseInt(m[1], 10), mi = parseInt(m[2], 10), ap = (m[3] || '').toLowerCase();
+        if (ap === 'pm' && h < 12) h += 12;
+        if (ap === 'am' && h === 12) h = 0;
+        if (h > 23 || mi > 59) return null;
+        var d = new Date();
+        d.setHours(h, mi, 0, 0);
+        return d;
+      }
+      var d2 = new Date(s);
+      return isNaN(d2.getTime()) ? null : d2;
+    }
+    // CCM writes "Last, First" — show the way people say it: "First Last"
+    function ccmCleanTeam(name){
+      var t = String(name || '').replace(/\s+/g, ' ').trim();
+      if (!t) return '';
+      if (t.indexOf(',') >= 0) {
+        var bits = t.split(',');
+        if (bits.length >= 2) {
+          var first = bits[bits.length - 1].trim();
+          var last = bits.slice(0, -1).join(',').trim();
+          if (first && last) return first + ' ' + last;
+        }
+      }
+      return t;
+    }
+    function ccmSplitTeams(s){
+      var str = String(s || '').trim();
+      var parts = str.split(/\s+vs\.?\s+/i);
+      if (parts.length < 2) parts = str.split(/\s+vs\s+/i);
+      if (parts.length < 2) return [str, ''];
+      return [parts[0].trim(), parts.slice(1).join(' vs ').trim()];
+    }
+    function ccmMakeGame(date, sheet, t1, t2){
+      var d = date instanceof Date ? date : new Date(date);
+      if (isNaN(d.getTime())) return null;
+      return {
+        label: ccmTimeLabel(d),
+        sheet: String(sheet == null ? '' : sheet).trim(),
+        team1: ccmCleanTeam(t1),
+        team2: ccmCleanTeam(t2),
+        _ts: d.getTime()
+      };
+    }
+    // Balanced scan for `const games = [ ... ]` (nested brackets/strings included)
+    function ccmExtractJsonArray(html, key){
+      var re = new RegExp('const\\s+' + key + '\\s*=\\s*', 'i');
+      var m = re.exec(html || '');
+      if (!m) return null;
+      var i = m.index + m[0].length;
+      while (i < html.length && /\s/.test(html.charAt(i))) i++;
+      if (html.charAt(i) !== '[') return null;
+      var start = i, depth = 0, inStr = false, q = '', esc = false;
+      for (; i < html.length; i++) {
+        var ch = html.charAt(i);
+        if (inStr) {
+          if (esc) esc = false;
+          else if (ch === '\\') esc = true;
+          else if (ch === q) inStr = false;
+        } else if (ch === '"' || ch === "'") { inStr = true; q = ch; }
+        else if (ch === '[') depth++;
+        else if (ch === ']') { depth--; if (depth === 0) return html.slice(start, i + 1); }
+      }
+      return null;
+    }
+    // JSON, or a JS object literal (unquoted keys) — parsed, never evaluated
+    function ccmJsonArray(arrText) {
+      try { return JSON.parse(arrText); } catch (e) {}
+      try {
+        return JSON.parse(String(arrText).replace(/([{,\s])([A-Za-z_$][A-Za-z0-9_$]*)\s*:/g, '$1"$2":'));
+      } catch (e) {}
+      return null;
+    }
+    function ccmParseGames(html){
+      var out = [];
+      var doc = null;
+      try { doc = new DOMParser().parseFromString(html, 'text/html'); } catch (e) {}
+
+      if (doc) {
+        // The club's screen: .row > .cell (time, sheet, teams). The header row has
+        // an unclassed middle cell, so it is skipped by the 3-cell check.
+        Array.prototype.forEach.call(doc.querySelectorAll('.row'), function(r){
+          if (r.classList && r.classList.contains('header')) return;
+          var cells = r.querySelectorAll('.cell');
+          if (!cells.length) cells = r.children;
+          if (!cells || cells.length < 3) return;
+          var time = (cells[0].textContent || '').trim();
+          var sheet = (cells[1].textContent || '').trim();
+          var teams = (cells[2].textContent || '').trim();
+          if (!time || !sheet || !teams) return;
+          if (/^(time|sheet|teams?)$/i.test(time) && /^(sheet|teams?)$/i.test(sheet)) return;
+          var d = ccmParseTime(time);
+          if (!d) return;
+          var parts = ccmSplitTeams(teams);
+          var g = ccmMakeGame(d, sheet, parts[0], parts[1]);
+          if (g) out.push(g);
+        });
+      }
+
+      // Fallback 1: an embedded `const games = [...]` array (some CCM screens)
+      if (!out.length) {
+        var arrText = ccmExtractJsonArray(html, 'games');
+        if (arrText) {
+          try {
+            var arr = ccmJsonArray(arrText);
+            if (Array.isArray(arr)) {
+              arr.forEach(function(g){
+                if (!g) return;
+                var time = g.start_time || g.time || g.startsAt || g.starts_at || g.start || '';
+                var sheet = g.sheetName || g.sheet || g.sheet_id || g.sheetNumber || '';
+                var t1 = g.display_team1 || g.team1 || g.team1Name || g.a || '';
+                var t2 = g.display_team2 || g.team2 || g.team2Name || g.b || '';
+                var d = ccmParseTime(time);
+                if (!d || !sheet) return;
+                var game = ccmMakeGame(d, sheet, t1, t2);
+                if (game) out.push(game);
+              });
+            }
+          } catch (e) {}
+        }
+      }
+
+      // Fallback 2: schedule lines in the text (a proxy that stripped the markup)
+      if (!out.length && doc && doc.body) {
+        String(doc.body.textContent || '').split(/\n+/).forEach(function(line){
+          var m = line.match(/(\d{1,2}:\d{2})\s*(am|pm)?\s+([A-Za-z0-9]{1,4})\s+(.+?)\s+vs\.?\s+(.+?)\s*$/i);
+          if (!m) return;
+          var d = ccmParseTime(m[1] + (m[2] ? ' ' + m[2] : ''));
+          if (!d) return;
+          var g = ccmMakeGame(d, m[3], m[4], m[5]);
+          if (g) out.push(g);
+        });
+      }
+
+      // de-duplicate identical rows
+      var seen = {}, uniq = [];
+      out.forEach(function(g){
+        var k = g.label + '|' + g.sheet + '|' + g.team1 + '|' + g.team2;
+        if (seen[k]) return;
+        seen[k] = 1; uniq.push(g);
+      });
+      return uniq;
+    }
+    function ccmBlocksFrom(games){
+      var byTs = {};
+      games.forEach(function(g){ (byTs[g._ts] = byTs[g._ts] || []).push(g); });
+      var ts = Object.keys(byTs).map(function(k){ return +k; }).sort(function(a, b){ return a - b; });
+      return ts.map(function(t){
+        var list = byTs[t];
+        return {
+          label: list[0].label,
+          date: new Date(t),
+          sheets: list.map(function(g){ return g.sheet; }),
+          games: list.map(function(g){ return { sheet: g.sheet, a: g.team1, b: g.team2 }; })
+        };
+      });
+    }
+    function drawCcmTimes(blocks, curIdx){
+      var tc = document.getElementById('timescol');
+      if (!tc) return;
+      tc.innerHTML = '';
+      (blocks || []).forEach(function(b, idx){
+        var row = document.createElement('div');
+        row.className = 'trow' + (idx === curIdx ? ' now' : '');
+        row.innerHTML = '<div class="ttime">' + escCcm(b.label) + '</div>' +
+          '<div class="tsheet">' + escCcm(b.sheets.join(' · ')) + '</div>';
+        tc.appendChild(row);
+      });
+    }
+    function applyCcmHtml(html, silent, quiet){
+      var statusEl = document.getElementById('ccmStatus');
+      function setStatus(msg, ok){
+        if (!statusEl) return;
+        statusEl.textContent = msg;
+        statusEl.style.color = ok ? '#7ee2a8' : '#ffb4b4';
+      }
+      if (!html) { if (!silent) setStatus('no HTML to parse', false); return 0; }
+      var games = ccmParseGames(html);
+      if (!games || !games.length) {
+        if (!silent) setStatus('no games found on that page — check the URL, or use “Choose saved page”', false);
+        return 0;
+      }
+      var blocks = ccmBlocksFrom(games);
+      var labels = [];
+      games.forEach(function(g){ if (labels.indexOf(g.sheet) < 0) labels.push(g.sheet); });
+      labels.sort(naturalCompare);
+      if (!labels.length) labels = ['A'];
+
+      var nowTs = new Date().getTime();
+      var curIdx = 0;
+      for (var i = 0; i < blocks.length; i++) {
+        if (blocks[i].date.getTime() <= nowTs + 30000) curIdx = i;
+      }
+      function drawObj(b, name, id){
+        return { name: name, id: id, startsAt: ccmLocalISO(b.date), games: b.games };
+      }
+      var cur = drawObj(blocks[curIdx], 'Today', 'ccm-current');
+      var nxt = blocks[curIdx + 1] ? drawObj(blocks[curIdx + 1], 'Next', 'ccm-next') : null;
+
+      raw = {
+        source: 'ccm',
+        house: { ring12: '#1f5fbf', ring4: '#c8102e', ice: '#ffffff' },
+        serverTime: new Date().toISOString(),
+        sheetLabels: labels,
+        paused: false,
+        look: { clockPlace: TRYO.place, houseShow: TRYO.hs, showTeams: true, showDrawName: true, showSheetLogos: false },
+        current: cur,
+        next: nxt || undefined,
+        side: { mode: 'off', position: 'right', widthPct: 0, seconds: 10, slides: [] },
+        show: { sheets: true, deck: false },
+        ticker: { enabled: false, text: '', color: '#ffffff', bg: '#1e2a38', size: 'medium' },
+        theme: '',
+        pop: { on: false },
+        sheetLogos: {},
+        sheetHouses: {},
+        ccmBlocks: blocks,
+        ccmCurIdx: curIdx
+      };
+      live = raw;
+      render();
+      drawCcmTimes(blocks, curIdx);
+      try {
+        localStorage.setItem('ccmCache', JSON.stringify({ date: ccmDayKey(new Date()), raw: raw }));
+      } catch (e) {}
+      setStatus('Loaded ' + games.length + ' games · ' + labels.length + ' sheets · ' + blocks.length + ' times', true);
+      if (!quiet) toastCcm('Schedule loaded · ' + games.length + ' games', false);
+      return games.length;
+    }
+    function ccmPayload(txt){
+      var s = String(txt || '').trim();
+      if (s.charAt(0) === '{') {
+        try {
+          var j = JSON.parse(s);
+          if (j && typeof j.contents === 'string') return j.contents;
+          if (j && typeof j.data === 'string') return j.data;
+        } catch (e) {}
+      }
+      return txt;
+    }
+    function setCcmStatus(msg, ok, silent){
+      var el = document.getElementById('ccmStatus');
+      if (el) { el.textContent = msg; el.style.color = ok ? '#7ee2a8' : '#ffb4b4'; }
+      if (!silent) toastCcm(msg, !ok);
+    }
+    function toastCcm(msg, isError){
+      var t = document.getElementById('ccmToast');
+      if (!t) return;
+      t.textContent = msg;
+      t.className = 'ccmtoast' + (isError ? ' err' : '') + ' show';
+      clearTimeout(toastCcm._t);
+      toastCcm._t = setTimeout(function(){ t.className = 'ccmtoast'; }, 8000);
+    }
+    // Optional: your own CORS proxy (Cloudflare Worker, Vercel API route, your server, etc.).
+    // Leave empty to use the public list below. Include the query parameter your
+    // proxy expects, e.g. 'https://xxx.workers.dev/?url='.
+    var CCM_PROXY_URL = '';
+
+    function ccmSameOrigin(u){
+      try { return new URL(u, location.href).origin === location.origin; }
+      catch (e) { return false; }
+    }
+    function loadCcm(auto){
+      var inp = document.getElementById('ccmUrl');
+      var url = (inp && inp.value || '').trim();
+      if (!url) { if (!auto) setCcmStatus('Paste the CCM screen URL first', false); return; }
+      try { localStorage.setItem('ccmUrl', url); } catch (e) {}
+      var hadData = !!(raw && raw.current && raw.current.games && raw.current.games.length);
+      var sameOrigin = ccmSameOrigin(url);
+      function st(msg, ok){ setCcmStatus(msg, ok, auto && hadData); }
+      st('Loading schedule…', true);
+
+      var publicProxies = [
+        'https://api.allorigins.win/get?url=',
+        'https://api.allorigins.win/raw?url=',
+        'https://api.codetabs.com/v1/proxy?quest=',
+        'https://corsproxy.io/?url=',
+        'https://corsproxy.org/?url=',
+        'https://cors.eu.org/',
+        'https://test.cors.workers.dev/?',
+        'https://thingproxy.freeboard.io/fetch/'
+      ];
+      // Your proxy first (it can be a Worker or a same-origin /proxy endpoint),
+      // then the public list; same-origin uses the direct fetch only.
+      var proxies = sameOrigin ? [] : (CCM_PROXY_URL ? [CCM_PROXY_URL].concat(publicProxies) : publicProxies);
+      function attempt(i){
+        if (i >= proxies.length) {
+          // last resort: direct (only works if the browser is allowed to read the club page)
+          var c0 = new AbortController(), t0 = setTimeout(function(){ try { c0.abort(); } catch (e) {} }, 9000);
+          fetch(url, { cache: 'no-store', credentials: 'omit', signal: c0.signal }).then(function(r){
+            clearTimeout(t0);
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.text();
+          }).then(function(txt){
+            clearTimeout(t0);
+            var n = applyCcmHtml(ccmPayload(txt), true, auto && hadData);
+            if (n) st('Loaded schedule · ' + n + ' games', true);
+            else st('That page has no games on it yet. Try again later, or use “Choose saved page”.', false);
+          }).catch(function(){
+            clearTimeout(t0);
+            st(sameOrigin
+              ? 'Could not reach the schedule. Check the URL or your connection.'
+              : 'Could not load the schedule: the club page is public but cross-origin, so the browser blocks a direct read. Try a different network/proxy, or use “Choose saved page” / paste the HTML.', false);
+          });
+          return;
+        }
+        var u = proxies[i] + encodeURIComponent(url);
+        var c = new AbortController(), t = setTimeout(function(){ try { c.abort(); } catch (e) {} }, 7000);
+        fetch(u, { cache: 'no-store', credentials: 'omit', signal: c.signal }).then(function(r){
+          clearTimeout(t);
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.text();
+        }).then(function(txt){
+          clearTimeout(t);
+          var n = applyCcmHtml(ccmPayload(txt), true, auto && hadData);
+          if (n) st('Loaded schedule · ' + n + ' games', true);
+          else attempt(i + 1);
+        }).catch(function(){
+          clearTimeout(t);
+          attempt(i + 1);
+        });
+      }
+      attempt(0);
+    }
+
+    var CCM_DEFAULT_URL = 'https://simcoecurlingclub.ca/index.php?option=com_curling&view=tss&layout=screen&tmpl=component_only';
+    var ccmInput = document.getElementById('ccmUrl');
+    if (ccmInput) {
+      try {
+        var savedCcmUrl = localStorage.getItem('ccmUrl');
+        ccmInput.value = (savedCcmUrl === null ? CCM_DEFAULT_URL : savedCcmUrl);
+      } catch (e) { ccmInput.value = CCM_DEFAULT_URL; }
+      ccmInput.addEventListener('change', function(){
+        try { localStorage.setItem('ccmUrl', ccmInput.value.trim()); } catch (e) {}
+      });
+      ccmInput.addEventListener('keydown', function(e){
+        if (e.key === 'Enter') { e.preventDefault(); loadCcm(false); }
+      });
+    }
+    var ccmBtn0 = document.getElementById('ccmFetch');
+    if (ccmBtn0) ccmBtn0.addEventListener('click', function(){ loadCcm(false); });
+    var ccmPasteBtn = document.getElementById('ccmParsePaste');
+    if (ccmPasteBtn) ccmPasteBtn.addEventListener('click', function(){
+      var ta = document.getElementById('ccmPaste');
+      var n = applyCcmHtml(ta ? ta.value : '', false);
+      if (!n) setCcmStatus('No games found in the pasted HTML.', false);
+    });
+    var ccmFileBtn = document.getElementById('ccmFileBtn');
+    if (ccmFileBtn) ccmFileBtn.addEventListener('click', function(){
+      var f = document.getElementById('ccmFile'); if (f) f.click();
+    });
+    var ccmFile = document.getElementById('ccmFile');
+    if (ccmFile) ccmFile.addEventListener('change', function(){
+      var f = ccmFile.files && ccmFile.files[0];
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function(){
+        var n = applyCcmHtml(String(reader.result || ''), false);
+        if (!n) setCcmStatus('No games found in that file.', false);
+      };
+      reader.onerror = function(){ setCcmStatus('Could not read that file.', false); };
+      reader.readAsText(f);
+      ccmFile.value = '';
+    });
+
+    // Show today's last schedule immediately, then refresh every 5 minutes.
+    // (The club page itself reloads every 30 minutes; 5 keeps the TV current.)
+    try {
+      var cc = JSON.parse(localStorage.getItem('ccmCache') || 'null');
+      if (cc && cc.date === ccmDayKey(new Date()) && cc.raw && cc.raw.current && cc.raw.current.games && cc.raw.current.games.length) {
+        raw = cc.raw; live = raw; render(); drawCcmTimes(raw.ccmBlocks || [], raw.ccmCurIdx || 0);
+      }
+    } catch (e) {}
+    setTimeout(function(){ if (ccmInput && (ccmInput.value || '').trim()) loadCcm(false); }, 700);
+    if (window.__ccmTimer) clearInterval(window.__ccmTimer);
+    window.__ccmTimer = setInterval(function(){
+      var inp = document.getElementById('ccmUrl');
+      if (inp && (inp.value || '').trim()) loadCcm(false);
+    }, 5 * 60 * 1000);
   })();
   // Oct 21 (Yuri): the demo and the preview tab are looked at with a mouse — show the pointer when it moves, hide it after 3 s still
-  // Oct 21 (Yuri): on every TV page (real TVs too) the pointer shows while the mouse moves and hides after 3 s still.
-  // Only a real move counts (the browser also sends 'moves' when the page changes under a still mouse).
   (function(){
     var t = null, root = document.documentElement, lx = -1, ly = -1;
     var on = function(e){ if (e && e.type === 'mousemove') { if (e.screenX === lx && e.screenY === ly) return; lx = e.screenX; ly = e.screenY; }
       root.classList.add('mouse-on'); clearTimeout(t); t = setTimeout(function(){ root.classList.remove('mouse-on'); }, 3000); };
     ['mousemove', 'mousedown', 'wheel', 'touchstart'].forEach(function(ev){ document.addEventListener(ev, on, { passive: true }); });
   })();
-  // v1.3.5: a fresh start every night, between 4:00 and 4:20 am club time (each TV picks its own minute).
-  // Cheap TV browsers slow down after weeks on one page. Only when the server answers, so a TV
-  // without internet never reloads into an error page; and only once (the page must be an hour old).
+  // v1.3.5: a fresh start every night, between 4:00 and 4:20 am club time
   var loadedAt = Date.now(), nightMin = Math.floor(Math.random() * 20);
   setInterval(function(){
     if (IS_PREVIEW || TRY || failures > 0 || Date.now() - loadedAt < 3600e3) return;
@@ -1164,7 +1600,8 @@ window.addEventListener('beforeunload', function(){ try { localStorage.setItem('
   }, 60000);
 })();
 </script>
-<script src="/static/flexgap.js?v=v1.65.5.mwdqtlw9"></script><!-- Nov 12 2026: spaces between words and dates on older TV boxes -->
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"cc4a31bdc3dd4e70baa80481aea5dbf2","r":1,"spa":2}' crossorigin="anonymous"></script>
+
+<div id="ccmToast" class="ccmtoast" role="status" aria-live="polite"></div>
+
 </body>
 </html>
