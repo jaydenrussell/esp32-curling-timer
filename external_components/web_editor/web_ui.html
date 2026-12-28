@@ -2811,7 +2811,7 @@ function renderStatus() {
     // never vertically clipped at the bottom (the mirror uses overflow:hidden).
     const maxHeaderByHeight = mirror.clientHeight - padY - px(8);
     if (maxHeaderByHeight > 0 && fh > maxHeaderByHeight) fh = maxHeaderByHeight;
-    const h = el('div', { id: 'mirror-header', style: `position:absolute; top:${padY}px; left:0; width:100%; box-sizing:border-box; padding:0 ${px(12)}px; color:${unswap(sm.header_color) || '#fff'}; font-size:${fh}px; font-weight:bold; text-align:center; line-height:1; white-space:nowrap; overflow:hidden;` }, sm.header_text);
+    const h = el('div', { id: 'mirror-header', style: `position:absolute; top:${padY}px; left:0; width:100%; box-sizing:border-box; padding:0 ${px(12)}px; color:${unswap(sm.header_color) || '#fff'}; font-size:${fh}px; font-weight:bold; text-align:center; line-height:1.15; white-space:nowrap; overflow:visible;` }, sm.header_text);
     h.dataset.maxFont = String(fh);
     stage.append(h);
     // Fit to the container width now that the element is in the DOM (fitText
