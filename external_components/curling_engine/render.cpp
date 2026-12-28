@@ -431,7 +431,7 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
     if (sscanf(date_iso.c_str(), "%4d-%2d-%2d", &year, &month, &day) == 3 && month >= 1 &&
         month <= 12) {
       char date_buf[32];
-      snprintf(date_buf, sizeof(date_buf), "%04d-%s-%02d", year, kMonthAbbr[month - 1], day);
+      snprintf(date_buf, sizeof(date_buf), "%s-%02d", kMonthAbbr[month - 1], day);
       strncpy(out.date_text, date_buf, sizeof(out.date_text) - 1);
       out.date_text[sizeof(out.date_text) - 1] = '\0';
       char time_buf[32];
