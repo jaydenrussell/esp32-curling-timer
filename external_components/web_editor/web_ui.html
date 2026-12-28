@@ -1353,7 +1353,16 @@ function showMessage(text, kind = 'bad') {
   }
   updateSavebars();
   clearTimeout(messageTimer);
-  if (kind === 'ok') messageTimer = setTimeout(() => { box.classList.add('hidden'); for (const id of ['savebar', 'config-savebar']) { const m = $(id)?.querySelector('.save-msg'); if (m) m.textContent = ''; } updateSavebars(); }, 4000);
+  if (kind === 'ok' && box) {
+    messageTimer = setTimeout(() => {
+      box.classList.add('hidden');
+      for (const id of ['savebar', 'config-savebar']) {
+        const m = $(id)?.querySelector('.save-msg');
+        if (m) m.textContent = '';
+      }
+      updateSavebars();
+    }, 4000);
+  }
 }
 function clearMessage() { const h = $('header-msg'); if (h) h.classList.add('hidden'); }
 
@@ -1440,7 +1449,7 @@ async function api(path, body) {
   // offset from the payload timestamps; never serve it from HTTP cache
   // (a stale payload makes the live-display clock jump instead of tick).
   if (path === '/api/status') options.cache = 'no-store';
-  const timeoutMs = path === '/api/status' ? 5000 : path === '/api/config' && options.method === 'POST' ? 30000 : 15000;
+  const timeoutMs = path === '/api/status' ? 5000 : path === '/api/config' && options.method === 'POST' ? 30000 : path.startsWith('/api/addons/') || path.startsWith('/api/backups') ? 5000 : 15000;
   let response;
   try {
     response = await fetch(path, { ...options, signal: AbortSignal.timeout(timeoutMs) });
