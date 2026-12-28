@@ -202,6 +202,7 @@ class MockHandler(BaseHTTPRequestHandler):
 
 
 def main():
+    global DEFAULT_DELAY, DEFAULT_FAIL, DEFAULT_DISCONNECT
     parser = argparse.ArgumentParser(description="Mock curling timer device API")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--delay", type=int, default=DEFAULT_DELAY)
@@ -210,7 +211,6 @@ def main():
     args = parser.parse_args()
 
     # Apply CLI defaults to module globals
-    global DEFAULT_DELAY, DEFAULT_FAIL, DEFAULT_DISCONNECT
     DEFAULT_DELAY = args.delay
     DEFAULT_FAIL = args.fail
     DEFAULT_DISCONNECT = args.disconnect
