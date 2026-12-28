@@ -263,6 +263,7 @@ class PiTimerSettings {
   std::map<std::string, std::vector<PiTimerGame>> exceptions;
   std::vector<LeagueProfile> leagues;
   int log_level{3};
+  int font_mode{0};        // 0=Atkinson Bold, 1=Atkinson Regular, 2=Lexend Bold, 3=Lexend Regular
   bool valid{false};
 
   // Add-on hardware enable flags — web UI configurable, persisted in the

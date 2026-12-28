@@ -703,6 +703,7 @@ void CurlingEngineComponent::setup() {
        if (settings.parse_settings_text(text, SETTINGS_BASENAME, &err_msg)) {
          if (logger::global_logger != nullptr)
            logger::global_logger->set_log_level(settings.log_level);
+           this->font_mode_ = settings.font_mode;
        } else {
          ESP_LOGW(TAG, "Existing settings file does not validate: %s", err_msg.c_str());
       }

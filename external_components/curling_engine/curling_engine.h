@@ -232,12 +232,20 @@ class CurlingEngineComponent : public Component {
   size_t min_free_psram_{SIZE_MAX};
   size_t last_heap_log_ms_{0};
 
+  // Display font mode: 0 = Atkinson Bold (default), 1 = Atkinson Regular,
+  // 2 = Lexend Bold, 3 = Lexend Regular. Set via /api/font, persisted by
+  // the web_editor component (NVS) and synced here at boot.
+  int font_mode_{0};
+
   void check_heap();
 public:
   size_t free_heap() const { return esp_get_free_heap_size(); }
   size_t free_psram() const { return heap_caps_get_free_size(MALLOC_CAP_SPIRAM); }
   size_t min_free_heap() const { return min_free_heap_; }
   size_t min_free_psram() const { return min_free_psram_; }
+
+  int get_font_mode() const { return font_mode_; }
+  void set_font_mode(int mode) { font_mode_ = mode; }
 
 protected:
   time::RealTimeClock *rtc_time_{nullptr};   // addon RTC (SNTP fallback)

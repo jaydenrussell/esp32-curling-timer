@@ -2985,7 +2985,7 @@ function renderStatus() {
     stage.append(progWrap);
   }
 
-  const footerRow = el('div', { style: `position:absolute; left:${padX}px; right:${padX}px; bottom:${px(4)}px; display:grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center;` });
+  const footerRow = el('div', { style: `position:absolute; left:${padX}px; right:${padX}px; bottom:${px(14)}px; display:grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center;` });
   // Character limit for the footer game name as a safety net so extremely
   // long names are truncated before font-size scaling takes over.
   const MAX_NAME_CHARS = 48;
@@ -3043,20 +3043,22 @@ function elapsedSinceStatus() {
 }
 
 // fontMap / fontLabel: mirror font selector helpers. Device LVGL font is
-// set at build time in curling-timer.yaml (Atkinson Hyperlegible Bold);
-// this only changes the web UI mirror's CSS font.
+// baked at build time in curling-timer.yaml (all 20 variants: 5 sizes x 4
+// style/weight combos) and selected at runtime via /api/font. This selector
+// changes both the device HDMI/LVGL font and the browser mirror CSS font.
 const fontMap = {
   atkinson: "'Atkinson Hyperlegible', system-ui, sans-serif",
   lexend: "'Lexend', system-ui, sans-serif",
   system: 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
 };
-const fontLabel = (f) => ({ atkinson: 'Atkinson Hyperlegible', lexend: 'Lexend', system: 'System default' }[f] || f);
+const fontLabel = (f) => ({ atkinson: 'Atkinson Hyperlegible (accessible)', lexend: 'Lexend (reading speed)', system: 'System default (Inter)' }[f] || f);
+const modeToFont = { 0: 'atkinson', 1: 'atkinson', 2: 'lexend', 3: 'lexend' }; // weight handled by LVGL at device; mirror uses regular
 
 // mirrorClockText: the live display footer clock, formatted from the
 // browser's current time (offset by the user's clock sync offset).
 function mirrorClockText() {
   const d = new Date(Date.now() + (state.clockOffset || 0));
-  return `${pad(d.getHours())}\u02F8${pad(d.getMinutes())}\u02F8${pad(d.getSeconds())}`;
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
 function secondsNow() {
@@ -5299,25 +5301,48 @@ async function renderDiagnostics() {
       el('a', { class: 'btn', href: '/api/logs', target: '_blank', rel: 'noopener' }, 'Download logs'),
       el('label', { style: 'min-width: 180px' }, 'Log level', levelSelect)));
 
-  // Font selector: changes the browser mirror font (device LVGL font is
-  // set at build time in curling-timer.yaml; this only affects the web UI
-  // mirror, not the HDMI output).
-  const savedFont = localStorage.getItem('pitimer.font') || 'atkinson';
-  const fontSelect = el('select', { onchange: async () => {
+  // Font selector: changes the device HDMI/LVGL font at runtime via /api/font
+  // (all font variants are baked at build time in curling-timer.yaml), and
+  // also updates the browser mirror CSS font.
+  let fontSelect;
+  const fontModeLabel = (m) => ({ 0: 'Atkinson Hyperlegible Bold (accessible)', 1: 'Atkinson Hyperlegible Regular', 2: 'Lexend Bold', 3: 'Lexend Regular' }[m] || 'Unknown');
+  async function loadFontMode() {
+    try {
+      const r = await api('/api/font');
+      if (r.ok && r.data && r.data.font_mode != null) {
+        const mode = Number(r.data.font_mode);
+        const font = modeToFont[mode] || 'atkinson';
+        if (fontSelect) fontSelect.value = font;
+        document.body.style.fontFamily = fontMap[font];
+        showMessage(`Display font: ${fontModeLabel(mode)}`, 'ok');
+      }
+    } catch (e) {
+      // Device may be offline; fall back to localStorage
+      const savedFont = localStorage.getItem('pitimer.font') || 'atkinson';
+      if (fontSelect) fontSelect.value = savedFont;
+      document.body.style.fontFamily = fontMap[savedFont];
+    }
+  }
+  fontSelect = el('select', { onchange: async () => {
     const font = fontSelect.value;
     localStorage.setItem('pitimer.font', font);
     document.body.style.fontFamily = fontMap[font];
-    // Re-render the mirror to apply the font to LVGL-rendered text.
-    if (state.status) renderStatus();
+    // Map mirror font name to device font_mode (weight handled by LVGL).
+    const mode = font === 'lexend' ? 2 : 0;
+    try {
+      const r = await api('/api/font', { font_mode: mode });
+      if (!r.ok) showMessage('Failed to set device font: ' + r.status, 'bad');
+    } catch (e) {
+      showMessage('Device unreachable; font saved locally, will apply on reconnect.', 'bad');
+    }
     showMessage(`Display font: ${fontLabel(font)}`, 'ok');
   } },
-    el('option', { value: 'atkinson' }, 'Atkinson Hyperlegible (accessible)'),
-    el('option', { value: 'lexend' }, 'Lexend (reading speed)'),
+    el('option', { value: 'atkinson' }, 'Atkinson Hyperlegible Bold (accessible)'),
+    el('option', { value: 'lexend' }, 'Lexend Bold (reading speed)'),
     el('option', { value: 'system' }, 'System default (Inter)'));
-  fontSelect.value = savedFont;
-  document.body.style.fontFamily = fontMap[savedFont];
+  loadFontMode();
   el('div', { class: 'row-actions' },
-    el('label', { style: 'min-width: 180px' }, 'Mirror font', fontSelect)));
+    el('label', { style: 'min-width: 180px' }, 'Display font', fontSelect)));
 
   const backupView = el('pre', { class: 'view hidden', id: 'backup-view' });
   const backupList = el('ul', { class: 'backups', id: 'backup-list' });

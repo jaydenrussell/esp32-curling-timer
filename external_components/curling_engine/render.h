@@ -18,7 +18,7 @@ namespace esphome {
 namespace curling_engine {
 
 // pitimer display.py constants (720p-scaled usage in the LVGL page)
-static constexpr const char *RAISED_COLON = "\u02F8";  // modifier letter raised colon
+static constexpr const char *RAISED_COLON = ":";  // regular colon (vertically centered on LVGL)
 static constexpr const char *FOOTER_COLOR_HEX = "#FFFF00";  // display.py FOOTER_COLOR
 static constexpr int PACE_EDGE_SECONDS = 3 * 60;
 
