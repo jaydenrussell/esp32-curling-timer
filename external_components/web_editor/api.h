@@ -190,6 +190,13 @@ class PiTimerApi {
   // active so duplicate imports can't pile up and /status can report it.
   portMUX_TYPE import_lock_{};
   bool import_active_{false};
+
+  // Status cache: /status is polled every few seconds and reads the settings
+  // file from flash on every call. During flash writes (saves) the MSPI bus is
+  // blocked and the HTTP server can't respond, causing client timeouts.
+  // Caching the serialized response for 1s avoids flash I/O on every poll.
+  std::string cached_status_body_;
+  int64_t cached_status_time_ms_{0};  // 0 = cache invalid
 };
 
 }  // namespace web_editor

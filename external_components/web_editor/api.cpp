@@ -295,6 +295,18 @@ static void slim_entry_into(JsonObject obj, const Entry &entry) {
 }
 
 ApiResponse PiTimerApi::status() {
+  // Serve from cache if fresh (< 1s old) to avoid flash I/O on every poll.
+  // During flash writes (saves) the MSPI bus is blocked and the HTTP server
+  // can't respond; the cache lets /status keep answering from memory.
+  const int64_t now_ms = esp_timer_get_time() / 1000;
+  if (cached_status_time_ms_ > 0 && (now_ms - cached_status_time_ms_) < 1000 &&
+      !cached_status_body_.empty()) {
+    ApiResponse resp;
+    resp.status = 200;
+    resp.body = cached_status_body_;
+    return resp;
+  }
+
   ParsedLive live;
   parsed_live(&live);
   JsonDocument doc;
@@ -440,7 +452,14 @@ ApiResponse PiTimerApi::status() {
     for (int i = 0; i < 4; i++) band_indices.add(snap.progress_band_indices[i]);
     doc["progress_legacy_fill"] = snap.progress_legacy_fill;
   }
-  return from_document(doc);
+  // Cache the serialized response for 1s so subsequent /status polls skip
+  // flash I/O during saves.
+  serializeJson(doc, cached_status_body_);
+  cached_status_time_ms_ = esp_timer_get_time() / 1000;
+  ApiResponse resp;
+  resp.status = 200;
+  resp.body = cached_status_body_;
+  return resp;
 }
 
 ApiResponse PiTimerApi::get_settings() {
@@ -494,6 +513,8 @@ ApiResponse PiTimerApi::put_settings(JsonObjectConst data) {
   doc["ok"] = true;
   doc["version"] = new_version;
   add_backup_result(doc, engine_->get_store());
+  // Invalidate status cache so next /status poll reads the new settings.
+  cached_status_time_ms_ = 0;
   return from_document(doc);
 }
 
@@ -515,6 +536,7 @@ ApiResponse PiTimerApi::set_enabled(JsonObjectConst data) {
   doc["ok"] = true;
   doc["version"] = new_version;
   add_backup_result(doc, engine_->get_store());
+  cached_status_time_ms_ = 0;
   return from_document(doc);
 }
 
@@ -547,6 +569,7 @@ ApiResponse PiTimerApi::put_raw(JsonObjectConst data) {
   doc["ok"] = true;
   doc["version"] = new_version;
   add_backup_result(doc, engine_->get_store());
+  cached_status_time_ms_ = 0;
   return from_document(doc);
 }
 
@@ -636,6 +659,7 @@ ApiResponse PiTimerApi::restore(JsonObjectConst data) {
   doc["ok"] = true;
   doc["version"] = new_version;
   add_backup_result(doc, engine_->get_store());
+  cached_status_time_ms_ = 0;
   return from_document(doc);
 }
 
