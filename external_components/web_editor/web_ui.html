@@ -59,6 +59,36 @@ body.stale #tab-status { opacity: 0.55; filter: grayscale(0.4); transition: opac
 .skeleton::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent); animation: shimmer 1.4s infinite; }
 @keyframes shimmer { from { transform: translateX(-100%) } to { transform: translateX(100%) } }
 @media (prefers-reduced-motion: reduce) { .skeleton::after { animation: none; } }
+
+/* Accessible display fonts (mirror matches device LVGL fonts) */
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  src: url('fonts/AtkinsonHyperlegible-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  src: url('fonts/AtkinsonHyperlegible-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Lexend';
+  src: url('fonts/Lexend-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Lexend';
+  src: url('fonts/Lexend-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
 }
 h1,h2,h3 { margin: 0 0 8px; line-height: 1.2; letter-spacing: -0.01em; color: var(--text-strong); }
 h1 { font-size: 22px; font-weight: 700; }
@@ -2969,7 +2999,7 @@ function renderStatus() {
   // Only the center name column (min-width: 0) shrinks and scales down via
   // fitFooterName() to fit whatever remains.
   if (sm.show_date_time && sm.date_text) {
-    const d = el('div', { style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; white-space:nowrap;` }, sm.date_text);
+    const d = el('div', { style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:left; justify-self:start; white-space:nowrap;` }, sm.date_text);
     footerRow.append(d);
   } else footerRow.append(el('div'));
   if (sm.show_game_name && displayName) {
@@ -2977,7 +3007,7 @@ function renderStatus() {
     footerRow.append(nameDiv);
   } else footerRow.append(el('div'));
   if (sm.show_date_time && sm.time_text) {
-    const t = el('div', { id: 'mirror-footer-time', style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:right; white-space:nowrap;` }, mirrorClockText());
+    const t = el('div', { id: 'mirror-footer-time', style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:right; justify-self:end; white-space:nowrap;` }, mirrorClockText());
     footerRow.append(t);
   } else footerRow.append(el('div'));
   if (footerRow.childElementCount) stage.append(footerRow);
@@ -3011,6 +3041,16 @@ function elapsedSinceStatus() {
   if (state.statusAt == null) return 0;
   return Math.max(0, Math.floor((performance.now() - state.statusAt) / 1000));
 }
+
+// fontMap / fontLabel: mirror font selector helpers. Device LVGL font is
+// set at build time in curling-timer.yaml (Atkinson Hyperlegible Bold);
+// this only changes the web UI mirror's CSS font.
+const fontMap = {
+  atkinson: "'Atkinson Hyperlegible', system-ui, sans-serif",
+  lexend: "'Lexend', system-ui, sans-serif",
+  system: 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+};
+const fontLabel = (f) => ({ atkinson: 'Atkinson Hyperlegible', lexend: 'Lexend', system: 'System default' }[f] || f);
 
 // mirrorClockText: the live display footer clock, formatted from the
 // browser's current time (offset by the user's clock sync offset).
@@ -5258,6 +5298,26 @@ async function renderDiagnostics() {
     el('div', { class: 'row-actions' },
       el('a', { class: 'btn', href: '/api/logs', target: '_blank', rel: 'noopener' }, 'Download logs'),
       el('label', { style: 'min-width: 180px' }, 'Log level', levelSelect)));
+
+  // Font selector: changes the browser mirror font (device LVGL font is
+  // set at build time in curling-timer.yaml; this only affects the web UI
+  // mirror, not the HDMI output).
+  const savedFont = localStorage.getItem('pitimer.font') || 'atkinson';
+  const fontSelect = el('select', { onchange: async () => {
+    const font = fontSelect.value;
+    localStorage.setItem('pitimer.font', font);
+    document.body.style.fontFamily = fontMap[font];
+    // Re-render the mirror to apply the font to LVGL-rendered text.
+    if (state.status) renderStatus();
+    showMessage(`Display font: ${fontLabel(font)}`, 'ok');
+  } },
+    el('option', { value: 'atkinson' }, 'Atkinson Hyperlegible (accessible)'),
+    el('option', { value: 'lexend' }, 'Lexend (reading speed)'),
+    el('option', { value: 'system' }, 'System default (Inter)'));
+  fontSelect.value = savedFont;
+  document.body.style.fontFamily = fontMap[savedFont];
+  el('div', { class: 'row-actions' },
+    el('label', { style: 'min-width: 180px' }, 'Mirror font', fontSelect)));
 
   const backupView = el('pre', { class: 'view hidden', id: 'backup-view' });
   const backupList = el('ul', { class: 'backups', id: 'backup-list' });

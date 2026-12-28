@@ -301,7 +301,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.259-webui
+      ref: v2026.12.260-webui
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -362,9 +362,9 @@ lt8912b:
 calendar_import:
 
 # ---------------------------------------------------------------------
-# Fonts - Lato Bold (static TTF from google/fonts, fetched once per
-# build and cached). Lato ships U+02F8, the modifier letter raised
-# colon pitimer uses instead of ':'.
+# Fonts - Atkinson Hyperlegible Bold by default (Braille Institute,
+# designed for low vision / maximum character distinction). Lato kept as
+# fallback reference. All fonts fetched once per build and cached.
 #
 # Sizes are measured off the pitimer reference screen (1280x720): the
 # header text spans ~95% of the width, the 5-digit timer ~93%, the
@@ -375,24 +375,24 @@ calendar_import:
 # 992 vs 816) because it has fewer glyphs to fit across the width.
 # ---------------------------------------------------------------------
 font:
-  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
+  - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Bold.ttf"
     id: font_timer_4
     size: 450
     glyphs: ["0123456789", ":", "\u02F8"]
-  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
+  - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Bold.ttf"
     id: font_timer_5
     size: 370
     glyphs: ["0123456789", ":", "\u02F8"]
-  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
+  - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Bold.ttf"
     id: font_header
     size: 96
     glyphsets: [GF_Latin_Kernel]
     glyphs: ["\u02F8"]
-  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
+  - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Bold.ttf"
     id: font_pace
     size: 85
     glyphsets: [GF_Latin_Kernel]
-  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
+  - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Bold.ttf"
     id: font_footer
     size: 52
     glyphsets: [GF_Latin_Kernel]
