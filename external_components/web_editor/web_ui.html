@@ -1440,7 +1440,7 @@ async function api(path, body) {
   // offset from the payload timestamps; never serve it from HTTP cache
   // (a stale payload makes the live-display clock jump instead of tick).
   if (path === '/api/status') options.cache = 'no-store';
-  const timeoutMs = path === '/api/status' ? 5000 : 15000;
+  const timeoutMs = path === '/api/status' ? 5000 : path === '/api/config' && options.method === 'POST' ? 30000 : 15000;
   let response;
   try {
     response = await fetch(path, { ...options, signal: AbortSignal.timeout(timeoutMs) });
@@ -4834,6 +4834,7 @@ $('config-save').addEventListener('click', async () => {
       if (finalResult.status === 409) return showMessage(finalResult.data.error + ' (Discard reloads the latest version.)');
       return showMessage(`Not saved: ${finalResult.data.error}`);
     }
+    setConfigDirty(false);
     savedMessage(finalResult, 'Saved; the display updates within a second');
     refreshBackups();
     loadConfig();
