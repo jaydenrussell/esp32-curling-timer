@@ -199,6 +199,58 @@ std::string recolor(const std::string &hex, const std::string &text) {
   return hex + " " + text + "#";
 }
 
+// Strip a leading weekday name (and its trailing separator) from a game name
+// so it fits on the display. Leagues often embed the weekday in the title
+// (e.g. "Monday - Senior Men"); for display we show only "Senior Men".
+// Only strips when a weekday prefix is followed by a separator, so names that
+// merely start with a weekday word are left alone.
+static std::string strip_weekday_prefix(const std::string &s) {
+  static const char *kDays[] = {
+      "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+      "mon", "tue", "tues", "wed", "thu", "thur", "thurs", "fri", "sat", "sun"};
+  // trim leading spaces
+  size_t start = s.find_first_not_of(" \t");
+  if (start == std::string::npos)
+    return s;
+  std::string t = s.substr(start);
+  std::string lower = t;
+  for (char &c : lower)
+    c = (char)std::tolower((unsigned char)c);
+  for (const char *day : kDays) {
+    std::string d(day);
+    if (lower.rfind(d, 0) != 0)
+      continue;
+    // require a separator after the weekday word
+    size_t i = d.size();
+    // skip the weekday word only if followed by separator or end-of-word boundary
+    if (i < t.size() && (std::isalnum((unsigned char)t[i])))
+      continue; // weekday is part of a longer word, e.g. "Mondayish"
+    // skip separators: spaces, hyphens, en-dash (UTF-8 E2 80 93), em-dash (E2 80 94)
+    size_t sep = i;
+    while (sep < t.size()) {
+      unsigned char c = (unsigned char)t[sep];
+      if (c == ' ' || c == '\t' || c == '-' || c == '_') {
+        sep++;
+      } else if (c == 0xE2 && sep + 2 < t.size() && (unsigned char)t[sep + 1] == 0x80 &&
+                 ((unsigned char)t[sep + 2] == 0x93 || (unsigned char)t[sep + 2] == 0x94)) {
+        sep += 3;
+      } else {
+        break;
+      }
+    }
+    if (sep == i)
+      continue; // no separator found, don't strip
+    std::string rest = t.substr(sep);
+    size_t j = rest.find_first_not_of(" \t");
+    if (j != std::string::npos)
+      rest = rest.substr(j);
+    if (rest.empty())
+      return s; // nothing left, keep original
+    return rest;
+  }
+  return s;
+}
+
 DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_known,
                                 int weekday_mon0, int seconds_of_day,
                                 const std::string &date_iso,
@@ -341,7 +393,7 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
 
     if (g.message.has_value() && settings.game_name) {
       out.show_game_name = true;
-      out.game_name = *g.message;
+      out.game_name = strip_weekday_prefix(*g.message);
     }
 
     const bool progress_on = g.show_progress_through_end.value_or(false);
