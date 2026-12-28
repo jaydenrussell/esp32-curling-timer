@@ -50,8 +50,13 @@ body {
     radial-gradient(700px 380px at 50% 120%, rgba(34,211,238,0.10), transparent 60%),
     linear-gradient(180deg, var(--bg-2) 0%, var(--bg) 100%);
   min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
 body.stale #tab-status { opacity: 0.55; filter: grayscale(0.4); transition: opacity 0.3s, filter 0.3s; }
+.skeleton { position: relative; overflow: hidden; background: rgba(255,255,255,0.08); border-radius: 8px; min-height: 16px; }
+.skeleton::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent); animation: shimmer 1.4s infinite; }
+@keyframes shimmer { from { transform: translateX(-100%) } to { transform: translateX(100%) } }
+@media (prefers-reduced-motion: reduce) { .skeleton::after { animation: none; } }
 }
 h1,h2,h3 { margin: 0 0 8px; line-height: 1.2; letter-spacing: -0.01em; color: var(--text-strong); }
 h1 { font-size: 22px; font-weight: 700; }
@@ -2535,7 +2540,17 @@ function renderStatus() {
   _tickBox = _tickFt = _tickBar = null; _tickBands = _tickDivs = null;
   const s = state.status;
   const root = $('tab-status');
-  if (!s) return;
+  if (!s) {
+    if (!document.getElementById('status-skeleton')) {
+      root.replaceChildren(el('div', { id: 'status-skeleton', class: 'card' },
+        el('div', { class: 'skeleton', style: 'height:24px;width:60%;margin-bottom:8px' }),
+        el('div', { class: 'skeleton', style: 'height:48px;width:100%;margin-bottom:8px' }),
+        el('div', { class: 'skeleton', style: 'height:16px;width:80%' })));
+    }
+    return;
+  }
+  const sk = document.getElementById('status-skeleton');
+  if (sk) sk.remove();
   if (state.fsMode && !state.forceRender) { tick(); return; }
   state.forceRender = false;
   if (!document.getElementById('status-now')) root.replaceChildren(el('div', { id: 'status-now', style: 'background:var(--bg);min-height:1px;contain:paint' }), el('div', { id: 'status-today', style: 'background:var(--bg);min-height:1px;contain:paint' }));
@@ -5533,16 +5548,38 @@ function startPolling() {
     if (authed && state.tab === 'status' && !document.hidden) tick();
     setTimeout(loop, 1000 - (performance.now() % 1000));
   })();
-  // Poll status every 3 s (tick() still updates clock/countdown locally
-  // every 1 s from the latest payload): idle bandwidth stays minimal.
-  let statusInterval = setInterval(() => {
-    if (authed && state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus();
-  }, 3000);
+  // Poll status every 3 s with exponential backoff on failure (1s,2s,4s,8s,16s,30s max).
+  let statusInterval = null;
+  let backoff = 3000;
+  let consecutiveFailures = 0;
+  function schedulePoll(delay) {
+    if (statusInterval) clearInterval(statusInterval);
+    statusInterval = setInterval(async () => {
+      if (!(authed && state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty)) return;
+      const before = state.lastUpdated;
+      await loadStatus();
+      if (state.lastUpdated && state.lastUpdated > before) {
+        consecutiveFailures = 0; backoff = 3000;
+      } else {
+        consecutiveFailures++;
+        backoff = Math.min(3000 * Math.pow(2, consecutiveFailures), 30000);
+      }
+      // Re-schedule with new backoff
+      schedulePoll(backoff);
+    }, delay);
+  }
+  schedulePoll(3000);
   document.addEventListener('visibilitychange', () => {
-    clearInterval(statusInterval);
-    statusInterval = setInterval(() => {
-      if (authed && state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus();
-    }, document.hidden ? 5000 : 3000);
+    if (document.hidden) {
+      if (statusInterval) clearInterval(statusInterval);
+      statusInterval = setInterval(() => {
+        if (authed && state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus();
+      }, 5000);
+    } else {
+      consecutiveFailures = 0; backoff = 3000;
+      schedulePoll(3000);
+      if (authed && state.tab === 'status') { refreshModelOnFocus(); loadStatus(); }
+    }
   });
   document.addEventListener('visibilitychange', () => { if (authed && !document.hidden && state.tab === 'status') { refreshModelOnFocus(); loadStatus(); } });
   // Refresh when the window/tab regains focus so the Today's games list is

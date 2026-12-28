@@ -54,6 +54,13 @@
 - **Web UI**: repo builds use `curling-timer.yaml` for both standalone and HA Device Builder.
 
 
+## Resilience rules (web UI)
+- No CDNs. Every request has a timeout (AbortSignal.timeout(5000)).
+- Every view has loading, empty, error, stale and offline states.
+- Never show a hardware action as done until the device confirms it.
+- Keep old values visible during refreshes; skeletons for first load only.
+- Grey out stale readings after 10 s without a successful poll.
+
 ## Subagent Delegation Guidelines
 - `@planner`: Default agent for breaking down features and system architecture.
 - `@reviewer`: Run before committing any custom C++ components or complex YAML changes.
