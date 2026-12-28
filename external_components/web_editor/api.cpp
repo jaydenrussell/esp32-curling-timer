@@ -318,9 +318,9 @@ ApiResponse PiTimerApi::status() {
   // Heap monitoring for idle flicker / LVGL slowdown debug.
   if (engine_ != nullptr) {
     doc["free_heap"] = engine_->free_heap();
-    doc["min_free_heap"] = engine_->min_free_heap_;
+    doc["min_free_heap"] = engine_->min_free_heap();
     doc["free_psram"] = engine_->free_psram();
-    doc["min_free_psram"] = engine_->min_free_psram_;
+    doc["min_free_psram"] = engine_->min_free_psram();
   }
   int weekday = -1, sec = -1;
   std::string date_iso;
