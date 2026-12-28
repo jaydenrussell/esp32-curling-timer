@@ -1444,7 +1444,13 @@ async function api(path, body) {
   try {
     response = await fetch(path, { ...options, signal: AbortSignal.timeout(5000) });
   } catch (err) {
-    return { ok: false, status: 0, data: { error: 'cannot reach the timer, check the network' } };
+    const detail = (err && err.name) ? err.name : String(err);
+    console.warn('[api] fetch failed', path, detail, 'options:', JSON.stringify(options));
+    return { ok: false, status: 0, data: { error: 'cannot reach the timer, check the network (' + detail + ')' } };
+  }
+  // Log non-OK responses for debugging
+  if (!response.ok) {
+    console.warn('[api] HTTP', response.status, path);
   }
   const data = await response.json().catch(() => ({ error: `unexpected response (${response.status})` }));
   if (response.ok && path !== '/api/setup_status' && path !== '/api/login') authed = true;
