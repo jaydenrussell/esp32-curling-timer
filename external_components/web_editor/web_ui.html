@@ -3341,6 +3341,12 @@ function toggleLiveFullscreen() {
   if (isFs) {
     const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen || document.documentElement.msRequestFullscreen;
     if (req) try { req.call(document.documentElement); } catch (e) {}
+    // Mobile: lock to landscape like YouTube's fullscreen (only meaningful on
+    // touch devices in portrait). Silently ignored where unsupported.
+    const isMobile = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
+    if (isMobile && screen.orientation && typeof screen.orientation.lock === 'function') {
+      try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {}
+    }
     const bg = (state.status && state.status.background_color) || '#000';
     document.body.style.background = bg;
     // Keep the screen awake while the live display is in fullscreen mode
@@ -3352,12 +3358,23 @@ function toggleLiveFullscreen() {
     const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
     if (exit && document.fullscreenElement) try { exit.call(document); } catch (e) {}
     document.body.style.background = '';
+    if (screen.orientation && typeof screen.orientation.unlock === 'function') try { screen.orientation.unlock(); } catch (e) {}
     if (state.wakeLock) { try { state.wakeLock.release(); } catch (e) {} state.wakeLock = null; }
   }
   state.forceRender = true;
   renderStatus();
   state.forceRender = false;
 }
+// Exit fullscreen if a mobile device is rotated to portrait while in
+// fullscreen (YouTube-style).
+window.addEventListener('orientationchange', () => {
+  if (!state.fsMode) return;
+  const isMobile = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
+  if (!isMobile) return;
+  const portrait = (screen.orientation && screen.orientation.type && screen.orientation.type.startsWith('portrait')) ||
+    (window.innerHeight > window.innerWidth);
+  if (portrait) toggleLiveFullscreen();
+});
 document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && document.body.classList.contains('fs-mode')) {
     document.body.classList.remove('fs-mode');
