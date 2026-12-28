@@ -5299,7 +5299,7 @@ async function renderDiagnostics() {
     el('p', { class: 'muted small', style: 'margin: 0' }, 'Download captured logs (500-line ring buffer) and adjust log verbosity.'),
     el('div', { class: 'row-actions' },
       el('a', { class: 'btn', href: '/api/logs', target: '_blank', rel: 'noopener' }, 'Download logs'),
-      el('label', { style: 'min-width: 180px' }, 'Log level', levelSelect));
+      el('label', { style: 'min-width: 180px' }, 'Log level', levelSelect)));
 
   // Font selector: changes the device HDMI/LVGL font at runtime via /api/font
   // (all font variants are baked at build time in curling-timer.yaml), and
