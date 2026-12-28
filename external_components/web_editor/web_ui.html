@@ -3385,10 +3385,13 @@ function toggleLiveFullscreen() {
     // Mobile: lock to landscape like YouTube. Must be called after fullscreen
     // is active; some browsers reject it otherwise, so retry once.
     const isMobile = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
-    if (isMobile && screen.orientation && typeof screen.orientation.lock === 'function') {
-      const tryLock = () => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} };
-      tryLock();
-      setTimeout(tryLock, 300);
+    if (isMobile) {
+      if (screen.orientation && typeof screen.orientation.lock === 'function') {
+        const tryLock = () => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} };
+        tryLock();
+        setTimeout(tryLock, 300);
+      }
+      addDeviceOrientationListener();
     }
     const bg = (state.status && state.status.background_color) || '#000';
     document.body.style.background = bg;
@@ -3423,8 +3426,29 @@ window.addEventListener('orientationchange', maybeExitFsOnPortrait);
 if (screen.orientation && screen.orientation.addEventListener) {
   screen.orientation.addEventListener('change', maybeExitFsOnPortrait);
 }
-// Fallback: poll orientation via resize (some browsers fire resize, not orientationchange)
 window.addEventListener('resize', () => { if (state.fsMode) setTimeout(maybeExitFsOnPortrait, 100); });
+// DeviceOrientation: detects physical rotation even when screen orientation is locked.
+// On iOS 13+ requires permission; request on first fullscreen entry.
+let _doListenerAdded = false;
+function addDeviceOrientationListener() {
+  if (_doListenerAdded) return;
+  _doListenerAdded = true;
+  const handler = (e) => {
+    if (!state.fsMode || state.fsEntryOrientation !== 'landscape') return;
+    // beta ~90 in portrait, ~0 in landscape; gamma ~0 in portrait, ~90 in landscape
+    const beta = (typeof e.beta === 'number') ? Math.abs(e.beta) : 0;
+    const gamma = (typeof e.gamma === 'number') ? Math.abs(e.gamma) : 0;
+    // Portrait: beta high, gamma low
+    if (beta > 60 && gamma < 30) toggleLiveFullscreen();
+  };
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().then((perm) => {
+      if (perm === 'granted') window.addEventListener('deviceorientation', handler);
+    }).catch(() => {});
+  } else {
+    window.addEventListener('deviceorientation', handler);
+  }
+}
 document.addEventListener('fullscreenchange', () => {
   state.mirrorFit = null;
   if (!document.fullscreenElement && document.body.classList.contains('fs-mode')) {
