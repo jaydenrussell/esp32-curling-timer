@@ -938,7 +938,7 @@ const TABS = [
   ['leagues', '🏆', 'Leagues'],
   ['config', '⚙️', 'Settings']
 ];
-const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, modelVersion: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null, wakeLock: null, fsMode: false, fsEntryOrientation: null, fsEnteredAt: 0, lastUpdated: 0, stale: false,
+const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, modelVersion: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null, wakeLock: null, fsMode: false, fsEntryOrientation: null, fsEnteredAt: 0, lastUpdated: 0, stale: false, errorLog: [],
                 configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false, fsMode: false, forceRender: false, todayLast: 0 };
 
 // HDMI progress geometry: 1224px inner track, fixed band x/width pairs and
@@ -1440,17 +1440,27 @@ async function api(path, body) {
   // offset from the payload timestamps; never serve it from HTTP cache
   // (a stale payload makes the live-display clock jump instead of tick).
   if (path === '/api/status') options.cache = 'no-store';
+  const timeoutMs = path === '/api/status' ? 5000 : 15000;
   let response;
   try {
-    response = await fetch(path, { ...options, signal: AbortSignal.timeout(5000) });
+    response = await fetch(path, { ...options, signal: AbortSignal.timeout(timeoutMs) });
   } catch (err) {
     const detail = (err && err.name) ? err.name : String(err);
-    console.warn('[api] fetch failed', path, detail, 'options:', JSON.stringify(options));
-    return { ok: false, status: 0, data: { error: 'cannot reach the timer, check the network (' + detail + ')' } };
+    const code = 'E' + Date.now().toString(36).toUpperCase();
+    const info = { code, path, method: options.method || 'GET', detail, time: new Date().toISOString(), timeoutMs };
+    console.error('[api] fetch failed', JSON.stringify(info));
+    if (!state.errorLog) state.errorLog = [];
+    state.errorLog.unshift(info);
+    if (state.errorLog.length > 20) state.errorLog.length = 20;
+    return { ok: false, status: 0, data: { error: 'cannot reach the timer (' + code + '): ' + detail + ' — ' + path } };
   }
   // Log non-OK responses for debugging
   if (!response.ok) {
-    console.warn('[api] HTTP', response.status, path);
+    const code = 'H' + response.status + '-' + Date.now().toString(36).toUpperCase();
+    console.warn('[api] HTTP error', JSON.stringify({ code, path, status: response.status }));
+    if (!state.errorLog) state.errorLog = [];
+    state.errorLog.unshift({ code, path, status: response.status, time: new Date().toISOString() });
+    if (state.errorLog.length > 20) state.errorLog.length = 20;
   }
   const data = await response.json().catch(() => ({ error: `unexpected response (${response.status})` }));
   if (response.ok && path !== '/api/setup_status' && path !== '/api/login') authed = true;
