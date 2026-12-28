@@ -53,6 +53,8 @@ body {
   min-height: 100dvh;
   overflow-x: hidden;
 body.stale #tab-status { opacity: 0.55; filter: grayscale(0.4); transition: opacity 0.3s, filter 0.3s; }
+/* Fallback: rotate mirror 90deg when native orientation lock unsupported */
+#display-mirror.fs-rotated { position: fixed; inset: 0; width: 100vh; height: 100vw; transform: rotate(90deg) translate(0, -100%); transform-origin: top left; z-index: 9999; }
 .skeleton { position: relative; overflow: hidden; background: rgba(255,255,255,0.08); border-radius: 8px; min-height: 16px; }
 .skeleton::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent); animation: shimmer 1.4s infinite; }
 @keyframes shimmer { from { transform: translateX(-100%) } to { transform: translateX(100%) } }
@@ -3340,12 +3342,24 @@ function toggleLiveFullscreen() {
   state.fsMode = isFs;
   if (isFs) {
     const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen || document.documentElement.msRequestFullscreen;
-    if (req) try { req.call(document.documentElement); } catch (e) {}
-    // Mobile: lock to landscape like YouTube's fullscreen (only meaningful on
-    // touch devices in portrait). Silently ignored where unsupported.
+    const fsPromise = (req) ? (req.call(document.documentElement) || Promise.resolve()) : Promise.resolve();
+    // Mobile: lock to landscape like YouTube's fullscreen. Must happen after
+    // fullscreen is active (some browsers require it). Silently ignored where
+    // unsupported; falls back to CSS rotation below.
     const isMobile = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
-    if (isMobile && screen.orientation && typeof screen.orientation.lock === 'function') {
-      try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {}
+    if (isMobile) {
+      Promise.resolve(fsPromise).then(() => {
+        if (screen.orientation && typeof screen.orientation.lock === 'function') {
+          screen.orientation.lock('landscape').catch(() => {
+            // Fallback: rotate the mirror container via CSS when lock unsupported
+            const m = document.getElementById('display-mirror');
+            if (m) m.classList.add('fs-rotated');
+          });
+        } else {
+          const m = document.getElementById('display-mirror');
+          if (m && window.innerHeight > window.innerWidth) m.classList.add('fs-rotated');
+        }
+      }).catch(() => {});
     }
     const bg = (state.status && state.status.background_color) || '#000';
     document.body.style.background = bg;
@@ -3359,6 +3373,7 @@ function toggleLiveFullscreen() {
     if (exit && document.fullscreenElement) try { exit.call(document); } catch (e) {}
     document.body.style.background = '';
     if (screen.orientation && typeof screen.orientation.unlock === 'function') try { screen.orientation.unlock(); } catch (e) {}
+    const m = document.getElementById('display-mirror'); if (m) m.classList.remove('fs-rotated');
     if (state.wakeLock) { try { state.wakeLock.release(); } catch (e) {} state.wakeLock = null; }
   }
   state.forceRender = true;
@@ -3376,14 +3391,22 @@ window.addEventListener('orientationchange', () => {
   if (portrait) toggleLiveFullscreen();
 });
 document.addEventListener('fullscreenchange', () => {
+  state.mirrorFit = null;
   if (!document.fullscreenElement && document.body.classList.contains('fs-mode')) {
     document.body.classList.remove('fs-mode');
     state.fsMode = false;
+    const m = document.getElementById('display-mirror'); if (m) m.classList.remove('fs-rotated');
     if (state.wakeLock) { try { state.wakeLock.release(); } catch (e) {} state.wakeLock = null; }
     state.forceRender = true;
     renderStatus();
     state.forceRender = false;
   }
+  requestAnimationFrame(() => { fitMirrorText(); fitFooterName(); });
+});
+// Invalidate cached mirror fit on orientation change and refit
+window.addEventListener('orientationchange', () => {
+  state.mirrorFit = null;
+  setTimeout(() => { fitMirrorText(); fitFooterName(); }, 200);
 });
 // Re-acquire the wake lock when the tab becomes visible again while in
 // fullscreen mode (the lock is automatically released on hide).
