@@ -119,12 +119,15 @@ bool CurlingEngineComponent::sync_ntp_and_rtc(int timeout_ms, bool *rtc_written)
 
   bool rtc_ok = false;
   if (addon_detected.rtc) {
-    int y = 0, mo = 0, d = 0;
-    civil_from_days(now.timestamp / 86400, &y, &mo, &d);
-    const int64_t sod = now.timestamp % 86400;
-    const int h = static_cast<int>(sod / 3600);
-    const int mi = static_cast<int>((sod % 3600) / 60);
-    const int s = static_cast<int>(sod % 60);
+    // now is already in local timezone (ESPHome sntp applies TZ), so use its
+    // fields directly instead of converting the UTC epoch (which would write
+    // UTC time into the RTC and make the clock appear off by the TZ offset).
+    const int y = now.year;
+    const int mo = now.month;
+    const int d = now.day_of_month;
+    const int h = now.hour;
+    const int mi = now.minute;
+    const int s = now.second;
     rtc_ok = set_rtc_datetime(y, mo, d, h, mi, s);
     // The PCF8563 I2C write via the PaHub needs a moment to settle; assume
     // ~2 seconds before the register holds and the bus is quiet again.
