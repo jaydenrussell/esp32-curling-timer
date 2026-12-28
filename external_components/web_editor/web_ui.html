@@ -3410,10 +3410,7 @@ function toggleLiveFullscreen() {
   renderStatus();
   state.forceRender = false;
 }
-// Auto-exit fullscreen only when the device rotates from landscape to portrait
-// (and fullscreen was entered while in landscape). Devices already in portrait
-// at entry keep fullscreen (orientation lock is best-effort).
-window.addEventListener('orientationchange', () => {
+function maybeExitFsOnPortrait() {
   if (!state.fsMode) return;
   const isMobile = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
   if (!isMobile) return;
@@ -3421,7 +3418,13 @@ window.addEventListener('orientationchange', () => {
   const portrait = (screen.orientation && screen.orientation.type && screen.orientation.type.startsWith('portrait')) ||
     (window.innerHeight > window.innerWidth);
   if (portrait) toggleLiveFullscreen();
-});
+}
+window.addEventListener('orientationchange', maybeExitFsOnPortrait);
+if (screen.orientation && screen.orientation.addEventListener) {
+  screen.orientation.addEventListener('change', maybeExitFsOnPortrait);
+}
+// Fallback: poll orientation via resize (some browsers fire resize, not orientationchange)
+window.addEventListener('resize', () => { if (state.fsMode) setTimeout(maybeExitFsOnPortrait, 100); });
 document.addEventListener('fullscreenchange', () => {
   state.mirrorFit = null;
   if (!document.fullscreenElement && document.body.classList.contains('fs-mode')) {
