@@ -92,15 +92,16 @@ header {
 }
 /* Toast notification container */
 #toast-container {
-  position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%);
+  position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
   z-index: 9999; display: flex; flex-direction: column; gap: 8px;
-  align-items: center; pointer-events: none; max-width: 90vw;
+  align-items: center; pointer-events: none; width: 100%; max-width: 100vw;
+  padding: 0 8px; box-sizing: border-box;
 }
 .toast {
   pointer-events: auto;
-  padding: 10px 16px; border-radius: 12px;
-  background: rgba(7, 24, 42, 0.95); border: 1px solid var(--border);
-  color: var(--text); font-size: 14px; max-width: 420px;
+  padding: 12px 16px; border-radius: 12px;
+  background: rgba(7, 24, 42, 0.98); border: 1px solid var(--border);
+  color: var(--text); font-size: 14px; width: 100%; max-width: 600px;
   box-shadow: var(--shadow-lg);
   animation: toastIn .2s ease-out;
 }
@@ -891,7 +892,6 @@ button.addon-redetect[hidden] { display: none !important; }
     <h1>⏱️ Curling Timer</h1>
     <span class="header-version" title="Firmware version">{{version}}</span>
   </div>
-  <span id="header-msg" class="banner hidden"></span>
   <div class="header-actions">
     <button class="btn" id="help" title="Help">Help</button>
     <button class="btn" id="logout" title="Log out">Log out</button>
@@ -1337,7 +1337,7 @@ function showMessage(text, kind = 'bad') {
     toast.textContent = text;
     container.appendChild(toast);
     const dismiss = () => { toast.style.opacity = '0'; toast.style.transform = 'translateY(10px)'; setTimeout(() => toast.remove(), 200); };
-    const delay = kind === 'ok' ? 3000 : kind === 'info' ? 2000 : 5000;
+    const delay = kind === 'ok' ? 5000 : kind === 'info' ? 4000 : 7000;
     setTimeout(dismiss, delay);
     toast.addEventListener('click', dismiss);
   }
@@ -4067,7 +4067,6 @@ function renderSchedule() {
   const excContainer = el('div', { class: 'stack', style: 'margin-top: 4px' });
   state.exceptionsRoot = excContainer;
   renderExceptions();
-  state.exceptionsRoot = null;
   cards.push(el('div', { class: 'card' },
     el('div', { class: 'section-title' }, 'Exceptions'),
     el('h3', {}, 'Date-specific overrides'),
