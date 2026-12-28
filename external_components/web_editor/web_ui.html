@@ -179,7 +179,7 @@ main {
 /* Settings sub-navigation (General / Display / Outputs / Add-ons / Diagnostics) */
 .settings-tabs {
   display: flex; flex-wrap: wrap; gap: 4px;
-  position: sticky; top: 56px; z-index: 125;
+  position: sticky; top: 0; z-index: 125;
   margin: 0 0 12px; padding: 6px;
   border-radius: 14px;
   background: rgba(7, 24, 42, 0.85);
@@ -3405,16 +3405,9 @@ function toggleLiveFullscreen() {
   renderStatus();
   state.forceRender = false;
 }
-// Exit fullscreen if a mobile device is rotated to portrait while in
-// fullscreen (YouTube-style).
-window.addEventListener('orientationchange', () => {
-  if (!state.fsMode) return;
-  const isMobile = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
-  if (!isMobile) return;
-  const portrait = (screen.orientation && screen.orientation.type && screen.orientation.type.startsWith('portrait')) ||
-    (window.innerHeight > window.innerWidth);
-  if (portrait) toggleLiveFullscreen();
-});
+// Do NOT auto-exit fullscreen on portrait rotation — fullscreen should persist.
+// Orientation lock is best-effort; if unsupported, content stays in current
+// orientation rather than cancelling fullscreen.
 document.addEventListener('fullscreenchange', () => {
   state.mirrorFit = null;
   if (!document.fullscreenElement && document.body.classList.contains('fs-mode')) {
@@ -4592,9 +4585,6 @@ async function renderConfig() {
   diagPanel.append(diagMount);
 
   $('tab-config').replaceChildren(
-    el('div', { class: 'page-head' },
-      el('div', {}, el('div', { class: 'section-title' }, 'Settings')),
-      el('span', { class: 'pill' }, 'Device config')),
     subBar,
     generalPanel, displayPanel, outputsPanel, addonsPanel, diagPanel);
   await renderAddonMarketplace();
