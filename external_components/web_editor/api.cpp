@@ -2204,7 +2204,7 @@ void PiTimerApi::run_import_calendar_task(const std::string &url) {
   // This is a simplified merge - a full implementation would be more sophisticated
   // For now, log the events as proof of concept
   for (const auto &ev : events) {
-    ESP_LOGI("web_editor", "  Event: %s %ld-%ld %s vs %s", 
+    ESP_LOGI("web_editor", "  Event: %s %lld-%lld %s vs %s",
              ev.summary.c_str(), ev.start, ev.end, ev.team_a.c_str(), ev.team_b.c_str());
   }
   
