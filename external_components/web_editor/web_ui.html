@@ -3047,12 +3047,16 @@ function elapsedSinceStatus() {
 // style/weight combos) and selected at runtime via /api/font. This selector
 // changes both the device HDMI/LVGL font and the browser mirror CSS font.
 const fontMap = {
+  'atk-bold': "'Atkinson Hyperlegible', system-ui, sans-serif",
+  'atk-reg': "'Atkinson Hyperlegible', system-ui, sans-serif",
+  'lex-bold': "'Lexend', system-ui, sans-serif",
+  'lex-reg': "'Lexend', system-ui, sans-serif",
+  'system': 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
   atkinson: "'Atkinson Hyperlegible', system-ui, sans-serif",
   lexend: "'Lexend', system-ui, sans-serif",
-  system: 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
 };
-const fontLabel = (f) => ({ atkinson: 'Atkinson Hyperlegible (accessible)', lexend: 'Lexend (reading speed)', system: 'System default (Inter)' }[f] || f);
-const modeToFont = { 0: 'atkinson', 1: 'atkinson', 2: 'lexend', 3: 'lexend' }; // weight handled by LVGL at device; mirror uses regular
+const fontLabel = (f) => ({ 'atk-bold': 'Atkinson Hyperlegible Bold', 'atk-reg': 'Atkinson Hyperlegible Regular', 'lex-bold': 'Lexend Bold', 'lex-reg': 'Lexend Regular', 'system': 'System default (Inter)' }[f] || f);
+const modeToFont = { 0: 'atk-bold', 1: 'atk-reg', 2: 'lex-bold', 3: 'lex-reg' }; // weight handled by LVGL at device; mirror uses same family
 
 // mirrorClockText: the live display footer clock, formatted from the
 // browser's current time (offset by the user's clock sync offset).
@@ -5311,14 +5315,13 @@ async function renderDiagnostics() {
       const r = await api('/api/font');
       if (r.ok && r.data && r.data.font_mode != null) {
         const mode = Number(r.data.font_mode);
-        const font = modeToFont[mode] || 'atkinson';
+        const font = modeToFont[mode] || 'atk-bold';
         if (fontSelect) fontSelect.value = font;
         document.body.style.fontFamily = fontMap[font];
-        showMessage(`Display font: ${fontModeLabel(mode)}`, 'ok');
       }
     } catch (e) {
       // Device may be offline; fall back to localStorage
-      const savedFont = localStorage.getItem('pitimer.font') || 'atkinson';
+      const savedFont = localStorage.getItem('pitimer.font') || 'atk-bold';
       if (fontSelect) fontSelect.value = savedFont;
       document.body.style.fontFamily = fontMap[savedFont];
     }
@@ -5326,22 +5329,25 @@ async function renderDiagnostics() {
   fontSelect = el('select', { onchange: async () => {
     const font = fontSelect.value;
     localStorage.setItem('pitimer.font', font);
-    document.body.style.fontFamily = fontMap[font];
-    // Map mirror font name to device font_mode (weight handled by LVGL).
-    const mode = font === 'lexend' ? 2 : 0;
+    document.body.style.fontFamily = fontMap[font] || 'inherit';
+    // Map mirror font name to device font_mode.
+    const modeMap = { 'atk-bold': 0, 'atk-reg': 1, 'lex-bold': 2, 'lex-reg': 3, 'system': 0 };
+    const mode = modeMap[font] != null ? modeMap[font] : 0;
     try {
       const r = await api('/api/font', { font_mode: mode });
       if (!r.ok) showMessage('Failed to set device font: ' + r.status, 'bad');
     } catch (e) {
       showMessage('Device unreachable; font saved locally, will apply on reconnect.', 'bad');
     }
-    showMessage(`Display font: ${fontLabel(font)}`, 'ok');
+    // No toast - font change is self-evident from the dropdown
   } },
-    el('option', { value: 'atkinson' }, 'Atkinson Hyperlegible Bold (accessible)'),
-    el('option', { value: 'lexend' }, 'Lexend Bold (reading speed)'),
+    el('option', { value: 'atk-bold' }, 'Atkinson Hyperlegible Bold (accessible)'),
+    el('option', { value: 'atk-reg' }, 'Atkinson Hyperlegible Regular'),
+    el('option', { value: 'lex-bold' }, 'Lexend Bold (reading speed)'),
+    el('option', { value: 'lex-reg' }, 'Lexend Regular'),
     el('option', { value: 'system' }, 'System default (Inter)'));
   loadFontMode();
-  el('div', { class: 'row-actions' },
+  const fontRow = el('div', { class: 'row-actions' },
     el('label', { style: 'min-width: 180px' }, 'Display font', fontSelect));
 
   const backupView = el('pre', { class: 'view hidden', id: 'backup-view' });
@@ -5530,7 +5536,7 @@ async function renderDiagnostics() {
     el('div', { class: 'page-head' },
       el('div', {}, el('div', { class: 'section-title' }, 'Diagnostics'), el('h3', {}, 'Display, time, and logs')),
       el('span', { class: 'pill' }, 'Troubleshooting')),
-    el('div', { class: 'stack' }, section0, sectionMT, section1, section2, section3, sectionFactoryReset, section4));
+    el('div', { class: 'stack' }, section0, sectionMT, section1, section2, section3, fontRow, sectionFactoryReset, section4));
   await refreshBackups();
 }
 
