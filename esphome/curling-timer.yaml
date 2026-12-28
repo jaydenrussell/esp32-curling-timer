@@ -378,16 +378,15 @@ font:
   - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Bold.ttf"
     id: font_timer_4
     size: 450
-    glyphs: ["0123456789", ":", "\u02F8"]
+    glyphs: ["0123456789", ":"]
   - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Bold.ttf"
     id: font_timer_5
     size: 370
-    glyphs: ["0123456789", ":", "\u02F8"]
+    glyphs: ["0123456789", ":"]
   - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Bold.ttf"
     id: font_header
     size: 96
     glyphsets: [GF_Latin_Kernel]
-    glyphs: ["\u02F8"]
   - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Bold.ttf"
     id: font_pace
     size: 85
@@ -396,7 +395,6 @@ font:
     id: font_footer
     size: 52
     glyphsets: [GF_Latin_Kernel]
-    glyphs: ["\u02F8"]
 
 # Latest display snapshot from CurlingEngineComponent::display_snapshot()
 # (the pitimer draw_screen data prep), written once per second below.
