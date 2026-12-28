@@ -3342,24 +3342,16 @@ function toggleLiveFullscreen() {
   state.fsMode = isFs;
   if (isFs) {
     const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen || document.documentElement.msRequestFullscreen;
-    const fsPromise = (req) ? (req.call(document.documentElement) || Promise.resolve()) : Promise.resolve();
-    // Mobile: lock to landscape like YouTube's fullscreen. Must happen after
-    // fullscreen is active (some browsers require it). Silently ignored where
-    // unsupported; falls back to CSS rotation below.
+    // Request fullscreen synchronously in the user-gesture context (mobile
+    // browsers require this). Do NOT defer behind a promise chain.
+    if (req) { try { req.call(document.documentElement); } catch (e) {} }
+    // Mobile: lock to landscape like YouTube. Must be called after fullscreen
+    // is active; some browsers reject it otherwise, so retry once.
     const isMobile = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
-    if (isMobile) {
-      Promise.resolve(fsPromise).then(() => {
-        if (screen.orientation && typeof screen.orientation.lock === 'function') {
-          screen.orientation.lock('landscape').catch(() => {
-            // Fallback: rotate the mirror container via CSS when lock unsupported
-            const m = document.getElementById('display-mirror');
-            if (m) m.classList.add('fs-rotated');
-          });
-        } else {
-          const m = document.getElementById('display-mirror');
-          if (m && window.innerHeight > window.innerWidth) m.classList.add('fs-rotated');
-        }
-      }).catch(() => {});
+    if (isMobile && screen.orientation && typeof screen.orientation.lock === 'function') {
+      const tryLock = () => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} };
+      tryLock();
+      setTimeout(tryLock, 300);
     }
     const bg = (state.status && state.status.background_color) || '#000';
     document.body.style.background = bg;
