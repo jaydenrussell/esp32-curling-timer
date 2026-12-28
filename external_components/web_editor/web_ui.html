@@ -938,7 +938,7 @@ const TABS = [
   ['leagues', '🏆', 'Leagues'],
   ['config', '⚙️', 'Settings']
 ];
-const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, modelVersion: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null, wakeLock: null, fsMode: false, fsEntryOrientation: null, lastUpdated: 0, stale: false,
+const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, modelVersion: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null, wakeLock: null, fsMode: false, fsEntryOrientation: null, fsEnteredAt: 0, lastUpdated: 0, stale: false,
                 configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false, fsMode: false, forceRender: false, todayLast: 0 };
 
 // HDMI progress geometry: 1224px inner track, fixed band x/width pairs and
@@ -3388,6 +3388,7 @@ function toggleLiveFullscreen() {
     // rotation, not when the device was already portrait at entry.
     const wasLandscape = (window.innerWidth >= window.innerHeight);
     state.fsEntryOrientation = wasLandscape ? 'landscape' : 'portrait';
+    state.fsEnteredAt = Date.now();
     // Mobile: lock to landscape like YouTube. Must be called after fullscreen
     // is active; some browsers reject it otherwise, so retry once.
     const isMobile = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
@@ -3413,6 +3414,7 @@ function toggleLiveFullscreen() {
     if (screen.orientation && typeof screen.orientation.unlock === 'function') try { screen.orientation.unlock(); } catch (e) {}
     const m = document.getElementById('display-mirror'); if (m) m.classList.remove('fs-rotated');
     state.fsEntryOrientation = null;
+    state.fsEnteredAt = 0;
     if (state.wakeLock) { try { state.wakeLock.release(); } catch (e) {} state.wakeLock = null; }
   }
   state.forceRender = true;
@@ -3423,7 +3425,8 @@ function maybeExitFsOnPortrait() {
   if (!state.fsMode) return;
   const isMobile = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
   if (!isMobile) return;
-  if (state.fsEntryOrientation !== 'landscape') return;
+  // Grace period: don't exit within 2s of entering fullscreen
+  if (state.fsEnteredAt && (Date.now() - state.fsEnteredAt) < 2000) return;
   const portrait = (screen.orientation && screen.orientation.type && screen.orientation.type.startsWith('portrait')) ||
     (window.innerHeight > window.innerWidth);
   if (portrait) toggleLiveFullscreen();
@@ -3440,7 +3443,8 @@ function addDeviceOrientationListener() {
   if (_doListenerAdded) return;
   _doListenerAdded = true;
   const handler = (e) => {
-    if (!state.fsMode || state.fsEntryOrientation !== 'landscape') return;
+    if (!state.fsMode) return;
+    if (state.fsEnteredAt && (Date.now() - state.fsEnteredAt) < 2000) return;
     // beta ~90 in portrait, ~0 in landscape; gamma ~0 in portrait, ~90 in landscape
     const beta = (typeof e.beta === 'number') ? Math.abs(e.beta) : 0;
     const gamma = (typeof e.gamma === 'number') ? Math.abs(e.gamma) : 0;
@@ -3466,7 +3470,15 @@ document.addEventListener('fullscreenchange', () => {
     renderStatus();
     state.forceRender = false;
   }
-  requestAnimationFrame(() => { fitMirrorText(); fitFooterName(); });
+  state.mirrorFit = null;
+  // Refit after layout settles (double rAF + timeout for mobile)
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      fitMirrorText();
+      fitFooterName();
+    });
+  });
+  setTimeout(() => { state.mirrorFit = null; fitMirrorText(); fitFooterName(); }, 300);
 });
 // Invalidate cached mirror fit on orientation change and refit
 window.addEventListener('orientationchange', () => {
