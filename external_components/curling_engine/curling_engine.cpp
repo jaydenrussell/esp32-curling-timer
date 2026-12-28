@@ -149,6 +149,23 @@ std::string CurlingEngineComponent::ntp_status() const {
   return "OK (drift: " + std::to_string(ntp_drift_ms_) + "ms)";
 }
 
+void CurlingEngineComponent::check_heap() {
+  const size_t fh = esp_get_free_heap_size();
+  const size_t fps = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+  if (fh < min_free_heap_) min_free_heap_ = fh;
+  if (fps < min_free_psram_) min_free_psram_ = fps;
+  const int64_t now_ms = esp_timer_get_time() / 1000;
+  if (last_heap_log_ms_ == 0 || (now_ms - last_heap_log_ms_) >= 10000) {
+    last_heap_log_ms_ = now_ms;
+    ESP_LOGI(TAG, "heap: free=%lu min=%lu psram_free=%lu psram_min=%lu",
+             (unsigned long)fh, (unsigned long)min_free_heap_,
+             (unsigned long)fps, (unsigned long)min_free_psram_);
+    if (fh < 64 * 1024) {
+      ESP_LOGW(TAG, "heap: internal heap low (%lu bytes) — may cause LVGL stalls", (unsigned long)fh);
+    }
+  }
+}
+
 static const char *const PARTITION_LABEL = "storage";
 // FAT counts every open file and directory against this limit.
 static constexpr size_t FAT_MAX_FILES = 16;
@@ -796,6 +813,9 @@ bool CurlingEngineComponent::read_parsed(PiTimerSettings *settings, std::string 
 
 bool CurlingEngineComponent::display_snapshot(DisplaySnapshot *out) {
   *out = DisplaySnapshot{};
+  // Periodic heap check (runs at 1 Hz via LVGL interval): tracks min free
+  // heap/PSRAM and logs every 10 s to debug idle flicker / LVGL slowdown.
+  this->check_heap();
   int weekday_mon0 = 0, seconds_of_day = 0;
   std::string date_iso;
 

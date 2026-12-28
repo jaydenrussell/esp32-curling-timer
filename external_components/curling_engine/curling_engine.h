@@ -16,6 +16,7 @@
 #include "store.h"
 
 #include <atomic>
+#include <cstdint>
 
 namespace esphome {
 namespace curling_engine {
@@ -225,6 +226,16 @@ class CurlingEngineComponent : public Component {
   int32_t ntp_drift_ms_{0};
   bool ntp_ok_{false};
   std::string ntp_server_{};
+
+  // Heap monitoring for idle flicker / LVGL slowdown debug.
+  size_t min_free_heap_{SIZE_MAX};
+  size_t min_free_psram_{SIZE_MAX};
+  size_t last_heap_log_ms_{0};
+
+  void check_heap();
+  size_t free_heap() const { return esp_get_free_heap_size(); }
+  size_t free_psram() const { return heap_caps_get_free_size(MALLOC_CAP_SPIRAM); }
+};
   time::RealTimeClock *rtc_time_{nullptr};   // addon RTC (SNTP fallback)
   bool rtc_enabled_{false};                  // config.addons.rtc && addon_detected.rtc
   uart::UARTComponent *uart_{nullptr};          // Hat2-Bus UART0 add-on

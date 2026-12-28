@@ -315,6 +315,13 @@ ApiResponse PiTimerApi::status() {
   doc["error"] = live.error;
   doc["display_test_mode"] = engine_ != nullptr ? engine_->get_display_test_mode() : std::string("normal");
   doc["manual_button"] = engine_ != nullptr ? engine_->manual_button_pressed() : false;
+  // Heap monitoring for idle flicker / LVGL slowdown debug.
+  if (engine_ != nullptr) {
+    doc["free_heap"] = engine_->free_heap();
+    doc["min_free_heap"] = engine_->min_free_heap_;
+    doc["free_psram"] = engine_->free_psram();
+    doc["min_free_psram"] = engine_->min_free_psram_;
+  }
   int weekday = -1, sec = -1;
   std::string date_iso;
   const bool clock_ok = now_ok(&weekday, &sec, &date_iso);
