@@ -51,6 +51,7 @@ body {
     linear-gradient(180deg, var(--bg-2) 0%, var(--bg) 100%);
   min-height: 100vh;
   overflow-x: hidden;
+body.stale #tab-status { opacity: 0.55; filter: grayscale(0.4); transition: opacity 0.3s, filter 0.3s; }
 }
 h1,h2,h3 { margin: 0 0 8px; line-height: 1.2; letter-spacing: -0.01em; color: var(--text-strong); }
 h1 { font-size: 22px; font-weight: 700; }
@@ -199,7 +200,7 @@ button.btn.primary, .btn-toggle.primary {
 }
 button.btn.primary:hover:not(:disabled), .btn-toggle.primary:hover:not(:disabled) { filter: brightness(1.05); }
 button.btn.danger, .btn-toggle.danger { color: #fecaca; border-color: rgba(248,113,113,0.45); background: rgba(248,113,113,0.08); }
-button.btn.icon { padding: 0; width: 42px; height: 42px; min-height: 42px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; }
+button.btn.icon { padding: 0; width: 48px; height: 48px; min-height: 48px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; }
 button.btn.icon svg { width: 18px; height: 18px; flex: 0 0 auto; fill: currentColor; }
 button.btn.icon.danger { color: #fca5a5; }
 button.btn.icon.danger:hover:not(:disabled) { background: rgba(248,113,113,0.14); border-color: rgba(248,113,113,0.5); }
@@ -909,7 +910,7 @@ const TABS = [
   ['leagues', '🏆', 'Leagues'],
   ['config', '⚙️', 'Settings']
 ];
-const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, modelVersion: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null, wakeLock: null, fsMode: false,
+const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, modelVersion: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null, wakeLock: null, fsMode: false, lastUpdated: 0, stale: false,
                 configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false, fsMode: false, forceRender: false, todayLast: 0 };
 
 // HDMI progress geometry: 1224px inner track, fixed band x/width pairs and
@@ -1401,7 +1402,7 @@ async function api(path, body) {
   if (path === '/api/status') options.cache = 'no-store';
   let response;
   try {
-    response = await fetch(path, options);
+    response = await fetch(path, { ...options, signal: AbortSignal.timeout(5000) });
   } catch (err) {
     return { ok: false, status: 0, data: { error: 'cannot reach the timer, check the network' } };
   }
@@ -1532,6 +1533,8 @@ async function loadStatus() {
   // 1 s steps from the latest values between polls, and each poll advances
   // payload and anchor together (no double-stepping).
   state.statusAt = performance.now();
+  state.lastUpdated = Date.now();
+  state.stale = false;
   // Compute device clock offset so the client can display the device's time
   // (single source of truth) without waiting for the next poll.
   if (result.data && result.data.now) {
@@ -2954,6 +2957,12 @@ function secondsNow() {
 // Cached DOM refs refreshed lazily to avoid repeated getElementById/querySelector.
 let _tickBox = null, _tickFt = null, _tickBar = null, _tickMirrorCd = null, _tickBands = null, _tickDivs = null;
 function tick() {
+  const now = Date.now();
+  if (state.lastUpdated && (now - state.lastUpdated) > 10000) {
+    if (!state.stale) { state.stale = true; document.body.classList.add('stale'); }
+  } else if (state.stale) {
+    state.stale = false; document.body.classList.remove('stale');
+  }
   const s = state.status;
   if (!_tickBox) _tickBox = document.getElementById('countdown');
   const box = _tickBox;
