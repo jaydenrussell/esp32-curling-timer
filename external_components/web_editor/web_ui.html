@@ -3415,11 +3415,15 @@ function toggleLiveFullscreen() {
     const m = document.getElementById('display-mirror'); if (m) m.classList.remove('fs-rotated');
     state.fsEntryOrientation = null;
     state.fsEnteredAt = 0;
+    state.mirrorFit = null;
     if (state.wakeLock) { try { state.wakeLock.release(); } catch (e) {} state.wakeLock = null; }
   }
   state.forceRender = true;
   renderStatus();
   state.forceRender = false;
+  // Refit mirror text after layout settles (handles orientation exit)
+  setTimeout(() => { state.mirrorFit = null; fitMirrorText(); fitFooterName(); }, 100);
+  setTimeout(() => { state.mirrorFit = null; fitMirrorText(); fitFooterName(); }, 400);
 }
 function maybeExitFsOnPortrait() {
   if (!state.fsMode) return;
