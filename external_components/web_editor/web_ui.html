@@ -1328,7 +1328,7 @@ function dayLabel(iso) {
 let messageTimer = 0;
 function showMessage(text, kind = 'bad') {
   const box = $('header-msg');
-  if (box) { box.className = `banner ${kind}`; box.textContent = text; box.classList.remove('hidden'); }
+  if (box) { box.className = `banner ${kind}`; box.textContent = text; box.classList.remove('hidden'); } else { console.warn('[showMessage] header-msg not found, toast only'); }
   // Toast notification (mobile-friendly, auto-dismiss)
   const container = document.getElementById('toast-container');
   if (container) {
