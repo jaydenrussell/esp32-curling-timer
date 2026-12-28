@@ -5686,13 +5686,19 @@ function startPolling() {
     setTimeout(loop, 1000 - (performance.now() % 1000));
   })();
   // Poll status every 3 s with exponential backoff on failure (1s,2s,4s,8s,16s,30s max).
-  let statusInterval = null;
+  // Uses recursive setTimeout (not setInterval) so polls never stack: the next
+  // poll only starts after the previous one completes (success or timeout).
+  let pollTimer = null;
   let backoff = 3000;
   let consecutiveFailures = 0;
   function schedulePoll(delay) {
-    if (statusInterval) clearInterval(statusInterval);
-    statusInterval = setInterval(async () => {
-      if (!(authed && state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty)) return;
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = setTimeout(async () => {
+      if (!(authed && state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty)) {
+        // Still reschedule so polling resumes when conditions become true again
+        schedulePoll(3000);
+        return;
+      }
       const before = state.lastUpdated;
       await loadStatus();
       if (state.lastUpdated && state.lastUpdated > before) {
@@ -5701,17 +5707,13 @@ function startPolling() {
         consecutiveFailures++;
         backoff = Math.min(3000 * Math.pow(2, consecutiveFailures), 30000);
       }
-      // Re-schedule with new backoff
       schedulePoll(backoff);
     }, delay);
   }
   schedulePoll(3000);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      if (statusInterval) clearInterval(statusInterval);
-      statusInterval = setInterval(() => {
-        if (authed && state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty) loadStatus();
-      }, 5000);
+      if (pollTimer) clearTimeout(pollTimer);
     } else {
       consecutiveFailures = 0; backoff = 3000;
       schedulePoll(3000);
