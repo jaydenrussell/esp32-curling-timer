@@ -55,7 +55,7 @@ class PosixStoreFs : public StoreFs {
 #ifdef ESP_PLATFORM
      // Yield to the display task before the flash erase so LT8912B can
      // finish the current frame before the MSPI bus is taken by flash.
-     vTaskDelay(5);
+     vTaskDelay(10);
 #endif
      int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
      if (fd < 0) {
@@ -71,7 +71,7 @@ class PosixStoreFs : public StoreFs {
       // the MSPI bus, so that burst starves the LT8912B DPI scan-out and
       // the panel flashes blue ("no signal") for the duration.
       const size_t remaining = data.size() - off;
-      const size_t chunk = remaining < 1024 ? remaining : 1024;
+      const size_t chunk = remaining < 512 ? remaining : 512;
       ssize_t n = ::write(fd, data.data() + off, chunk);
       if (n <= 0) {
         ok = false;
@@ -82,14 +82,14 @@ class PosixStoreFs : public StoreFs {
 #ifdef ESP_PLATFORM
       // Yield to the display task between chunks so LVGL keeps feeding
       // the LT8912B panel during large writes (avoids blue flash on save).
-      vTaskDelay(5);
+      vTaskDelay(10);
 #endif
     }
     if (ok) {
       // Skip fsync to avoid blocking the display loop during saves; durability
       // is best-effort (python os.fsync parity is not required on device).
 #ifdef ESP_PLATFORM
-      vTaskDelay(5);
+      vTaskDelay(10);
 #endif
     }
     ::close(fd);
@@ -107,11 +107,11 @@ class PosixStoreFs : public StoreFs {
    bool remove(const std::string &path) override {
      ESP_LOGD(TAG, "remove %s", path.c_str());
 #ifdef ESP_PLATFORM
-     vTaskDelay(5);
+     vTaskDelay(10);
 #endif
      bool r = ::unlink(path.c_str()) == 0 || errno == ENOENT;
 #ifdef ESP_PLATFORM
-     vTaskDelay(5);
+     vTaskDelay(10);
 #endif
      return r;
    }
@@ -119,7 +119,7 @@ class PosixStoreFs : public StoreFs {
    bool rename(const std::string &from, const std::string &to) override {
      ESP_LOGD(TAG, "rename %s -> %s", from.c_str(), to.c_str());
 #ifdef ESP_PLATFORM
-     vTaskDelay(5);
+     vTaskDelay(10);
 #endif
      bool r = ::rename(from.c_str(), to.c_str()) == 0;
      if (r)
@@ -127,7 +127,7 @@ class PosixStoreFs : public StoreFs {
      else
        last_errno_ = errno;
 #ifdef ESP_PLATFORM
-     vTaskDelay(5);
+     vTaskDelay(10);
 #endif
      return r;
    }
