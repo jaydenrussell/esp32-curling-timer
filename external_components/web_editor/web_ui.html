@@ -938,7 +938,7 @@ const TABS = [
   ['leagues', '🏆', 'Leagues'],
   ['config', '⚙️', 'Settings']
 ];
-const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, modelVersion: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null, wakeLock: null, fsMode: false, lastUpdated: 0, stale: false,
+const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, modelVersion: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null, wakeLock: null, fsMode: false, fsEntryOrientation: null, lastUpdated: 0, stale: false,
                 configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false, fsMode: false, forceRender: false, todayLast: 0 };
 
 // HDMI progress geometry: 1224px inner track, fixed band x/width pairs and
@@ -3378,6 +3378,10 @@ function toggleLiveFullscreen() {
     // Request fullscreen synchronously in the user-gesture context (mobile
     // browsers require this). Do NOT defer behind a promise chain.
     if (req) { try { req.call(document.documentElement); } catch (e) {} }
+    // Track entry orientation so we only auto-exit on a landscape->portrait
+    // rotation, not when the device was already portrait at entry.
+    const wasLandscape = (window.innerWidth >= window.innerHeight);
+    state.fsEntryOrientation = wasLandscape ? 'landscape' : 'portrait';
     // Mobile: lock to landscape like YouTube. Must be called after fullscreen
     // is active; some browsers reject it otherwise, so retry once.
     const isMobile = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
@@ -3399,15 +3403,25 @@ function toggleLiveFullscreen() {
     document.body.style.background = '';
     if (screen.orientation && typeof screen.orientation.unlock === 'function') try { screen.orientation.unlock(); } catch (e) {}
     const m = document.getElementById('display-mirror'); if (m) m.classList.remove('fs-rotated');
+    state.fsEntryOrientation = null;
     if (state.wakeLock) { try { state.wakeLock.release(); } catch (e) {} state.wakeLock = null; }
   }
   state.forceRender = true;
   renderStatus();
   state.forceRender = false;
 }
-// Do NOT auto-exit fullscreen on portrait rotation — fullscreen should persist.
-// Orientation lock is best-effort; if unsupported, content stays in current
-// orientation rather than cancelling fullscreen.
+// Auto-exit fullscreen only when the device rotates from landscape to portrait
+// (and fullscreen was entered while in landscape). Devices already in portrait
+// at entry keep fullscreen (orientation lock is best-effort).
+window.addEventListener('orientationchange', () => {
+  if (!state.fsMode) return;
+  const isMobile = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window);
+  if (!isMobile) return;
+  if (state.fsEntryOrientation !== 'landscape') return;
+  const portrait = (screen.orientation && screen.orientation.type && screen.orientation.type.startsWith('portrait')) ||
+    (window.innerHeight > window.innerWidth);
+  if (portrait) toggleLiveFullscreen();
+});
 document.addEventListener('fullscreenchange', () => {
   state.mirrorFit = null;
   if (!document.fullscreenElement && document.body.classList.contains('fs-mode')) {
