@@ -454,20 +454,23 @@ StoreStatus SettingsStore::list_backups(std::vector<BackupInfo> *out, std::strin
       *err = "cannot list backup directory " + backup_dir_;
     return StoreStatus::IO;
   }
-  const std::string prefix = stem_ + "-";
   for (const auto &name : names) {
-    if (name.size() < prefix.size() + 4 || name.compare(0, prefix.size(), prefix) != 0 ||
-        name.compare(name.size() - 4, 4, ".yml") != 0)
+    // List every backup matching the timestamp pattern regardless of stem, so
+    // backups created before a firmware update (different settings filename /
+    // stem) are still visible and restorable. The settings file itself
+    // (<stem>.yml) has no timestamp and is excluded. Non-backup .yml files
+    // never match stamp_mtime's -YYYYMMDD-HHMMSS.yml pattern either.
+    long long mtime = 0;
+    if (!stamp_mtime(name, &mtime))
       continue;
     BackupInfo info;
     info.name = name;
+    info.mtime = mtime;
     if (!fs_->file_size(backup_dir_ + "/" + name, &info.size)) {
       if (err)
         *err = "cannot stat backup " + name;
       return StoreStatus::IO;
     }
-    info.mtime = 0;
-    stamp_mtime(name, &info.mtime);
     out->push_back(std::move(info));
   }
   std::sort(out->begin(), out->end(),
