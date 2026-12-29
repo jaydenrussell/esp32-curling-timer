@@ -995,18 +995,19 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
   *out = BellRing{};
   if (!this->ready_)
     return false;
-  int weekday_mon0 = 0, seconds_of_day = 0;
-  std::string date_iso;
-  if (!this->local_now(&weekday_mon0, &seconds_of_day, &date_iso))
-    return false;
-  // Rate limit normal bell checks to 1 s: bell events are second-granularity
-  // (game start, countdown warning, buzzer). The YAML drives this at 100 ms,
-  // but checking every tick when idle re-reads + re-parses settings for no
-  // reason. Test relay / manual trigger stay pending and fire within ~1 s.
+  // Rate limit normal bell checks to 1 s BEFORE any time lookup or allocation.
+  // Bell events are second-granularity (game start, countdown warning, buzzer).
+  // The YAML drives this at 100 ms, but checking every tick when idle re-reads
+  // settings for no reason. Test relay / manual trigger stay pending and fire
+  // within ~1 s.
   const int64_t now_ms = esp_timer_get_time() / 1000;
   if (now_ms - this->last_bell_check_ms_ < 1000)
     return false;
   this->last_bell_check_ms_ = now_ms;
+  int weekday_mon0 = 0, seconds_of_day = 0;
+  std::string date_iso;
+  if (!this->local_now(&weekday_mon0, &seconds_of_day, &date_iso))
+    return false;
   PiTimerSettings settings;
   std::string err;
   if (!this->read_parsed(&settings, nullptr, nullptr, &err))
