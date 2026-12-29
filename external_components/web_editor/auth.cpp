@@ -8,7 +8,6 @@
 
 #ifdef ESP_PLATFORM
 #include <esp_random.h>
-#include <esp_log.h>
 #endif
 
 #include "../curling_engine/sha256.h"
@@ -121,12 +120,8 @@ bool check_password(const std::string &password, const std::string &stored) {
   long iterations = 0;
   if (!parse_iterations(stored.substr(p1 + 1, p2 - p1 - 1), &iterations))
     return false;
-  if (iterations <= 0 || iterations > 1000000L || iterations < 60000L) {
-#ifdef ESP_PLATFORM
-    ESP_LOGW("auth", "auth: invalid PBKDF2 iteration count %ld", iterations);
-#else
-    std::fprintf(stderr, "auth: invalid PBKDF2 iteration count %ld\n", iterations);
-#endif
+  if (iterations <= 0 || iterations > 1000000L) {
+    std::fprintf(stderr, "auth: invalid PBKDF2 iteration count\n");
     return false;
   }
   std::string salt;

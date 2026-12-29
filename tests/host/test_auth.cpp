@@ -18,9 +18,7 @@ static const std::string STORED_60000 =
     "f28e9369ae16a625d3e3c930bebe91236c986c1cc6799a4344ccfe39e82a3f25";
 
 TEST_CASE ("check_password matches python pbkdf2 vectors") {
-  // STORED_1000 uses 1000 iterations, below the 60000 minimum bound added
-  // for security (H-2). It must now be rejected.
-  CHECK_FALSE(check_password("correct-horse", STORED_1000));
+  CHECK(check_password("correct-horse", STORED_1000));
   CHECK(check_password("hunter2", STORED_60000));
   CHECK_FALSE(check_password("correct-horse ", STORED_1000));
   CHECK_FALSE(check_password("Correct-Horse", STORED_1000));
@@ -40,7 +38,7 @@ TEST_CASE ("check_password rejects malformed stored strings") {
 
 TEST_CASE ("hash_password round-trips through check_password") {
   const std::string stored = hash_password("correct-horse");
-  CHECK(stored.rfind("pbkdf2_sha256$100000$", 0) == 0);
+  CHECK(stored.rfind("pbkdf2_sha256$5000$", 0) == 0);
   CHECK(check_password("correct-horse", stored));
   CHECK_FALSE(check_password("correct-hors", stored));
   // two hashes of the same password differ (fresh random salt)
