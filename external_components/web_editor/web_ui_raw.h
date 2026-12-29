@@ -203,7 +203,10 @@ main {
 }
 .settings-tabs button:hover { background: rgba(255,255,255,0.06); color: var(--text); }
 .settings-tabs button.active { background: var(--primary-soft); color: var(--text-strong); border-color: rgba(34,211,238,0.35); }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .settings-tabs button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.skip-link { position: absolute; left: -9999px; top: 0; z-index: 999; padding: 8px 12px; background: var(--primary); color: #000; border-radius: 8px; font-weight: 700; text-decoration: none; }
+.skip-link:focus { left: 8px; top: 8px; }
 .settings-panel.hidden { display: none; }
 
 .card, .hero, .addon-card {
@@ -864,8 +867,9 @@ button.addon-redetect[hidden] { display: none !important; }
 </style>
 </head>
 <body>
+<a href="#main-content" class="skip-link">Skip to main content</a>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.307-perf5</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.308-buildfix</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <input id="username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="password">Password</label>
@@ -876,7 +880,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </form></div>
 
 <form id="setup-form" class="card hidden">
-  <h2>Curling Timer <span class="version">v2026.12.307-perf5</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.308-buildfix</span></h2>
   <p>Factory reset detected — set a new web editor password. The username is fixed as "curling" and is not used for access control.</p>
   <input id="setup-username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" required style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="setup-password">New password (min 6 characters)</label>
@@ -898,7 +902,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version" title="Firmware version">v2026.12.307-perf5</span>
+    <span class="header-version" title="Firmware version">v2026.12.308-buildfix</span>
   </div>
   <div class="header-actions">
     <button class="btn" id="help" title="Help">Help</button>
@@ -908,7 +912,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <div id="toast-container"></div>
 <nav id="tabs" aria-label="Primary"></nav>
 <nav class="bottom-nav" id="bottom-nav" aria-label="Mobile"></nav>
-<main>
+<main id="main-content">
   <section id="tab-status"></section>
   <section id="tab-quickstart" class="hidden"></section>
   <section id="tab-schedule" class="hidden"></section>
@@ -5538,7 +5542,7 @@ async function renderDiagnostics() {
     el('option', { value: 'settings' }, 'Reset settings only (keeps web password)'),
     el('option', { value: 'all' }, 'Factory reset (clears web password, reboots into setup mode)'));
   const frMsg = el('div', { id: 'fr-msg', class: 'muted small', style: 'margin: 0 0 8px' });
-  const frResetBtn = el('button', { class: 'btn', onclick: async () => {
+  const frResetBtn = el('button', { class: 'btn', type: 'button', onclick: async () => {
     const pwd = frForm.elements['fr-password'].value;
     if (!pwd) { frMsg.textContent = 'Enter your password to confirm.'; frMsg.className = 'banner bad'; frMsg.classList.remove('hidden'); return; }
     frMsg.classList.add('hidden');
@@ -5550,7 +5554,7 @@ async function renderDiagnostics() {
     frMsg.className = 'banner ok'; frMsg.classList.remove('hidden');
     frForm.reset();
   } }, 'Reset settings');
-  const frFactoryBtn = el('button', { class: 'btn danger', onclick: async () => {
+  const frFactoryBtn = el('button', { class: 'btn danger', type: 'button', onclick: async () => {
     const pwd = frForm.elements['fr-password'].value;
     if (!pwd) { frMsg.textContent = 'Enter your password to confirm.'; frMsg.className = 'banner bad'; frMsg.classList.remove('hidden'); return; }
     if (!(await confirmModal('This wipes all settings and the web password, then reboots into setup mode. You will need to set a new password. Continue?'))) return;

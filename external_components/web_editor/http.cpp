@@ -227,7 +227,8 @@ static esp_err_t api_handler(httpd_req_t *req) {
     page.extra_headers.emplace_back(
         "Content-Security-Policy",
         "default-src 'self'; script-src 'self' 'unsafe-inline'; "
-        "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'");
+        "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; "
+        "base-uri 'self'; object-src 'none'");
 
     // Deliver the CSRF token as a cookie so JavaScript can read it via
     // document.cookie without needing an uncompressed HTML body. The gzipped
@@ -236,6 +237,9 @@ static esp_err_t api_handler(httpd_req_t *req) {
       const double now = static_cast<double>(std::time(nullptr));
       std::string csrf_token = s_editor->web_config().csrf_token(now);
       if (!csrf_token.empty()) {
+        // Note: 'Secure' flag omitted because the device serves HTTP by default.
+        // When TLS is terminated at a reverse proxy, set Secure here for
+        // defense-in-depth. See WEB_UI_AUDIT_FINDINGS.md #6.
         std::string cookie = "csrf_token=" + csrf_token + "; Path=/; Max-Age=" +
                              std::to_string(static_cast<long>(SESSION_SECONDS)) + "; SameSite=Strict";
         page.extra_headers.emplace_back("Set-Cookie", cookie);
