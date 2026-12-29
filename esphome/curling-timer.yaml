@@ -60,6 +60,15 @@ esp32:
       CONFIG_ESP_TASK_WDT_TIMEOUT_S: "60"
       # Enable malloc to fall back to PSRAM when internal heap is exhausted
       CONFIG_SPIRAM_USE_MALLOC: y
+      # --- Blue flicker fix (ESP32-P4 MIPI-DSI) ---
+      # When flash is written (NVS settings save, OTA), the cache is normally
+      # disabled, which stops the DSI DMA from feeding the next frame and
+      # causes a blue/black flash. XiP from PSRAM keeps the cache enabled
+      # during flash ops so the display stays solid. Permanent fix.
+      CONFIG_SPIRAM_XIP_FROM_PSRAM: y
+      # L2 cache tuning recommended by ESP-IDF for P4 display performance.
+      CONFIG_CACHE_L2_CACHE_256KB: y
+      CONFIG_CACHE_L2_CACHE_LINE_128B: y
       # Persist crash diagnostics to flash for post-mortem analysis.
       CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH: y
       CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF: y
