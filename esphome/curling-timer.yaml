@@ -301,7 +301,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.271-webui
+      ref: v2026.12.272-webui
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -362,104 +362,28 @@ lt8912b:
 calendar_import:
 
 # ---------------------------------------------------------------------
-# Fonts - Atkinson Hyperlegible (Braille Institute, low-vision) and
-# Lexend (reading speed / dyslexia). All 20 variants (5 sizes × 4
-# style/weight combos) are baked at build time so the web UI can switch
-# the HDMI/LVGL font at runtime without reflashing.
-#
-#   g_font_mode: 0 = Atkinson Bold (default), 1 = Atkinson Regular,
-#                2 = Lexend Bold, 3 = Lexend Regular
-#
-# Sizes are measured off the pitimer reference screen (1280x720):
-#   header 96   timer 5 digits 370   timer 4 digits 450
-#   pace 85     footer 52
-# ---------------------------------------------------------------------
+# Fonts - Lato Bold (static TTF from google/fonts, fetched once per
+# build and cached). Lato ships U+02F8, the modifier letter raised
+# colon which was replaced at render time with a regular ":".
 font:
-  # Atkinson Hyperlegible Bold (default)
-  - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Bold.ttf"
-    id: font_timer_4_atk_bold
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
+    id: font_timer_4
     size: 450
     glyphs: ["0123456789", ":"]
-  - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Bold.ttf"
-    id: font_timer_5_atk_bold
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
+    id: font_timer_5
     size: 370
     glyphs: ["0123456789", ":"]
-  - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Bold.ttf"
-    id: font_header_atk_bold
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
+    id: font_header
     size: 96
     glyphsets: [GF_Latin_Kernel]
-  - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Bold.ttf"
-    id: font_pace_atk_bold
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
+    id: font_pace
     size: 85
     glyphsets: [GF_Latin_Kernel]
-  - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Bold.ttf"
-    id: font_footer_atk_bold
-    size: 52
-    glyphsets: [GF_Latin_Kernel]
-
-  # Atkinson Hyperlegible Regular
-  - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Regular.ttf"
-    id: font_timer_4_atk_reg
-    size: 450
-    glyphs: ["0123456789", ":"]
-  - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Regular.ttf"
-    id: font_timer_5_atk_reg
-    size: 370
-    glyphs: ["0123456789", ":"]
-  - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Regular.ttf"
-    id: font_header_atk_reg
-    size: 96
-    glyphsets: [GF_Latin_Kernel]
-  - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Regular.ttf"
-    id: font_pace_atk_reg
-    size: 85
-    glyphsets: [GF_Latin_Kernel]
-  - file: "https://raw.githubusercontent.com/googlefonts/atkinson-hyperlegible/main/fonts/ttf/AtkinsonHyperlegible-Regular.ttf"
-    id: font_footer_atk_reg
-    size: 52
-    glyphsets: [GF_Latin_Kernel]
-
-  # Lexend Bold
-  - file: "https://raw.githubusercontent.com/googlefonts/lexend/main/fonts/lexend/ttf/Lexend-Bold.ttf"
-    id: font_timer_4_lex_bold
-    size: 450
-    glyphs: ["0123456789", ":"]
-  - file: "https://raw.githubusercontent.com/googlefonts/lexend/main/fonts/lexend/ttf/Lexend-Bold.ttf"
-    id: font_timer_5_lex_bold
-    size: 370
-    glyphs: ["0123456789", ":"]
-  - file: "https://raw.githubusercontent.com/googlefonts/lexend/main/fonts/lexend/ttf/Lexend-Bold.ttf"
-    id: font_header_lex_bold
-    size: 96
-    glyphsets: [GF_Latin_Kernel]
-  - file: "https://raw.githubusercontent.com/googlefonts/lexend/main/fonts/lexend/ttf/Lexend-Bold.ttf"
-    id: font_pace_lex_bold
-    size: 85
-    glyphsets: [GF_Latin_Kernel]
-  - file: "https://raw.githubusercontent.com/googlefonts/lexend/main/fonts/lexend/ttf/Lexend-Bold.ttf"
-    id: font_footer_lex_bold
-    size: 52
-    glyphsets: [GF_Latin_Kernel]
-
-  # Lexend Regular
-  - file: "https://raw.githubusercontent.com/googlefonts/lexend/main/fonts/lexend/ttf/Lexend-Regular.ttf"
-    id: font_timer_4_lex_reg
-    size: 450
-    glyphs: ["0123456789", ":"]
-  - file: "https://raw.githubusercontent.com/googlefonts/lexend/main/fonts/lexend/ttf/Lexend-Regular.ttf"
-    id: font_timer_5_lex_reg
-    size: 370
-    glyphs: ["0123456789", ":"]
-  - file: "https://raw.githubusercontent.com/googlefonts/lexend/main/fonts/lexend/ttf/Lexend-Regular.ttf"
-    id: font_header_lex_reg
-    size: 96
-    glyphsets: [GF_Latin_Kernel]
-  - file: "https://raw.githubusercontent.com/googlefonts/lexend/main/fonts/lexend/ttf/Lexend-Regular.ttf"
-    id: font_pace_lex_reg
-    size: 85
-    glyphsets: [GF_Latin_Kernel]
-  - file: "https://raw.githubusercontent.com/googlefonts/lexend/main/fonts/lexend/ttf/Lexend-Regular.ttf"
-    id: font_footer_lex_reg
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
+    id: font_footer
     size: 52
     glyphsets: [GF_Latin_Kernel]
 
@@ -662,7 +586,7 @@ lvgl:
         id: tp_smpte_res
         align: CENTER
         text: 1280x720
-        text_font: font_header_atk_bold
+        text_font: font_header
         recolor: true
         hidden: true
     - obj:
@@ -956,7 +880,7 @@ lvgl:
         id: lbl_header
         align: TOP_MID
         y: 5
-        text_font: font_header_atk_bold
+        text_font: font_header
         long_mode: CLIP
         recolor: true
         text: ""
@@ -964,7 +888,7 @@ lvgl:
         id: lbl_cnt4
         align: CENTER
         y: 0
-        text_font: font_timer_4_atk_bold
+        text_font: font_timer_4
         long_mode: CLIP
         recolor: true
         text: ""
@@ -972,7 +896,7 @@ lvgl:
         id: lbl_cnt5
         align: CENTER
         y: 0
-        text_font: font_timer_5_atk_bold
+        text_font: font_timer_5
         long_mode: CLIP
         recolor: true
         text: ""
@@ -980,7 +904,7 @@ lvgl:
         id: lbl_pace
         align: CENTER
         y: 0
-        text_font: font_pace_atk_bold
+        text_font: font_pace
         long_mode: CLIP
         recolor: true
         text: ""
@@ -1112,7 +1036,7 @@ lvgl:
         id: lbl_status
         align: CENTER
         y: 0
-        text_font: font_header_atk_bold
+        text_font: font_header
         long_mode: CLIP
         recolor: true
         text: ""
@@ -1120,7 +1044,7 @@ lvgl:
         id: lbl_game
         align: BOTTOM_MID
         y: -12
-        text_font: font_footer_atk_bold
+        text_font: font_footer
         recolor: true
         text: ""
     - label:
@@ -1128,7 +1052,7 @@ lvgl:
         align: BOTTOM_LEFT
         x: 10
         y: -12
-        text_font: font_footer_atk_bold
+        text_font: font_footer
         recolor: true
         text: ""
     - label:
@@ -1136,7 +1060,7 @@ lvgl:
         align: BOTTOM_RIGHT
         x: -10
         y: -22
-        text_font: font_footer_atk_bold
+        text_font: font_footer
         recolor: true
         text: ""
 
@@ -1464,36 +1388,8 @@ interval:
           // Re-apply display font based on font_mode setting so the web UI
           // can switch the HDMI/LVGL font at runtime without reflashing.
           int mode = id(engine)->get_font_mode();
-          const lv_font_t *header_f, *timer4_f, *timer5_f, *pace_f, *footer_f;
-          switch (mode) {
-            case 1:
-              header_f = id(font_header_atk_reg)->get_lv_font();
-              timer4_f = id(font_timer_4_atk_reg)->get_lv_font();
-              timer5_f = id(font_timer_5_atk_reg)->get_lv_font();
-              pace_f = id(font_pace_atk_reg)->get_lv_font();
-              footer_f = id(font_footer_atk_reg)->get_lv_font();
-              break;
-            case 2:
-              header_f = id(font_header_lex_bold)->get_lv_font();
-              timer4_f = id(font_timer_4_lex_bold)->get_lv_font();
-              timer5_f = id(font_timer_5_lex_bold)->get_lv_font();
-              pace_f = id(font_pace_lex_bold)->get_lv_font();
-              footer_f = id(font_footer_lex_bold)->get_lv_font();
-              break;
-            case 3:
-              header_f = id(font_header_lex_reg)->get_lv_font();
-              timer4_f = id(font_timer_4_lex_reg)->get_lv_font();
-              timer5_f = id(font_timer_5_lex_reg)->get_lv_font();
-              pace_f = id(font_pace_lex_reg)->get_lv_font();
-              footer_f = id(font_footer_lex_reg)->get_lv_font();
-              break;
-            default:
-              header_f = id(font_header_atk_bold)->get_lv_font();
-              timer4_f = id(font_timer_4_atk_bold)->get_lv_font();
-              timer5_f = id(font_timer_5_atk_bold)->get_lv_font();
-              pace_f = id(font_pace_atk_bold)->get_lv_font();
-              footer_f = id(font_footer_atk_bold)->get_lv_font();
-              break;
+          const lv_font_t *f = id(font_header)->get_lv_font();
+          header_f = f; timer4_f = f; timer5_f = f; pace_f = f; footer_f = f;
           }
           lv_obj_set_style_text_font(id(lbl_header), header_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_cnt4), timer4_f, LV_PART_MAIN | LV_STATE_DEFAULT);
