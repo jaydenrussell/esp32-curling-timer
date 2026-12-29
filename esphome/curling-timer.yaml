@@ -441,6 +441,13 @@ globals:
   - id: g_snap
     type: ::esphome::curling_engine::DisplaySnapshot
     restore_value: no
+  # Cached display test mode for the 1s tick: read once per tick (single mutex
+  # + string copy) and shared across all label lambdas instead of 9 separate
+  # get_display_test_mode() calls.
+  - id: g_display_test_mode
+    type: std::string
+    restore_value: no
+    initial_value: '""'
   # Last-pushed text for throttling LVGL label updates (only push when changed).
   - id: last_header_text
     type: std::string
@@ -1176,6 +1183,7 @@ interval:
           ::esphome::curling_engine::DisplaySnapshot snap;
           eng->display_snapshot(&snap);
           id(g_snap) = snap;
+          id(g_display_test_mode) = id(engine)->get_display_test_mode();
       - lambda: |-
           if (esphome::curling_engine::g_display_paused.load()) return;
           auto &s = id(g_snap);
@@ -1205,7 +1213,7 @@ interval:
           }
       - lambda: |-
           if (esphome::curling_engine::g_display_paused.load()) return;
-          std::string mode = id(engine)->get_display_test_mode();
+          std::string mode = id(g_display_test_mode);
           std::string new_text;
           if (mode != "normal") new_text = std::string();
           else {
@@ -1223,7 +1231,7 @@ interval:
             last_y4 = y;
             lv_obj_set_y(id(lbl_cnt4), y);
           }
-          std::string mode = id(engine)->get_display_test_mode();
+          std::string mode = id(g_display_test_mode);
           std::string new_text;
           if (mode != "normal") new_text = std::string();
           else {
@@ -1243,7 +1251,7 @@ interval:
             last_y5 = y;
             lv_obj_set_y(id(lbl_cnt5), y);
           }
-          std::string mode = id(engine)->get_display_test_mode();
+          std::string mode = id(g_display_test_mode);
           std::string new_text;
           if (mode != "normal") new_text = std::string();
           else {
@@ -1256,7 +1264,7 @@ interval:
           last_text5 = new_text;
           lv_label_set_text(id(lbl_cnt5), new_text.c_str());
       - lambda: |-
-          std::string mode = id(engine)->get_display_test_mode();
+          std::string mode = id(g_display_test_mode);
           std::string new_text;
           if (mode != "normal") new_text = std::string();
           else {
@@ -1280,7 +1288,7 @@ interval:
           #endif
           };
           auto &s = id(g_snap);
-          bool show = (id(engine)->get_display_test_mode() == "normal") &&
+          bool show = (id(g_display_test_mode) == "normal") &&
                       s.show_progress && s.progress_end_count > 0 && s.progress_game_duration > 0;
           // Show/hide the frame, track and colored bands.
           lv_obj_t *bands[4] = {id(prog_band0), id(prog_band1), id(prog_band2), id(prog_band3)};
@@ -1466,7 +1474,7 @@ interval:
             }
           }
       - lambda: |-
-          std::string mode = id(engine)->get_display_test_mode();
+          std::string mode = id(g_display_test_mode);
           std::string new_text;
           if (mode != "normal") new_text = std::string();
           else {
@@ -1478,7 +1486,7 @@ interval:
           id(last_status_text) = new_text;
           lv_label_set_text(id(lbl_status), new_text.c_str());
       - lambda: |-
-          std::string mode = id(engine)->get_display_test_mode();
+          std::string mode = id(g_display_test_mode);
           std::string new_text;
           if (mode != "normal") new_text = std::string();
           else {
@@ -1490,7 +1498,7 @@ interval:
           id(last_game_text) = new_text;
           lv_label_set_text(id(lbl_game), new_text.c_str());
       - lambda: |-
-          std::string mode = id(engine)->get_display_test_mode();
+          std::string mode = id(g_display_test_mode);
           std::string new_text;
           if (mode != "normal") new_text = std::string();
           else {
@@ -1503,7 +1511,7 @@ interval:
           lv_label_set_text(id(lbl_date), new_text.c_str());
       - lambda: |-
           if (esphome::curling_engine::g_display_paused.load()) return;
-          std::string mode = id(engine)->get_display_test_mode();
+          std::string mode = id(g_display_test_mode);
           std::string new_text;
           if (mode != "normal") new_text = std::string();
           else {
