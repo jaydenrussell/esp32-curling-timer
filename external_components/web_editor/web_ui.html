@@ -947,7 +947,7 @@ const TABS = [
   ['leagues', '🏆', 'Leagues'],
   ['config', '⚙️', 'Settings']
 ];
-const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, modelVersion: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null, wakeLock: null, fsMode: false, fsEntryOrientation: null, fsEnteredAt: 0, lastUpdated: 0, stale: false, errorLog: [],
+const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, deviceClock: null, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, modelVersion: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null, wakeLock: null, fsMode: false, fsEntryOrientation: null, fsEnteredAt: 0, lastUpdated: 0, stale: false, errorLog: [],
                 configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false, fsMode: false, forceRender: false, todayLast: 0 };
 
 // HDMI progress geometry: 1224px inner track, fixed band x/width pairs and
@@ -1448,6 +1448,7 @@ async function loadInitialData() {
 }
 
 async function api(path, body) {
+  const requestPerf = performance.now();
   const options = body === undefined ? {} : {
     method: 'POST',
     headers: {
@@ -1474,6 +1475,18 @@ async function api(path, body) {
     if (state.errorLog.length > 20) state.errorLog.length = 20;
     return { ok: false, status: 0, data: { error: 'cannot reach the timer (' + code + '): ' + detail + ' — ' + path } };
   }
+  const responsePerf = performance.now();
+  // Device wall-clock epoch milliseconds captured with the response body.
+  // /api/status sends this so the live display can align its 1s steps to the
+  // device's true second boundaries instead of payload arrival (which lagged
+  // by up to a second from whole-second truncation + network latency).
+  const deviceNowHeader = response.headers.get('X-Device-Now-Ms');
+  const deviceNowMs = deviceNowHeader != null && deviceNowHeader !== '' ? Number(deviceNowHeader) : NaN;
+  const timing = {
+    requestPerf,
+    responsePerf,
+    deviceNowMs: Number.isFinite(deviceNowMs) && deviceNowMs > 0 ? deviceNowMs : null,
+  };
   // Log non-OK responses for debugging
   if (!response.ok) {
     const code = 'H' + response.status + '-' + Date.now().toString(36).toUpperCase();
@@ -1492,7 +1505,7 @@ async function api(path, body) {
     authed = false;
     if (!_setupMode) showLogin();
   }
-  return { ok: response.ok, status: response.status, data };
+  return { ok: response.ok, status: response.status, data, timing };
 }
 
 let _csrfTokenCache = null;
@@ -1607,20 +1620,49 @@ async function loadStatus() {
     return;
   }
   state.status = result.data;
-  // Anchor elapsed time at THIS payload's arrival. Status responses are
-  // never cached (no-store), so payloads are fresh: tick() extrapolates
-  // 1 s steps from the latest values between polls, and each poll advances
-  // payload and anchor together (no double-stepping).
-  state.statusAt = performance.now();
+  // Anchor elapsed time to the device's second, not to payload arrival.
+  // The body's whole-second values (now, countdown, seconds_until_buzzer)
+  // describe the device second in X-Device-Now-Ms; tick() steps on the
+  // device's exact second boundaries using the RTT-compensated anchor below.
+  // Status responses are never cached (no-store); each poll advances payload
+  // and anchor together (no double-stepping).
+  const timing = result.timing || {};
+  const responsePerf = Number.isFinite(timing.responsePerf) ? timing.responsePerf : performance.now();
+  state.statusAt = responsePerf;
   state.lastUpdated = Date.now();
   state.stale = false;
+  state.deviceClock = null;
   // Compute device clock offset so the client can display the device's time
-  // (single source of truth) without waiting for the next poll.
+  // (single source of truth) without waiting for the next poll, and anchor
+  // the sub-second phase from the device's millisecond header when present.
   if (result.data && result.data.now) {
     const parts = String(result.data.now).split(' ');
     if (parts.length === 2) {
-      const d = new Date(parts[0] + 'T' + parts[1]);
-      if (!isNaN(d.getTime())) state.clockOffset = d.getTime() - Date.now();
+      const sNowLocalMs = new Date(parts[0] + 'T' + parts[1]).getTime();
+      if (!isNaN(sNowLocalMs)) state.clockOffset = sNowLocalMs - Date.now();
+      const headerMs = timing.deviceNowMs;
+      if (Number.isFinite(sNowLocalMs) && headerMs != null) {
+        const secBase = Math.floor(headerMs / 1000);
+        // Difference between the device local string (parsed in browser-local
+        // time) and the device UTC epoch second: the device/browser timezone
+        // delta plus the fraction phase. Always within ±26h when the device
+        // epoch is real; a 1970/unsynced epoch is rejected so we fall back to
+        // arrival anchoring.
+        const tzDelta = sNowLocalMs - secBase * 1000;
+        if (Math.abs(tzDelta) <= 26 * 3600 * 1000) {
+          const reqPerf = Number.isFinite(timing.requestPerf) ? timing.requestPerf : responsePerf;
+          // NTP-style estimate: assume symmetric latency so device epoch at
+          // response receipt is header + half the request/response round trip.
+          const oneWayMs = Math.max(0, Math.min(1000, (responsePerf - reqPerf) / 2));
+          state.deviceClock = {
+            valid: true,
+            epochAtPerf: headerMs + oneWayMs,
+            perf: responsePerf,
+            tzDelta,
+            secBase,
+          };
+        }
+      }
     }
   }
   // Rebuild the status DOM only when the structural payload changed
@@ -2611,7 +2653,7 @@ function buildQuickForm(spec = {}) {
 }
 
 function renderStatus() {
-  _tickBox = _tickFt = _tickBar = null; _tickBands = _tickDivs = null;
+  _tickBox = _tickFt = _tickBar = _tickMirrorCd = null; _tickBands = _tickDivs = null;
   const s = state.status;
   const root = $('tab-status');
   if (!s) {
@@ -3019,9 +3061,42 @@ function renderQuickstart() {
   if (s) quickForm.update(s.enabled && s.clock_synced, s.clock_synced);
   else quickForm.update(false, false);
 }
-// elapsedSinceStatus: whole seconds elapsed since the last /api/status
-// payload arrived (state.statusAt). Returns 0 when statusAt is unset.
+// Device-clock anchor helpers. When /api/status provided X-Device-Now-Ms,
+// deviceEpochNowMs() estimates the device's wall-clock epoch ms right now
+// using performance.now() (monotonic) and the RTT-compensated anchor.
+function deviceEpochNowMs() {
+  const c = state.deviceClock;
+  if (!c || !c.valid) return null;
+  return c.epochAtPerf + (performance.now() - c.perf);
+}
+// deviceLocalNowMs: device wall-clock in the browser-local time domain
+// (preserves the device's displayed local time even if the browser timezone
+// differs, and carries the true sub-second phase).
+function deviceLocalNowMs() {
+  const c = state.deviceClock;
+  const epoch = deviceEpochNowMs();
+  if (epoch == null) return null;
+  return epoch + c.tzDelta;
+}
+// msUntilNextDeviceSecond: delay to the next device wall-clock second
+// boundary so the 1s tick and countdown step on the device's clock, not the
+// browser page-load phase.
+function msUntilNextDeviceSecond() {
+  const epoch = deviceEpochNowMs();
+  if (epoch == null) return 1000 - (performance.now() % 1000);
+  const phase = ((epoch % 1000) + 1000) % 1000;
+  return 1000 - phase;
+}
+// elapsedSinceStatus: whole device seconds elapsed since the /api/status
+// payload's second (the values in the payload describe that second). Falls
+// back to arrival-anchored elapsed time when no device header is available,
+// and returns 0 when statusAt is unset.
 function elapsedSinceStatus() {
+  const c = state.deviceClock;
+  if (c && c.valid) {
+    const elapsedMs = deviceEpochNowMs() - c.secBase * 1000;
+    return Math.max(0, Math.floor(elapsedMs / 1000));
+  }
   if (state.statusAt == null) return 0;
   return Math.max(0, Math.floor((performance.now() - state.statusAt) / 1000));
 }
@@ -3050,10 +3125,11 @@ const FONT_CHOICES = {
 const idxToKey = ['lato-reg', 'lato-bold', 'mono', 'source-code-pro'];
 const fontLabel = (f) => (FONT_OPTS[f] && FONT_OPTS[f].label) || f;
 
-// mirrorClockText: the live display footer clock, formatted from the
-// browser's current time (offset by the user's clock sync offset).
+// mirrorClockText: the live display footer clock, formatted from the device's
+// anchored wall clock (sub-second aligned to the device, not the browser).
 function mirrorClockText() {
-  const d = new Date(Date.now() + (state.clockOffset || 0));
+  const localMs = deviceLocalNowMs();
+  const d = localMs != null ? new Date(localMs) : new Date(Date.now() + (state.clockOffset || 0));
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
@@ -3269,9 +3345,10 @@ function formatCountdownLocal(total) {
 // - Duration before warning: display_left = expiration - since_start
 // - Time before buzzer: display_left = seconds_until_buzzer - expiration
 // - otherwise: display_left = seconds_until_buzzer
-// The value advances with elapsed time since state.statusAt (the latest
-// payload's arrival), so the web live display ticks once per second
-// between polls. Returns null when no countdown can be derived.
+// The value advances with elapsed time anchored to the latest payload's
+// device second, so the web live display ticks once per second between polls
+// on the true device second boundaries. Returns null when no countdown can be
+// derived.
 function statusCountdownText(s) {
   if (!s || !s.current) return null;
   const elapsed = elapsedSinceStatus();
@@ -5979,7 +6056,10 @@ function startPolling() {
   // 1s tick (clock/countdown local; only refresh from server when authenticated).
   (function loop() {
     if (authed && state.tab === 'status' && !document.hidden) tick();
-    setTimeout(loop, 1000 - (performance.now() % 1000));
+    // Align the 1s tick to the device's wall-clock second boundary (plus a
+    // tiny guard so elapsedSinceStatus() has advanced) instead of the page
+    // load phase, keeping the clock/countdown steps on the true second.
+    setTimeout(loop, Math.max(16, msUntilNextDeviceSecond() + 8));
   })();
   // Poll status every 3 s with exponential backoff on failure (1s,2s,4s,8s,16s,30s max).
   // Uses recursive setTimeout (not setInterval) so polls never stack: the next

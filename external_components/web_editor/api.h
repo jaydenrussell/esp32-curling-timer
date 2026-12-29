@@ -131,6 +131,7 @@ class PiTimerApi {
   // Caching the serialized response for 1s avoids flash I/O on every poll.
   std::string cached_status_body_;
   int64_t cached_status_time_ms_{0};  // 0 = cache invalid
+  int64_t cached_status_epoch_sec_{0};  // wall-clock second the cache body describes
 };
 
 }  // namespace web_editor

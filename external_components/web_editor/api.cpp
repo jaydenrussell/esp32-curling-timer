@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <sys/time.h>
 #include <netdb.h>
 #include <arpa/inet.h>
 
@@ -63,6 +64,17 @@ static ApiResponse ok_json() {
   ApiResponse resp;
   serializeJson(doc, resp.body);
   return resp;
+}
+
+// Wall-clock epoch milliseconds (sub-second phase comes from gettimeofday /
+// esp_timer). The status `now` string is whole seconds; the web UI combines
+// both via the X-Device-Now-Ms header to tick on the device's exact second
+// boundaries instead of the browser's arrival/truncation phase.
+static int64_t wall_clock_ms() {
+  struct timeval tv;
+  if (gettimeofday(&tv, nullptr) != 0)
+    return 0;
+  return static_cast<int64_t>(tv.tv_sec) * 1000 + static_cast<int64_t>(tv.tv_usec) / 1000;
 }
 
 static ApiResponse from_document(JsonDocument &doc, int status = 200) {
@@ -298,12 +310,20 @@ ApiResponse PiTimerApi::status() {
   // Serve from cache if fresh (< 1s old) to avoid flash I/O on every poll.
   // During flash writes (saves) the MSPI bus is blocked and the HTTP server
   // can't respond; the cache lets /status keep answering from memory.
+  // Only reuse the body within the same wall-clock second it was built for:
+  // `now`, countdown and snapshot text are per-second values, and the client
+  // anchors them to the fresh X-Device-Now-Ms header below.
   const int64_t now_ms = esp_timer_get_time() / 1000;
+  int64_t wall_ms = wall_clock_ms();
   if (cached_status_time_ms_ > 0 && (now_ms - cached_status_time_ms_) < 1000 &&
-      !cached_status_body_.empty()) {
+      !cached_status_body_.empty() &&
+      (wall_ms <= 0 || cached_status_epoch_sec_ == 0 ||
+       cached_status_epoch_sec_ == wall_ms / 1000)) {
     ApiResponse resp;
     resp.status = 200;
     resp.body = cached_status_body_;
+    if (wall_ms > 0)
+      resp.extra_headers.emplace_back("X-Device-Now-Ms", std::to_string(wall_ms));
     return resp;
   }
 
@@ -324,7 +344,17 @@ ApiResponse PiTimerApi::status() {
   }
   int weekday = -1, sec = -1;
   std::string date_iso;
-  const bool clock_ok = now_ok(&weekday, &sec, &date_iso);
+  // Capture wall-clock ms around now_ok(). If the second rolled while reading
+  // the time, retry so the header fraction and the body's whole-second values
+  // (now/countdown/snapshot) come from the same second.
+  bool clock_ok = false;
+  for (int attempt = 0; attempt < 4; attempt++) {
+    const int64_t pre_ms = wall_ms;
+    clock_ok = now_ok(&weekday, &sec, &date_iso);
+    wall_ms = wall_clock_ms();
+    if (!clock_ok || pre_ms <= 0 || wall_ms <= 0 || wall_ms / 1000 == pre_ms / 1000)
+      break;
+  }
   doc["clock_synced"] = clock_ok;
   if (live.valid) {
     doc["enabled"] = live.settings.enabled;
@@ -468,9 +498,12 @@ ApiResponse PiTimerApi::status() {
   // flash I/O during saves.
   serializeJson(doc, cached_status_body_);
   cached_status_time_ms_ = esp_timer_get_time() / 1000;
+  cached_status_epoch_sec_ = wall_ms > 0 ? wall_ms / 1000 : 0;
   ApiResponse resp;
   resp.status = 200;
   resp.body = cached_status_body_;
+  if (wall_ms > 0)
+    resp.extra_headers.emplace_back("X-Device-Now-Ms", std::to_string(wall_ms));
   return resp;
 }
 

@@ -144,6 +144,31 @@ TEST_CASE("generated web UI header is release-stamped and browser-safe") {
   CHECK(embedded.find("\xCB\xB8") == std::string::npos);
 }
 
+TEST_CASE("web live display anchors seconds to the device clock") {
+  const std::string root = repo_root();
+  const std::string html = strip_cr(read_file(root + "/external_components/web_editor/web_ui.html"));
+  REQUIRE(!html.empty());
+  // Client reads the device millisecond header and uses it to align the 1s
+  // tick, countdown and footer clock to the device's second boundaries.
+  CHECK(html.find("X-Device-Now-Ms") != std::string::npos);
+  CHECK(html.find("function deviceEpochNowMs()") != std::string::npos);
+  CHECK(html.find("function deviceLocalNowMs()") != std::string::npos);
+  CHECK(html.find("function msUntilNextDeviceSecond()") != std::string::npos);
+  CHECK(html.find("state.deviceClock =") != std::string::npos);
+  CHECK(html.find("const localMs = deviceLocalNowMs();") != std::string::npos);
+  CHECK(html.find("msUntilNextDeviceSecond() + 8") != std::string::npos);
+
+  // Device emits wall-clock epoch ms with the same-second status body, and
+  // only reuses the cached body within that same wall-clock second.
+  const std::string api = strip_cr(read_file(root + "/external_components/web_editor/api.cpp"));
+  REQUIRE(!api.empty());
+  CHECK(api.find("wall_clock_ms()") != std::string::npos);
+  CHECK(api.find("X-Device-Now-Ms") != std::string::npos);
+  CHECK(api.find("cached_status_epoch_sec_") != std::string::npos);
+  const std::string hdr = strip_cr(read_file(root + "/external_components/web_editor/api.h"));
+  CHECK(hdr.find("cached_status_epoch_sec_") != std::string::npos);
+}
+
 TEST_CASE("manual trigger pushbutton detector is wired in diagnostics") {
   const std::string root = repo_root();
   const std::string html = strip_cr(read_file(root + "/external_components/web_editor/web_ui.html"));
