@@ -1,1 +1,1 @@
-v2026.12.317-displayfix2
+v2026.12.318-displayverify
