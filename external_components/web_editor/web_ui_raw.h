@@ -5987,13 +5987,17 @@ function startPolling() {
         schedulePoll(3000);
         return;
       }
+      // When a countdown is actively running on the display, poll less
+      // frequently to reduce load on the device and keep the display on time.
+      const displayActive = !!(state.status && state.status.enabled && state.status.current);
+      const baseInterval = displayActive ? 5000 : 3000;
       const before = state.lastUpdated;
       await loadStatus();
       if (state.lastUpdated && state.lastUpdated > before) {
-        consecutiveFailures = 0; backoff = 3000;
+        consecutiveFailures = 0; backoff = baseInterval;
       } else {
         consecutiveFailures++;
-        backoff = Math.min(3000 * Math.pow(2, consecutiveFailures), 30000);
+        backoff = Math.min(baseInterval * Math.pow(2, consecutiveFailures), 30000);
       }
       schedulePoll(backoff);
     }, delay);
