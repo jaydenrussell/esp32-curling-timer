@@ -27,8 +27,9 @@ static constexpr int PACE_EDGE_SECONDS = 3 * 60;
 std::string color_to_hex(const std::string &name, const std::string &fallback = "#FFFFFF");
 
 // pitimer display.py format_countdown: 00:00 when due, H:MM:SS at >=1h, else
-// MM:SS - all with the raised-colon glyph.
-std::string format_countdown(int seconds_until_buzzer);
+// MM:SS - all with the raised-colon glyph. Writes into a caller-provided
+// buffer to avoid std::string allocation on the 1 Hz tick.
+void format_countdown(int seconds_until_buzzer, char *buf, size_t bufsize);
 
 // pitimer display.py pace_status: (position, 1-based unit number).
 std::string pace_position(int seconds_since_start, int unit_duration, int *unit_number);
@@ -47,6 +48,7 @@ struct DisplaySnapshot {
 
   std::string header_text;  // variable-length, from settings headers
   char header_color[8]{};   // "#RRGGBB"
+  std::string header_recolored;  // pre-composed "#RRGGBB text#" (render_snapshot)
 
   bool show_countdown{false};
   bool game_completed{false};  // live state for callers (bell work later)
@@ -55,10 +57,12 @@ struct DisplaySnapshot {
   int seconds_until_buzzer{0};
   char countdown[16]{};  // "MM:SS" or "H:MM:SS" with raised colons
   char countdown_color[8]{};  // "#RRGGBB"
+  std::string countdown_recolored;  // pre-composed "#RRGGBB text#"
 
   bool show_pace{false};
   std::string pace_text;  // "Pace is <pos> <unit_name> <n>"
   char pace_color[8]{};   // "#RRGGBB"
+  std::string pace_recolored;  // pre-composed "#RRGGBB text#"
 
   bool show_progress{false};
   int progress_end_count{0};
@@ -76,16 +80,20 @@ struct DisplaySnapshot {
 
   bool show_game_name{false};
   std::string game_name;  // footer centre (FOOTER_COLOR), variable-length
+  std::string game_recolored;  // pre-composed "#RRGGBB text#"
 
   bool show_date_time{false};
   char date_text[16]{};   // "2026-OCT-21"
   char time_text[16]{};   // "HH:MM:SS" raised colons (FOOTER_COLOR)
+  std::string date_recolored;   // pre-composed "#RRGGBB text#"
+  std::string time_recolored;   // pre-composed "#RRGGBB text#"
 
   // Error line / "waiting for time" line (centre, FOOTER_COLOR unless set).
   bool show_status{false};
   std::string status_text;  // variable-length error message
   char background_color[8]{};  // "#RRGGBB" or colour name, set in render_snapshot
   char status_color[8]{};      // "#RRGGBB", set in render_snapshot
+  std::string status_recolored;  // pre-composed "#RRGGBB text#"
 
   char footer_color[8]{};      // "#RRGGBB", set in render_snapshot
 };

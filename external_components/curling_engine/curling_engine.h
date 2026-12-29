@@ -207,7 +207,7 @@ class CurlingEngineComponent : public Component {
   std::vector<std::string> log_buffer_;
   size_t log_write_idx_{0};
   bool log_full_{false};
-  static constexpr size_t LOG_BUFFER_LINES = 500;
+  static constexpr size_t LOG_BUFFER_LINES = 250;
   time::RealTimeClock *time_{nullptr};
   std::unique_ptr<StoreFs> fs_;
   std::unique_ptr<SettingsStore> store_;
@@ -216,7 +216,6 @@ class CurlingEngineComponent : public Component {
   uint32_t last_error_log_ms_{0};  // throttle for repeated snapshot errors
   // Settings cache: avoids re-reading + re-parsing pitimer_settings.yml on every
   // 1 Hz / 100 ms tick when the file hasn't changed. Major idle CPU saver.
-  std::string cached_settings_text_;
   std::string cached_settings_version_;
   uint64_t cached_settings_generation_{0};  // 0 = never read; matches SettingsStore::generation_
   PiTimerSettings cached_settings_;

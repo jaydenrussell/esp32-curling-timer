@@ -905,7 +905,6 @@ bool CurlingEngineComponent::read_parsed(PiTimerSettings *settings, std::string 
   const uint64_t gen = this->store_->generation();
   if (cached_settings_valid_ && gen == cached_settings_generation_) {
     if (settings != nullptr) *settings = cached_settings_;
-    if (text != nullptr) *text = cached_settings_text_;
     if (version != nullptr) *version = cached_settings_version_;
     return true;
   }
@@ -917,7 +916,6 @@ bool CurlingEngineComponent::read_parsed(PiTimerSettings *settings, std::string 
   // / 100 ms tick doesn't burn CPU re-parsing pitimer_settings.yml when idle.
   if (cached_settings_valid_ && local_version == cached_settings_version_) {
     if (settings != nullptr) *settings = cached_settings_;
-    if (text != nullptr) *text = cached_settings_text_;
     if (version != nullptr) *version = cached_settings_version_;
     return true;
   }
@@ -926,12 +924,10 @@ bool CurlingEngineComponent::read_parsed(PiTimerSettings *settings, std::string 
   if (!parsed.parse_settings_text(local_text, SETTINGS_BASENAME, err))
     return false;
   cached_settings_ = std::move(parsed);
-  cached_settings_text_ = local_text;
   cached_settings_version_ = local_version;
   cached_settings_generation_ = gen;
   cached_settings_valid_ = true;
   if (settings != nullptr) *settings = cached_settings_;
-  if (text != nullptr) *text = cached_settings_text_;
   if (version != nullptr) *version = cached_settings_version_;
   return true;
 }

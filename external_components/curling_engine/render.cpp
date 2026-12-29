@@ -146,19 +146,19 @@ std::string color_to_hex(const std::string &name, const std::string &fallback) {
   return fallback;
 }
 
-std::string format_countdown(int seconds_until_buzzer) {
-  if (seconds_until_buzzer <= 0)
-    return std::string("00") + RAISED_COLON + "00";
-  char buf[48];
+void format_countdown(int seconds_until_buzzer, char *buf, size_t bufsize) {
+  if (seconds_until_buzzer <= 0) {
+    snprintf(buf, bufsize, "00%s00", RAISED_COLON);
+    return;
+  }
   int hours = seconds_until_buzzer / 3600;
   int minutes = (seconds_until_buzzer % 3600) / 60;
   int seconds = seconds_until_buzzer % 60;
   if (hours > 0)
-    snprintf(buf, sizeof(buf), "%d%s%02d%s%02d", hours, RAISED_COLON, minutes, RAISED_COLON,
+    snprintf(buf, bufsize, "%d%s%02d%s%02d", hours, RAISED_COLON, minutes, RAISED_COLON,
              seconds);
   else
-    snprintf(buf, sizeof(buf), "%02d%s%02d", minutes, RAISED_COLON, seconds);
-  return buf;
+    snprintf(buf, bufsize, "%02d%s%02d", minutes, RAISED_COLON, seconds);
 }
 
 std::string pace_position(int seconds_since_start, int unit_duration, int *unit_number) {
@@ -294,6 +294,9 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
     out.status_text = std::string("WAITING FOR TIME") + RAISED_COLON;
     strncpy(out.status_color, "#FFFF00", sizeof(out.status_color) - 1);
     out.status_color[sizeof(out.status_color) - 1] = '\0';
+    // Pre-compose recolored strings so the LVGL tick never calls recolor().
+    out.header_recolored = ::esphome::curling_engine::recolor(out.header_color, out.header_text);
+    out.status_recolored = ::esphome::curling_engine::recolor(out.status_color, out.status_text);
     return out;
   }
 
@@ -337,9 +340,8 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
     out.pregame_blink = pregame && settings.pregame_blink;
     out.seconds_until_buzzer = pregame ? (g.seconds_until_buzzer.value_or(0) + pregame_secs) : seconds_left;
     {
-      std::string cd = pregame ? format_countdown(seconds_left) : format_countdown(display_left);
-      strncpy(out.countdown, cd.c_str(), sizeof(out.countdown) - 1);
-      out.countdown[sizeof(out.countdown) - 1] = '\0';
+      format_countdown(pregame ? seconds_left : display_left, out.countdown,
+                       sizeof(out.countdown));
     }
     {
       std::string cc = color_to_hex(pregame ? settings.pregame_countdown_color : [&settings](const char *key) {
@@ -444,6 +446,17 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
       out.show_date_time = true;
     }
   }
+
+  // Pre-compose all LVGL recolor strings here so the 1 Hz tick never calls
+  // recolor() (which allocates a std::string per call). The tick just compares
+  // the pre-composed string against last_*_text and calls lv_label_set_text.
+  out.header_recolored = ::esphome::curling_engine::recolor(out.header_color, out.header_text);
+  out.countdown_recolored = ::esphome::curling_engine::recolor(out.countdown_color, out.countdown);
+  out.pace_recolored = ::esphome::curling_engine::recolor(out.pace_color, out.pace_text);
+  out.status_recolored = ::esphome::curling_engine::recolor(out.status_color, out.status_text);
+  out.game_recolored = ::esphome::curling_engine::recolor(out.footer_color, out.game_name);
+  out.date_recolored = ::esphome::curling_engine::recolor(out.footer_color, out.date_text);
+  out.time_recolored = ::esphome::curling_engine::recolor(out.footer_color, out.time_text);
 
   return out;
 }

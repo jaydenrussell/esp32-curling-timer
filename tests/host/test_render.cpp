@@ -75,15 +75,25 @@ TEST_CASE("render_snapshot: malformed background_color falls back (no stoul abor
 }
 
 TEST_CASE("format_countdown matches pitimer (raised colon)") {
-  CHECK(format_countdown(0) == std::string("00") + COLON + "00");
-  CHECK(format_countdown(-42) == std::string("00") + COLON + "00");
-  CHECK(format_countdown(5) == std::string("00") + COLON + "05");
-  CHECK(format_countdown(65) == std::string("01") + COLON + "05");
-  CHECK(format_countdown(599) == std::string("09") + COLON + "59");
-  CHECK(format_countdown(3599) == std::string("59") + COLON + "59");
-  CHECK(format_countdown(3600) == std::string("1") + COLON + "00" + COLON + "00");
-  CHECK(format_countdown(3661) == std::string("1") + COLON + "01" + COLON + "01");
-  CHECK(format_countdown(10800) == std::string("3") + COLON + "00" + COLON + "00");
+  char buf[32];
+  format_countdown(0, buf, sizeof(buf));
+  CHECK(std::string("00") + COLON + "00" == buf);
+  format_countdown(-42, buf, sizeof(buf));
+  CHECK(std::string("00") + COLON + "00" == buf);
+  format_countdown(5, buf, sizeof(buf));
+  CHECK(std::string("00") + COLON + "05" == buf);
+  format_countdown(65, buf, sizeof(buf));
+  CHECK(std::string("01") + COLON + "05" == buf);
+  format_countdown(599, buf, sizeof(buf));
+  CHECK(std::string("09") + COLON + "59" == buf);
+  format_countdown(3599, buf, sizeof(buf));
+  CHECK(std::string("59") + COLON + "59" == buf);
+  format_countdown(3600, buf, sizeof(buf));
+  CHECK(std::string("1") + COLON + "00" + COLON + "00" == buf);
+  format_countdown(3661, buf, sizeof(buf));
+  CHECK(std::string("1") + COLON + "01" + COLON + "01" == buf);
+  format_countdown(10800, buf, sizeof(buf));
+  CHECK(std::string("3") + COLON + "00" + COLON + "00" == buf);
 }
 
 TEST_CASE("pace_position matches pitimer edge windows") {

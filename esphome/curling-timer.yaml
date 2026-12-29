@@ -1217,7 +1217,18 @@ interval:
           if (hex == last_bg_hex) return;
           last_bg_hex = hex;
           if (hex.size() == 7 && hex[0] == '#') {
-            uint32_t c = std::stoul(hex.substr(1), nullptr, 16);
+            // Manual hex parse: avoids std::string::substr() allocation and
+            // std::stoul() (which can throw/abort under -fno-exceptions on
+            // malformed input). color_to_hex() in render_snapshot already
+            // normalizes to "#RRGGBB", so this is always well-formed here.
+            uint32_t c = 0;
+            for (size_t i = 1; i < 7; i++) {
+              char ch = hex[i];
+              c <<= 4;
+              if (ch >= '0' && ch <= '9') c += static_cast<uint32_t>(ch - '0');
+              else if (ch >= 'a' && ch <= 'f') c += static_cast<uint32_t>(ch - 'a' + 10);
+              else if (ch >= 'A' && ch <= 'F') c += static_cast<uint32_t>(ch - 'A' + 10);
+            }
             lv_color_t color = lv_color_hex(c);
             lv_obj_set_style_bg_color(lv_screen_active(), color, 0);
             lv_obj_set_style_bg_opa(lv_screen_active(), LV_OPA_COVER, 0);
@@ -1230,7 +1241,7 @@ interval:
           if (mode != "normal") new_text = std::string();
           else {
             auto &s = id(g_snap);
-            new_text = ::esphome::curling_engine::recolor(s.header_color, s.header_text);
+            new_text = s.header_recolored;
           }
           if (new_text == id(last_header_text)) return;
           id(last_header_text) = new_text;
@@ -1249,7 +1260,7 @@ interval:
           else {
             auto &s = id(g_snap);
             if (!s.show_countdown || s.seconds_until_buzzer >= 3600) new_text = std::string();
-            else new_text = ::esphome::curling_engine::recolor(s.countdown_color, s.countdown);
+            else new_text = s.countdown_recolored;
           }
           static std::string last_text4;
           if (new_text == last_text4) return;
@@ -1269,7 +1280,7 @@ interval:
           else {
             auto &s = id(g_snap);
             if (!s.show_countdown || s.seconds_until_buzzer < 3600) new_text = std::string();
-            else new_text = ::esphome::curling_engine::recolor(s.countdown_color, s.countdown);
+            else new_text = s.countdown_recolored;
           }
           static std::string last_text5;
           if (new_text == last_text5) return;
@@ -1282,7 +1293,7 @@ interval:
           else {
             auto &s = id(g_snap);
             if (!s.show_pace) new_text = std::string();
-            else new_text = ::esphome::curling_engine::recolor(s.pace_color, s.pace_text);
+            else new_text = s.pace_recolored;
           }
           if (new_text == id(last_pace_text)) return;
           id(last_pace_text) = new_text;
@@ -1492,7 +1503,7 @@ interval:
           else {
             auto &s = id(g_snap);
             if (!s.show_status) new_text = std::string();
-            else new_text = ::esphome::curling_engine::recolor(s.status_color, s.status_text);
+            else new_text = s.status_recolored;
           }
           if (new_text == id(last_status_text)) return;
           id(last_status_text) = new_text;
@@ -1504,7 +1515,7 @@ interval:
           else {
             auto &s = id(g_snap);
             if (!s.show_game_name) new_text = std::string();
-            else new_text = ::esphome::curling_engine::recolor(s.footer_color, s.game_name);
+            else new_text = s.game_recolored;
           }
           if (new_text == id(last_game_text)) return;
           id(last_game_text) = new_text;
@@ -1516,7 +1527,7 @@ interval:
           else {
             auto &s = id(g_snap);
             if (!s.show_date_time) new_text = std::string();
-            else new_text = ::esphome::curling_engine::recolor(s.footer_color, s.date_text);
+            else new_text = s.date_recolored;
           }
           if (new_text == id(last_date_text)) return;
           id(last_date_text) = new_text;
@@ -1529,7 +1540,7 @@ interval:
           else {
             auto &s = id(g_snap);
             if (!s.show_date_time) new_text = std::string();
-            else new_text = ::esphome::curling_engine::recolor(s.footer_color, s.time_text);
+            else new_text = s.time_recolored;
           }
           static std::string last_time_text;
           if (new_text == last_time_text) return;
