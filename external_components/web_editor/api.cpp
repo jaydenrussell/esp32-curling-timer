@@ -1785,8 +1785,10 @@ static bool fetch_url_allowed(const std::string &url) {
       host = host.substr(0, colon);
   }
 
-  // Reject localhost.
+  // Reject localhost and mDNS .local names (consistent with url_guard.h).
   if (host == "localhost" || host == "localhost.localdomain")
+    return false;
+  if (host.size() > 6 && host.compare(host.size() - 6, 6, ".local") == 0)
     return false;
 
   // Try to parse as a dotted-quad IPv4 address; if it parses, check ranges.
