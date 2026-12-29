@@ -346,7 +346,7 @@ TEST_CASE("HDMI progress re-shows role bands instead of hiding them unconditiona
   CHECK(yaml.find("set_hidden(bands[band], false)") != std::string::npos);
   CHECK(yaml.find("last_hidden3[i]") != std::string::npos);
   CHECK(yaml.find("set_hidden(divs[i], hidden != 0)") != std::string::npos);
-  CHECK(yaml.find("lv_obj_set_pos(divs[r], starts[r] + slot_w[r] - 4, 0);") != std::string::npos);
+  CHECK(yaml.find("lv_obj_set_pos(divs[r], dx, 0);") != std::string::npos);
 }
 
 TEST_CASE("1s tick avoids unconditional full-screen background refresh") {

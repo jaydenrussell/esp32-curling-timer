@@ -305,7 +305,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.290-webui
+      ref: v2026.12.291-webui
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -1389,15 +1389,28 @@ interval:
           skip_mult = s.progress_skip_multiplier;
           if (skip_mult <= 0) skip_mult = 1.4f;
           if (dur <= 0 || ends <= 0) {
+            // Game not started / no duration: bands sit at full width.
+            // Only touch LVGL when position or width actually changes.
+            static int last_pos[4] = {INT_MIN, INT_MIN, INT_MIN, INT_MIN};
+            static int last_w[4] = {-1, -1, -1, -1};
             for (int r = 0; r < role_count; r++) {
               const int band = band_for_role[r];
               if (bands[band] == nullptr) continue;
-              lv_obj_set_pos(bands[band], starts[r], 0);
-              lv_obj_set_width(bands[band], slot_w[r]);
+              if (starts[r] != last_pos[band] || slot_w[r] != last_w[band]) {
+                last_pos[band] = starts[r];
+                last_w[band] = slot_w[r];
+                lv_obj_set_pos(bands[band], starts[r], 0);
+                lv_obj_set_width(bands[band], slot_w[r]);
+              }
             }
+            static int last_dx[3] = {INT_MIN, INT_MIN, INT_MIN};
             for (int r = 0; r < role_count - 1; r++)
               if (divs[r] != nullptr) {
-                lv_obj_set_pos(divs[r], starts[r] + slot_w[r] - 4, 0);
+                int dx = starts[r] + slot_w[r] - 4;
+                if (dx != last_dx[r]) {
+                  last_dx[r] = dx;
+                  lv_obj_set_pos(divs[r], dx, 0);
+                }
                 set_hidden(divs[r], false);
               }
             return;
@@ -1419,24 +1432,41 @@ interval:
           // sum so every band can fill by the end of an end.
           const float scaled = progress * total;
           float before = 0.0f;
+          // Only touch LVGL when position/width/visibility actually changes.
+          // Setting the same geometry every tick marks all bands dirty and
+          // forces a full LVGL redraw every second — the blue flash.
+          static int last_pos2[4] = {INT_MIN, INT_MIN, INT_MIN, INT_MIN};
+          static int last_w2[4] = {-1, -1, -1, -1};
+          static uint8_t last_hid2[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+          static int last_dx2[3] = {INT_MIN, INT_MIN, INT_MIN};
+          static uint8_t last_hdiv2[3] = {0xFF, 0xFF, 0xFF};
           for (int r = 0; r < role_count; r++) {
             const int band = band_for_role[r];
             float frac = weights[r] > 0.0f ? (scaled - before) / weights[r] : 0.0f;
             if (frac < 0) frac = 0;
             if (frac > 1) frac = 1;
             before += weights[r];
+            int new_w = (int)(frac * slot_w[r] + 0.5f);
             if (bands[band] != nullptr) {
-              lv_obj_set_pos(bands[band], starts[r], 0);
-              lv_obj_set_width(bands[band], (int) (frac * slot_w[r] + 0.5f));
-              set_hidden(bands[band], false);
+              if (starts[r] != last_pos2[band] || new_w != last_w2[band] || false != last_hid2[band]) {
+                last_pos2[band] = starts[r];
+                last_w2[band] = new_w;
+                last_hid2[band] = 0;
+                lv_obj_set_pos(bands[band], starts[r], 0);
+                lv_obj_set_width(bands[band], new_w);
+                set_hidden(bands[band], false);
+              }
             }
             // A divider is the 4px black right edge of a completed band.
             if (r < 3 && divs[r] != nullptr) {
-              if (scaled >= before) {
-                lv_obj_set_pos(divs[r], starts[r] + slot_w[r] - 4, 0);
-                set_hidden(divs[r], false);
-              } else {
-                set_hidden(divs[r], true);
+              int dx = starts[r] + slot_w[r] - 4;
+              bool show_div = scaled >= before;
+              uint8_t hid = show_div ? 0 : 1;
+              if (dx != last_dx2[r] || hid != last_hdiv2[r]) {
+                last_dx2[r] = dx;
+                last_hdiv2[r] = hid;
+                lv_obj_set_pos(divs[r], dx, 0);
+                set_hidden(divs[r], hid != 0);
               }
             }
           }
