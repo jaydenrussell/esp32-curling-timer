@@ -61,7 +61,35 @@ body.stale #tab-status { opacity: 0.55; filter: grayscale(0.4); transition: opac
 @media (prefers-reduced-motion: reduce) { .skeleton::after { animation: none; } }
 
 /* Modern web fonts (mirror matches device LVGL fonts) */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Montserrat:wght@400;700&display=swap');
+/* Accessible display fonts (mirror matches device LVGL fonts) */
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  src: url('fonts/AtkinsonHyperlegible-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  src: url('fonts/AtkinsonHyperlegible-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Lexend';
+  src: url('fonts/Lexend-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Lexend';
+  src: url('fonts/Lexend-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
 }
 h1,h2,h3 { margin: 0 0 8px; line-height: 1.2; letter-spacing: -0.01em; color: var(--text-strong); }
 h1 { font-size: 22px; font-weight: 700; }
@@ -3020,16 +3048,16 @@ function elapsedSinceStatus() {
 // style/weight combos) and selected at runtime via /api/font. This selector
 // changes both the device HDMI/LVGL font and the browser mirror CSS font.
 const fontMap = {
-  'inter-bold': "'Inter', system-ui, sans-serif",
-  'inter-reg': "'Inter', system-ui, sans-serif",
-  'mont-bold': "'Montserrat', system-ui, sans-serif",
-  'mont-reg': "'Montserrat', system-ui, sans-serif",
+  'atk-bold': "'Atkinson Hyperlegible', system-ui, sans-serif",
+  'atk-reg': "'Atkinson Hyperlegible', system-ui, sans-serif",
+  'lex-bold': "'Lexend', system-ui, sans-serif",
+  'lex-reg': "'Lexend', system-ui, sans-serif",
   'system': 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-  inter: "'Inter', system-ui, sans-serif",
-  montserrat: "'Montserrat', system-ui, sans-serif",
+  atkinson: "'Atkinson Hyperlegible', system-ui, sans-serif",
+  lexend: "'Lexend', system-ui, sans-serif",
 };
-const fontLabel = (f) => ({ 'inter-bold': 'Inter Bold', 'inter-reg': 'Inter Regular', 'mont-bold': 'Montserrat Bold', 'mont-reg': 'Montserrat Regular', 'system': 'System default (Inter)' }[f] || f);
-const modeToFont = { 0: 'inter-bold', 1: 'inter-reg', 2: 'mont-bold', 3: 'mont-reg' }; // weight handled by LVGL at device; mirror uses same family
+const fontLabel = (f) => ({ 'atk-bold': 'Atkinson Hyperlegible Bold', 'atk-reg': 'Atkinson Hyperlegible Regular', 'lex-bold': 'Lexend Bold', 'lex-reg': 'Lexend Regular', 'system': 'System default (Inter)' }[f] || f);
+const modeToFont = { 0: 'atk-bold', 1: 'atk-reg', 2: 'lex-bold', 3: 'lex-reg' }; // weight handled by LVGL at device; mirror uses same family
 
 // mirrorClockText: the live display footer clock, formatted from the
 // browser's current time (offset by the user's clock sync offset).
@@ -4691,12 +4719,12 @@ async function renderConfig() {
       const r = await api('/api/font');
       if (r.ok && r.data && r.data.font_mode != null) {
         const mode = Number(r.data.font_mode);
-        const font = modeToFont[mode] || 'inter-bold';
+        const font = modeToFont[mode] || 'atk-bold';
         if (fontSelect) fontSelect.value = font;
         document.body.style.fontFamily = fontMap[font];
       }
     } catch (e) {
-      const savedFont = localStorage.getItem('pitimer.font') || 'inter-bold';
+      const savedFont = localStorage.getItem('pitimer.font') || 'atk-bold';
       if (fontSelect) fontSelect.value = savedFont;
       document.body.style.fontFamily = fontMap[savedFont];
     }
@@ -4705,7 +4733,7 @@ async function renderConfig() {
     const font = fontSelect.value;
     localStorage.setItem('pitimer.font', font);
     document.body.style.fontFamily = fontMap[font] || 'inherit';
-    const modeMap = { 'inter-bold': 0, 'inter-reg': 1, 'mont-bold': 2, 'mont-reg': 3, 'system': 0 };
+    const modeMap = { 'atk-bold': 0, 'atk-reg': 1, 'lex-bold': 2, 'lex-reg': 3, 'system': 0 };
     const mode = modeMap[font] != null ? modeMap[font] : 0;
     try {
       const r = await api('/api/font', { font_mode: mode });
@@ -4714,10 +4742,10 @@ async function renderConfig() {
       showMessage('Device unreachable; font saved locally, will apply on reconnect.', 'bad');
     }
   } },
-    el('option', { value: 'inter-bold' }, 'Inter Bold (modern, clean)'),
-    el('option', { value: 'inter-reg' }, 'Inter Regular'),
-    el('option', { value: 'mont-bold' }, 'Montserrat Bold (geometric)'),
-    el('option', { value: 'mont-reg' }, 'Montserrat Regular'),
+    el('option', { value: 'atk-bold' }, 'Atkinson Hyperlegible Bold (accessible)'),
+    el('option', { value: 'atk-reg' }, 'Atkinson Hyperlegible Regular'),
+    el('option', { value: 'lex-bold' }, 'Lexend Bold (reading speed)'),
+    el('option', { value: 'lex-reg' }, 'Lexend Regular'),
     el('option', { value: 'system' }, 'System default (Inter)'));
   loadFontMode();
   const fontRow = el('div', { class: 'row-actions' },
