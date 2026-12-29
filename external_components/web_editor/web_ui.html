@@ -2958,7 +2958,7 @@ function renderStatus() {
     stage.append(progWrap);
   }
 
-  const footerRow = el('div', { style: `position:absolute; left:${padX}px; right:${padX}px; bottom:${px(14)}px; display:grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center;` });
+  const footerRow = el('div', { style: `position:absolute; left:${padX}px; right:${padX}px; bottom:${px(14)}px; display:grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: baseline;` });
   // Character limit for the footer game name as a safety net so extremely
   // long names are truncated before font-size scaling takes over.
   const MAX_NAME_CHARS = 48;
@@ -2972,15 +2972,15 @@ function renderStatus() {
   // Only the center name column (min-width: 0) shrinks and scales down via
   // fitFooterName() to fit whatever remains.
   if (sm.show_date_time && sm.date_text) {
-    const d = el('div', { style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:left; justify-self:start; white-space:nowrap; vertical-align:middle; display:flex; align-items:center;` }, sm.date_text);
+    const d = el('div', { style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:left; justify-self:start; white-space:nowrap;` }, sm.date_text);
     footerRow.append(d);
   } else footerRow.append(el('div'));
   if (sm.show_game_name && displayName) {
-    const nameDiv = el('div', { id: 'mirror-footer-name', 'data-base-font': String(ff), style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:center; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:middle; display:flex; align-items:center; justify-content:center;` }, displayName);
+    const nameDiv = el('div', { id: 'mirror-footer-name', 'data-base-font': String(ff), style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:center; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;` }, displayName);
     footerRow.append(nameDiv);
   } else footerRow.append(el('div'));
   if (sm.show_date_time && sm.time_text) {
-    const t = el('div', { id: 'mirror-footer-time', style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:right; justify-self:end; white-space:nowrap; font-variant-numeric:tabular-nums; vertical-align:middle; display:flex; align-items:center; justify-content:flex-end;` }, mirrorClockText());
+    const t = el('div', { id: 'mirror-footer-time', style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:right; justify-self:end; white-space:nowrap; font-variant-numeric:tabular-nums;` }, mirrorClockText());
     footerRow.append(t);
   } else footerRow.append(el('div'));
   if (footerRow.childElementCount) stage.append(footerRow);
