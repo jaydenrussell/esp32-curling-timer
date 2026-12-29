@@ -1045,9 +1045,11 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
   // current immediately (its countdown runs until its buzzer or the next
   // scheduled game's start — the next game always wins). Gated on the
   // pushbutton add-on flag — if off, GPIO presses are ignored.
-  if (!settings.addons.pushbutton)
-    return false;
   if (this->manual_trigger_pending()) {
+    if (!settings.addons.pushbutton) {
+      this->clear_manual_trigger();
+      // Fall through to normal bell processing below.
+    } else {
     this->clear_manual_trigger();
     int weekday_mon0 = 0, seconds_of_day = 0;
     std::string date_iso;
@@ -1117,6 +1119,8 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
       }
     }
     return false;
+    }
+    }
   }
   // Qualified: the member bell_tick() would otherwise hide the free function.
   bool fired;
