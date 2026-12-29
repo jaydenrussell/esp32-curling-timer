@@ -3030,17 +3030,18 @@ const FONT_OPTS = {
   'lato-reg': { idx: 0, label: 'Lato Regular', css: { family: "'Lato', system-ui, sans-serif", weight: 400 } },
   'lato-bold': { idx: 1, label: 'Lato Bold', css: { family: "'Lato', system-ui, sans-serif", weight: 700 } },
   'mono': { idx: 2, label: 'Roboto Mono', css: { family: "'Roboto Mono', monospace", weight: 400 } },
+  'source-code-pro': { idx: 3, label: 'Source Code Pro', css: { family: "'Source Code Pro', monospace", weight: 400 } },
 };
 // Which options each dropdown offers. Header/pace are proportional only;
 // countdown/footer also allow monospace so digits never shift.
 const FONT_CHOICES = {
   header: ['lato-reg', 'lato-bold'],
   pace: ['lato-reg', 'lato-bold'],
-  countdown: ['lato-reg', 'lato-bold', 'mono'],
-  footer: ['lato-reg', 'lato-bold', 'mono'],
+  countdown: ['lato-reg', 'lato-bold', 'mono', 'source-code-pro'],
+  footer: ['lato-reg', 'lato-bold', 'mono', 'source-code-pro'],
 };
 // idx -> key lookup for reflecting device state back to the dropdowns.
-const idxToKey = ['lato-reg', 'lato-bold', 'mono'];
+const idxToKey = ['lato-reg', 'lato-bold', 'mono', 'source-code-pro'];
 const fontLabel = (f) => (FONT_OPTS[f] && FONT_OPTS[f].label) || f;
 
 // mirrorClockText: the live display footer clock, formatted from the
