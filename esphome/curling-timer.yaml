@@ -301,7 +301,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.280-webui
+      ref: v2026.12.281-webui
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -389,27 +389,33 @@ font:
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
     id: font_cnt4_lato_reg
     size: 450
+    bpp: 8
     glyphs: ["0123456789", ":"]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
     id: font_cnt4_lato_bold
     size: 450
+    bpp: 8
     glyphs: ["0123456789", ":"]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf"
     id: font_cnt4_mono
     size: 450
+    bpp: 8
     glyphs: ["0123456789", ":"]
   # ── Countdown 2: 370px (proportional or monospace) ──
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
     id: font_cnt5_lato_reg
     size: 370
+    bpp: 8
     glyphs: ["0123456789", ":"]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
     id: font_cnt5_lato_bold
     size: 370
+    bpp: 8
     glyphs: ["0123456789", ":"]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf"
     id: font_cnt5_mono
     size: 370
+    bpp: 8
     glyphs: ["0123456789", ":"]
   # ── Footer (proportional or monospace) ──
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
