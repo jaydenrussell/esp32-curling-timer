@@ -71,7 +71,7 @@ class PosixStoreFs : public StoreFs {
       // the MSPI bus, so that burst starves the LT8912B DPI scan-out and
       // the panel flashes blue ("no signal") for the duration.
       const size_t remaining = data.size() - off;
-      const size_t chunk = remaining < 512 ? remaining : 512;
+      const size_t chunk = remaining < 256 ? remaining : 256;
       ssize_t n = ::write(fd, data.data() + off, chunk);
       if (n <= 0) {
         ok = false;
