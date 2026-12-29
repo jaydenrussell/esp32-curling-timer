@@ -63,7 +63,7 @@ class PosixStoreFs : public StoreFs {
 #ifdef ESP_PLATFORM
      // Yield to the display task before the flash erase so LT8912B can
      // finish the current frame before the MSPI bus is taken by flash.
-     vTaskDelay(10);
+     vTaskDelay(40);
 #endif
      int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
      if (fd < 0) {
@@ -88,21 +88,24 @@ class PosixStoreFs : public StoreFs {
       }
       off += static_cast<size_t>(n);
 #ifdef ESP_PLATFORM
-      // Yield to the display task between chunks so LVGL keeps feeding
-      // the LT8912B panel during large writes (avoids blue flash on save).
-      vTaskDelay(10);
+      // Yield to the display task between chunks so LT8912B DPI scan-out
+      // can keep reading PSRAM while flash holds the MSPI bus. Longer
+      // delays reduce blue flicker on saves at the cost of slightly slower
+      // writes — acceptable for production.
+      vTaskDelay(40);
 #endif
     }
     if (ok) {
       // Skip fsync to avoid blocking the display loop during saves; durability
       // is best-effort (python os.fsync parity is not required on device).
 #ifdef ESP_PLATFORM
-      vTaskDelay(10);
+      vTaskDelay(40);
 #endif
     }
     ::close(fd);
 #ifdef ESP_PLATFORM
-    vTaskDelay(5);
+    // Recovery delay: let the DMA scan-out catch up before unpausing LVGL.
+    vTaskDelay(50);
     g_display_paused = false;
 #endif
     return ok;
@@ -117,11 +120,11 @@ class PosixStoreFs : public StoreFs {
      ESP_LOGD(TAG, "remove %s", path.c_str());
 #ifdef ESP_PLATFORM
      g_display_paused = true;
-     vTaskDelay(10);
+     vTaskDelay(40);
 #endif
      bool r = ::unlink(path.c_str()) == 0 || errno == ENOENT;
 #ifdef ESP_PLATFORM
-     vTaskDelay(10);
+     vTaskDelay(40);
      g_display_paused = false;
 #endif
      return r;
@@ -131,7 +134,7 @@ class PosixStoreFs : public StoreFs {
      ESP_LOGD(TAG, "rename %s -> %s", from.c_str(), to.c_str());
 #ifdef ESP_PLATFORM
      g_display_paused = true;
-     vTaskDelay(10);
+     vTaskDelay(40);
 #endif
      bool r = ::rename(from.c_str(), to.c_str()) == 0;
      if (r)
@@ -139,7 +142,7 @@ class PosixStoreFs : public StoreFs {
      else
        last_errno_ = errno;
 #ifdef ESP_PLATFORM
-     vTaskDelay(10);
+     vTaskDelay(40);
      g_display_paused = false;
 #endif
      return r;
@@ -180,10 +183,18 @@ class PosixStoreFs : public StoreFs {
           // Try to create it; if mkdir fails, stat once more — ESP-IDF VFS
           // mount points may not report correctly via errno/EEXIST.
           if (::mkdir(prefix.c_str(), 0755) != 0) {
+#ifdef ESP_PLATFORM
+            g_display_paused = true;
+            vTaskDelay(40);
+#endif
             if (::stat(prefix.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
               last_errno_ = errno;
               return false;
             }
+#ifdef ESP_PLATFORM
+            vTaskDelay(40);
+            g_display_paused = false;
+#endif
           }
         }
       }
