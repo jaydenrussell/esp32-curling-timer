@@ -245,7 +245,10 @@ static bool insertable_config_path(const std::string &path) {
          path == "config.buzzer.countdown.relays" ||
           path == "config.relays_enabled" || path == "config.relay_count" ||
           path == "config.log_level" ||
-          path == "config.font_mode" ||
+          path == "config.font_header" ||
+          path == "config.font_pace" ||
+          path == "config.font_countdown" ||
+          path == "config.font_footer" ||
          path == "config.relay1_function" || path == "config.relay2_function" ||
          path == "config.relay3_function" || path == "config.relay4_function" ||
          path == "config.relay1_enabled" || path == "config.relay2_enabled" ||

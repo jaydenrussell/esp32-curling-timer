@@ -3020,16 +3020,28 @@ function elapsedSinceStatus() {
   return Math.max(0, Math.floor((performance.now() - state.statusAt) / 1000));
 }
 
-// fontMap / fontLabel: mirror font selector helpers. Device LVGL font is
-// baked at build time in curling-timer.yaml (all 20 variants: 5 sizes x 4
-// style/weight combos) and selected at runtime via /api/font. This selector
-// changes both the device HDMI/LVGL font and the browser mirror CSS font.
-const fontMap = {
-  lato: "'Lato', system-ui, sans-serif",
-  system: 'Lato, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
+// Font options shared by the Display > Fonts dropdowns. Device LVGL font is
+// baked at build time in curling-timer.yaml and selected at runtime via
+// /api/font. These dropdowns change both the device HDMI/LVGL font and the
+// browser mirror CSS font so live display and device match.
+// idx: value sent to /api/font (0=Lato Regular, 1=Lato Bold, 2=Roboto Mono)
+// css: font-family / font-weight applied to the browser mirror so it matches LVGL.
+const FONT_OPTS = {
+  'lato-reg': { idx: 0, label: 'Lato Regular', css: { family: "'Lato', system-ui, sans-serif", weight: 400 } },
+  'lato-bold': { idx: 1, label: 'Lato Bold', css: { family: "'Lato', system-ui, sans-serif", weight: 700 } },
+  'mono': { idx: 2, label: 'Roboto Mono', css: { family: "'Roboto Mono', monospace", weight: 400 } },
 };
-const fontLabel = (f) => ({ lato: 'Lato Bold', system: 'System default (Lato)' }[f] || f);
-const modeToFont = { 0: 'lato' }; // single Lato Bold font on device; mirror uses same family
+// Which options each dropdown offers. Header/pace are proportional only;
+// countdown/footer also allow monospace so digits never shift.
+const FONT_CHOICES = {
+  header: ['lato-reg', 'lato-bold'],
+  pace: ['lato-reg', 'lato-bold'],
+  countdown: ['lato-reg', 'lato-bold', 'mono'],
+  footer: ['lato-reg', 'lato-bold', 'mono'],
+};
+// idx -> key lookup for reflecting device state back to the dropdowns.
+const idxToKey = ['lato-reg', 'lato-bold', 'mono'];
+const fontLabel = (f) => (FONT_OPTS[f] && FONT_OPTS[f].label) || f;
 
 // mirrorClockText: the live display footer clock, formatted from the
 // browser's current time (offset by the user's clock sync offset).
@@ -4684,42 +4696,84 @@ async function renderConfig() {
   const diagMount = el('div', { id: 'diagnostics-mount' });
   diagPanel.append(diagMount);
 
-  // Font selector (displayed in Display tab)
-  let fontSelect;
-  async function loadFontMode() {
-    try {
-      const r = await api('/api/font');
-      if (r.ok && r.data && r.data.font_mode != null) {
-        const mode = Number(r.data.font_mode);
-        const font = modeToFont[mode] || 'lato';
-        if (fontSelect) fontSelect.value = font;
-        document.body.style.fontFamily = fontMap[font];
-      }
-    } catch (e) {
-      const savedFont = localStorage.getItem('pitimer.font') || 'lato';
-      if (fontSelect) fontSelect.value = savedFont;
-      document.body.style.fontFamily = fontMap[savedFont];
+  // ── Display > Fonts section ──
+  // Each dropdown drives one LVGL font area (header / pace / countdown / footer)
+  // and the matching browser mirror element so live display and device match.
+  const fontSelects = {};
+  const mirrorFontTargets = {
+    header: 'mirror-header',
+    pace: 'mirror-status-text',
+    countdown: 'mirror-countdown',
+    footer: 'mirror-footer-time',
+  };
+  // footer font also covers mirror-footer-name + footer date (same font/y on LVGL).
+
+  function applyMirrorFont(area, key) {
+    const opt = FONT_OPTS[key] || FONT_OPTS['lato-reg'];
+    const elId = mirrorFontTargets[area];
+    const node = elId ? $(elId) : null;
+    if (!node) return;
+    node.style.fontFamily = opt.css.family;
+    node.style.fontWeight = opt.css.weight;
+    // footer: also style the name cell which shares the footer font on LVGL.
+    if (area === 'footer') {
+      const name = $('mirror-footer-name');
+      if (name) { name.style.fontFamily = opt.css.family; name.style.fontWeight = opt.css.weight; }
     }
   }
-  fontSelect = el('select', { onchange: async () => {
-    const font = fontSelect.value;
-    localStorage.setItem('pitimer.font', font);
-    document.body.style.fontFamily = fontMap[font] || 'inherit';
-    const modeMap = { 'lato': 0, 'system': 0 };
-    const mode = modeMap[font] != null ? modeMap[font] : 0;
+
+  async function loadFonts() {
     try {
-      const r = await api('/api/font', { font_mode: mode });
-      if (!r.ok) showMessage('Failed to set device font: ' + r.status, 'bad');
+      const r = await api('/api/font');
+      if (r.ok && r.data) {
+        const state = { header: r.data.font_header, pace: r.data.font_pace,
+                        countdown: r.data.font_countdown, footer: r.data.font_footer };
+        for (const area of Object.keys(state)) {
+          const idx = Number(state[area]) || 0;
+          const key = idxToKey[idx] || 'lato-reg';
+          if (fontSelects[area]) fontSelects[area].value = key;
+          applyMirrorFont(area, key);
+        }
+      }
     } catch (e) {
-      showMessage('Device unreachable; font saved locally, will apply on reconnect.', 'bad');
+      // keep localStorage defaults below
     }
-  } },
-    el('option', { value: 'lato' }, 'Lato Bold'),
-    el('option', { value: 'system' }, 'System default (Lato)'));
-  loadFontMode();
-  const fontRow = el('div', { class: 'row-actions' },
-    el('label', { style: 'min-width: 180px' }, 'Display font', fontSelect));
-  displayPanel.append(fontRow);
+    for (const area of ['header', 'pace', 'countdown', 'footer']) {
+      const key = localStorage.getItem('pitimer.font.' + area) || 'lato-bold';
+      if (fontSelects[area]) fontSelects[area].value = key;
+      applyMirrorFont(area, key);
+    }
+  }
+
+  function fontDropdown(area, labelText, choices) {
+    const select = el('select', { onchange: async () => {
+      const key = select.value;
+      localStorage.setItem('pitimer.font.' + area, key);
+      applyMirrorFont(area, key);
+      const idx = FONT_OPTS[key] ? FONT_OPTS[key].idx : 0;
+      const body = {};
+      body['font_' + area] = idx;
+      try {
+        const r = await api('/api/font', body);
+        if (!r.ok) showMessage('Failed to set ' + labelText + ' font: ' + r.status, 'bad');
+      } catch (e) {
+        showMessage('Device unreachable; ' + labelText + ' font saved locally.', 'bad');
+      }
+    } }, ...choices.map(k => el('option', { value: k }, fontLabel(k))));
+    fontSelects[area] = select;
+    const row = el('div', { class: 'row-actions' },
+      el('label', { style: 'min-width: 150px' }, labelText, select));
+    return row;
+  }
+
+  const fontSection = el('div', { style: 'margin:14px 0; border-top:1px solid rgba(255,255,255,0.14); padding-top:12px;' },
+    el('h3', { style: 'margin:0 0 8px; font-size:15px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:var(--muted);' }, 'Fonts'),
+    fontDropdown('header', 'Header font', FONT_CHOICES.header),
+    fontDropdown('pace', 'Pace of Play font', FONT_CHOICES.pace),
+    fontDropdown('countdown', 'Countdown font', FONT_CHOICES.countdown),
+    fontDropdown('footer', 'Footer font', FONT_CHOICES.footer));
+  displayPanel.append(fontSection);
+  loadFonts();
 
   $('tab-config').replaceChildren(
     subBar,

@@ -233,9 +233,14 @@ class CurlingEngineComponent : public Component {
   size_t last_heap_log_ms_{0};
 
   // Display font mode: 0 = Atkinson Bold (default), 1 = Atkinson Regular,
-  // 2 = Lexend Bold, 3 = Lexend Regular. Set via /api/font, persisted by
-  // the web_editor component (NVS) and synced here at boot.
-  int font_mode_{0};
+  // Font settings (Display > Fonts). 0=Lato Regular, 1=Lato Bold,
+  // 2=Roboto Mono (monospace, tabular digits) where applicable. Set via
+  // /api/font, persisted by the web_editor component (NVS) and synced here
+  // at boot.
+  int font_header_{0};
+  int font_pace_{0};
+  int font_countdown_{0};
+  int font_footer_{0};
 
   void check_heap();
 public:
@@ -244,8 +249,14 @@ public:
   size_t min_free_heap() const { return min_free_heap_; }
   size_t min_free_psram() const { return min_free_psram_; }
 
-  int get_font_mode() const { return font_mode_; }
-  void set_font_mode(int mode) { font_mode_ = mode; }
+  int get_font_header() const { return font_header_; }
+  void set_font_header(int v) { font_header_ = v; }
+  int get_font_pace() const { return font_pace_; }
+  void set_font_pace(int v) { font_pace_ = v; }
+  int get_font_countdown() const { return font_countdown_; }
+  void set_font_countdown(int v) { font_countdown_ = v; }
+  int get_font_footer() const { return font_footer_; }
+  void set_font_footer(int v) { font_footer_ = v; }
 
 protected:
   time::RealTimeClock *rtc_time_{nullptr};   // addon RTC (SNTP fallback)

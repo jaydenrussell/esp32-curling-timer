@@ -263,7 +263,10 @@ class PiTimerSettings {
   std::map<std::string, std::vector<PiTimerGame>> exceptions;
   std::vector<LeagueProfile> leagues;
   int log_level{3};
-  int font_mode{0};        // 0=Atkinson Bold, 1=Atkinson Regular, 2=Lexend Bold, 3=Lexend Regular
+  int font_header{0};      // 0=Lato Regular, 1=Lato Bold
+  int font_pace{0};        // 0=Lato Regular, 1=Lato Bold
+  int font_countdown{0};   // 0=Lato Regular, 1=Lato Bold, 2=Roboto Mono (monospace, tabular digits)
+  int font_footer{0};      // 0=Lato Regular, 1=Lato Bold, 2=Roboto Mono (monospace, tabular digits)
   bool valid{false};
 
   // Add-on hardware enable flags — web UI configurable, persisted in the

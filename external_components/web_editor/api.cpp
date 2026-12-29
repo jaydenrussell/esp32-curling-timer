@@ -1012,25 +1012,66 @@ ApiResponse PiTimerApi::set_log_level(JsonObjectConst data) {
 
 ApiResponse PiTimerApi::get_font() {
   JsonDocument doc;
-  if (engine_ != nullptr)
-    doc["font_mode"] = engine_->get_font_mode();
-  else
-    doc["font_mode"] = 0;
+  if (engine_ != nullptr) {
+    doc["font_header"] = engine_->get_font_header();
+    doc["font_pace"] = engine_->get_font_pace();
+    doc["font_countdown"] = engine_->get_font_countdown();
+    doc["font_footer"] = engine_->get_font_footer();
+  } else {
+    doc["font_header"] = 0;
+    doc["font_pace"] = 0;
+    doc["font_countdown"] = 0;
+    doc["font_footer"] = 0;
+  }
   return from_document(doc);
 }
+
+// Validate a single font index: 0=Lato Regular, 1=Lato Bold,
+// 2=Roboto Mono (monospace, tabular digits).
+static bool font_index_ok(int v) { return v >= 0 && v <= 2; }
 
 ApiResponse PiTimerApi::set_font(JsonObjectConst data) {
   if (engine_ == nullptr)
     return error_json(500, "engine not available");
-  if (!data["font_mode"].is<int>())
-    return error_json(400, "'font_mode' must be an integer (0-3)");
-  int mode = data["font_mode"].as<int>();
-  if (mode < 0 || mode > 3)
-    return error_json(400, "'font_mode' must be 0 (Atkinson Bold), 1 (Atkinson Regular), 2 (Lexend Bold) or 3 (Lexend Regular)");
-  engine_->set_font_mode(mode);
-  // Persist to settings YAML so it survives reboot
+
   std::vector<ConfigValue> values;
-  values.push_back({"config.font_mode", curling_engine::yaml_int(mode)});
+  bool any = false;
+  if (data["font_header"].is<int>()) {
+    int v = data["font_header"].as<int>();
+    if (!font_index_ok(v))
+      return error_json(400, "'font_header' must be 0 (Lato Regular), 1 (Lato Bold) or 2 (Roboto Mono)");
+    engine_->set_font_header(v);
+    values.push_back({"config.font_header", curling_engine::yaml_int(v)});
+    any = true;
+  }
+  if (data["font_pace"].is<int>()) {
+    int v = data["font_pace"].as<int>();
+    if (!font_index_ok(v))
+      return error_json(400, "'font_pace' must be 0 (Lato Regular), 1 (Lato Bold) or 2 (Roboto Mono)");
+    engine_->set_font_pace(v);
+    values.push_back({"config.font_pace", curling_engine::yaml_int(v)});
+    any = true;
+  }
+  if (data["font_countdown"].is<int>()) {
+    int v = data["font_countdown"].as<int>();
+    if (!font_index_ok(v))
+      return error_json(400, "'font_countdown' must be 0 (Lato Regular), 1 (Lato Bold) or 2 (Roboto Mono)");
+    engine_->set_font_countdown(v);
+    values.push_back({"config.font_countdown", curling_engine::yaml_int(v)});
+    any = true;
+  }
+  if (data["font_footer"].is<int>()) {
+    int v = data["font_footer"].as<int>();
+    if (!font_index_ok(v))
+      return error_json(400, "'font_footer' must be 0 (Lato Regular), 1 (Lato Bold) or 2 (Roboto Mono)");
+    engine_->set_font_footer(v);
+    values.push_back({"config.font_footer", curling_engine::yaml_int(v)});
+    any = true;
+  }
+  if (!any)
+    return error_json(400, "provide one of font_header, font_pace, font_countdown, font_footer");
+
+  // Persist to settings YAML so it survives reboot
   std::string new_version, err;
   const StoreStatus status = engine_->get_store()->update(
       [&values](const std::string &text, std::string *changed, std::string *cerr) {
@@ -1041,7 +1082,10 @@ ApiResponse PiTimerApi::set_font(JsonObjectConst data) {
     return store_error(status, err);
   JsonDocument doc;
   doc["ok"] = true;
-  doc["font_mode"] = mode;
+  doc["font_header"] = engine_->get_font_header();
+  doc["font_pace"] = engine_->get_font_pace();
+  doc["font_countdown"] = engine_->get_font_countdown();
+  doc["font_footer"] = engine_->get_font_footer();
   doc["version"] = new_version;
   return from_document(doc);
 }
@@ -1151,7 +1195,10 @@ ApiResponse PiTimerApi::get_config() {
   cfg["config.footer.time_font_size"] = s.time_font_size;  cfg["config.footer.time_color"] = s.time_color;
   cfg["config.footer.color"] = s.footer_color;
   cfg["config.background_color"] = s.background_color;
-  cfg["config.font_mode"] = s.font_mode;
+  cfg["config.font_header"] = s.font_header;
+  cfg["config.font_pace"] = s.font_pace;
+  cfg["config.font_countdown"] = s.font_countdown;
+  cfg["config.font_footer"] = s.font_footer;
   const int start_durations[4] = {s.relay_start_duration_1, s.relay_start_duration_2,
                                   s.relay_start_duration_3, s.relay_start_duration_4};
   const int countdown_durations[4] = {s.relay_countdown_duration_1, s.relay_countdown_duration_2,
@@ -1346,7 +1393,10 @@ ApiResponse PiTimerApi::post_config(JsonObjectConst data) {
                path == "config.buzzer.end_duration" ||
                 path == "config.relay_count" ||
                 path == "config.log_level" ||
-                path == "config.font_mode" ||
+                path == "config.font_header" ||
+                path == "config.font_pace" ||
+                path == "config.font_countdown" ||
+                path == "config.font_footer" ||
                 path == "config.pregame_countdown" ||
                 path == "config.pregame_font_size" ||
                path == "config.footer.date_font_size" ||

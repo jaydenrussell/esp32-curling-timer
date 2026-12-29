@@ -301,7 +301,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.274-webui
+      ref: v2026.12.275-webui
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -362,40 +362,64 @@ lt8912b:
 calendar_import:
 
 # ---------------------------------------------------------------------
-# Fonts - Lato Bold (static TTF from google/fonts, fetched once per
-# build and cached). Lato ships U+02F8, the modifier letter raised
-# colon which was replaced at render time with a regular ":".
+# Fonts — Lato (proportional) for header / pace / footer; Roboto Mono
+# (monospace, tabular digits) for countdown and footer clock so changing
+# numbers do not shift horizontally. Each display area is
+# runtime-selectable via /api/font and the 1 Hz font-reapply lambda below.
 font:
-  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
-    id: font_timer_4
-    size: 450
-    glyphs: ["0123456789", ":"]
-  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
-    id: font_timer_5
-    size: 370
-    glyphs: ["0123456789", ":"]
-  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
-    id: font_header
+  # ── Header (proportional) ──
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
+    id: font_header_lato_reg
     size: 96
     glyphsets: [GF_Latin_Kernel]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
-    id: font_pace
+    id: font_header_lato_bold
+    size: 96
+    glyphsets: [GF_Latin_Kernel]
+  # ── Pace of Play (proportional) ──
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
+    id: font_pace_lato_reg
     size: 85
     glyphsets: [GF_Latin_Kernel]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
-    id: font_footer
-    size: 52
+    id: font_pace_lato_bold
+    size: 85
     glyphsets: [GF_Latin_Kernel]
-  # Monospace fonts (tabular digits) for countdown and footer clock so
-  # changing numbers do not shift horizontally.
-  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf"
-    id: font_timer_4_mono
+  # ── Countdown 1: 450px (proportional or monospace) ──
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
+    id: font_cnt4_lato_reg
+    size: 450
+    glyphs: ["0123456789", ":"]
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
+    id: font_cnt4_lato_bold
     size: 450
     glyphs: ["0123456789", ":"]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf"
-    id: font_timer_5_mono
+    id: font_cnt4_mono
+    size: 450
+    glyphs: ["0123456789", ":"]
+  # ── Countdown 2: 370px (proportional or monospace) ──
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
+    id: font_cnt5_lato_reg
     size: 370
     glyphs: ["0123456789", ":"]
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
+    id: font_cnt5_lato_bold
+    size: 370
+    glyphs: ["0123456789", ":"]
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf"
+    id: font_cnt5_mono
+    size: 370
+    glyphs: ["0123456789", ":"]
+  # ── Footer (proportional or monospace) ──
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
+    id: font_footer_lato_reg
+    size: 52
+    glyphsets: [GF_Latin_Kernel]
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
+    id: font_footer_lato_bold
+    size: 52
+    glyphsets: [GF_Latin_Kernel]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf"
     id: font_footer_mono
     size: 52
@@ -600,7 +624,7 @@ lvgl:
         id: tp_smpte_res
         align: CENTER
         text: 1280x720
-        text_font: font_header
+        text_font: font_header_lato_bold
         recolor: true
         hidden: true
     - obj:
@@ -894,7 +918,7 @@ lvgl:
         id: lbl_header
         align: TOP_MID
         y: 5
-        text_font: font_header
+        text_font: font_header_lato_bold
         long_mode: CLIP
         recolor: true
         text: ""
@@ -902,7 +926,7 @@ lvgl:
         id: lbl_cnt4
         align: CENTER
         y: 0
-        text_font: font_timer_4
+        text_font: font_cnt4_lato_bold
         long_mode: CLIP
         recolor: true
         text: ""
@@ -910,7 +934,7 @@ lvgl:
         id: lbl_cnt5
         align: CENTER
         y: 0
-        text_font: font_timer_5
+        text_font: font_cnt5_lato_bold
         long_mode: CLIP
         recolor: true
         text: ""
@@ -918,7 +942,7 @@ lvgl:
         id: lbl_pace
         align: CENTER
         y: 0
-        text_font: font_pace
+        text_font: font_pace_lato_bold
         long_mode: CLIP
         recolor: true
         text: ""
@@ -1050,7 +1074,7 @@ lvgl:
         id: lbl_status
         align: CENTER
         y: 0
-        text_font: font_header
+        text_font: font_header_lato_bold
         long_mode: CLIP
         recolor: true
         text: ""
@@ -1058,7 +1082,7 @@ lvgl:
         id: lbl_game
         align: BOTTOM_MID
         y: -12
-        text_font: font_footer
+        text_font: font_footer_lato_bold
         recolor: true
         text: ""
     - label:
@@ -1066,15 +1090,15 @@ lvgl:
         align: BOTTOM_LEFT
         x: 10
         y: -12
-        text_font: font_footer
+        text_font: font_footer_lato_bold
         recolor: true
         text: ""
     - label:
         id: lbl_time
         align: BOTTOM_RIGHT
         x: -10
-        y: -22
-        text_font: font_footer
+        y: -12
+        text_font: font_footer_lato_bold
         recolor: true
         text: ""
 
@@ -1399,22 +1423,30 @@ interval:
             return ::esphome::curling_engine::recolor(
                 s.footer_color, s.time_text);
       - lambda: |-
-          // Re-apply display font based on font_mode setting so the web UI
-          // can switch the HDMI/LVGL font at runtime without reflashing.
-          const lv_font_t *header_f = id(font_header)->get_lv_font();
-          const lv_font_t *timer4_f = id(font_timer_4_mono)->get_lv_font();
-          const lv_font_t *timer5_f = id(font_timer_5_mono)->get_lv_font();
-          const lv_font_t *pace_f = id(font_pace)->get_lv_font();
-          const lv_font_t *footer_f = id(font_footer)->get_lv_font();
-          const lv_font_t *footer_mono_f = id(font_footer_mono)->get_lv_font();
+          // Re-apply display fonts per Display > Fonts settings so the web UI
+          // can switch the HDMI/LVGL fonts at runtime without reflashing.
+          int fh = id(engine)->get_font_header();
+          int fp = id(engine)->get_font_pace();
+          int fc = id(engine)->get_font_countdown();
+          int ff = id(engine)->get_font_footer();
+          const lv_font_t *header_f = (fh == 1) ? id(font_header_lato_bold)->get_lv_font() : id(font_header_lato_reg)->get_lv_font();
+          const lv_font_t *pace_f   = (fp == 1) ? id(font_pace_lato_bold)->get_lv_font() : id(font_pace_lato_reg)->get_lv_font();
+          const lv_font_t *cnt4_f   = (fc == 1) ? id(font_cnt4_lato_bold)->get_lv_font()
+                          : (fc == 2 ? id(font_cnt4_mono)->get_lv_font() : id(font_cnt4_lato_reg)->get_lv_font());
+          const lv_font_t *cnt5_f   = (fc == 1) ? id(font_cnt5_lato_bold)->get_lv_font()
+                          : (fc == 2 ? id(font_cnt5_mono)->get_lv_font() : id(font_cnt5_lato_reg)->get_lv_font());
+          const lv_font_t *footer_f = (ff == 1) ? id(font_footer_lato_bold)->get_lv_font()
+                          : (ff == 2 ? id(font_footer_mono)->get_lv_font() : id(font_footer_lato_reg)->get_lv_font());
           lv_obj_set_style_text_font(id(lbl_header), header_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(lbl_cnt4), timer4_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(lbl_cnt5), timer5_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(lbl_pace), pace_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_status), header_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(lbl_cnt4), cnt4_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(lbl_cnt5), cnt5_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(lbl_pace), pace_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          // Footer date / game name / clock all use the SAME footer font and
+          // the SAME y offset so they stay vertically aligned on LVGL.
           lv_obj_set_style_text_font(id(lbl_game), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_date), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(lbl_time), footer_mono_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(lbl_time), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
 
   - interval: 5s
     then:

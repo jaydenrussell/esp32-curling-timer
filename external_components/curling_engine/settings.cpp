@@ -1915,8 +1915,14 @@ bool PiTimerSettings::parse_settings_text(const std::string &text, const std::st
   if ((v = cfg->find("pregame_header_text")) != nullptr && v->type == YType::Str) pregame_header_text = v->s;
   if ((v = cfg->find("log_level")) != nullptr && v->type == YType::Int) log_level = static_cast<int>(v->i);
   if ((v = raw.find("log_level")) != nullptr && v->type == YType::Int) log_level = static_cast<int>(v->i);
-  if ((v = cfg->find("font_mode")) != nullptr && v->type == YType::Int) font_mode = static_cast<int>(v->i);
-  if ((v = raw.find("font_mode")) != nullptr && v->type == YType::Int) font_mode = static_cast<int>(v->i);
+  if ((v = cfg->find("font_header")) != nullptr && v->type == YType::Int) font_header = static_cast<int>(v->i);
+  if ((v = raw.find("font_header")) != nullptr && v->type == YType::Int) font_header = static_cast<int>(v->i);
+  if ((v = cfg->find("font_pace")) != nullptr && v->type == YType::Int) font_pace = static_cast<int>(v->i);
+  if ((v = raw.find("font_pace")) != nullptr && v->type == YType::Int) font_pace = static_cast<int>(v->i);
+  if ((v = cfg->find("font_countdown")) != nullptr && v->type == YType::Int) font_countdown = static_cast<int>(v->i);
+  if ((v = raw.find("font_countdown")) != nullptr && v->type == YType::Int) font_countdown = static_cast<int>(v->i);
+  if ((v = cfg->find("font_footer")) != nullptr && v->type == YType::Int) font_footer = static_cast<int>(v->i);
+  if ((v = raw.find("font_footer")) != nullptr && v->type == YType::Int) font_footer = static_cast<int>(v->i);
 
   // config.addons subsection — optional; absent means all defaults (off except
   // relays/pushbutton which default on).
