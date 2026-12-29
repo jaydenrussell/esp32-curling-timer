@@ -301,7 +301,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.279-webui
+      ref: v2026.12.280-webui
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -962,7 +962,7 @@ lvgl:
     - label:
         id: lbl_pace
         align: CENTER
-        y: 0
+        y: 148
         text_font: font_pace_lato_bold
         long_mode: CLIP
         recolor: true
