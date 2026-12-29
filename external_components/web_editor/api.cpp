@@ -8,8 +8,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
-#include <map>
-
 #include <netdb.h>
 #include <arpa/inet.h>
 
@@ -921,22 +919,9 @@ ApiResponse PiTimerApi::cancel_quick_start(JsonObjectConst data) {
 }
 
 ApiResponse PiTimerApi::test_relay(const std::string &client_address, JsonObjectConst data) {
-  static std::map<std::string, long long> last_test_ms;
-  long long now_ms = static_cast<long long>(std::time(nullptr)) * 1000LL;
-  // Prune stale entries so the map cannot grow without bound from one-time
-  // callers. Each call sweeps entries older than the TTL.
-  static constexpr long long PRUNE_TTL_MS = 3600LL * 1000LL; // 1 hour
-  for (auto mit = last_test_ms.begin(); mit != last_test_ms.end();) {
-    if (now_ms - mit->second > PRUNE_TTL_MS)
-      mit = last_test_ms.erase(mit);
-    else
-      ++mit;
-  }
-  auto it = last_test_ms.find(client_address);
-  if (it != last_test_ms.end() && now_ms - it->second < 2000) {
-    return error_json(429, "test relay rate limited, wait a moment");
-  }
-  last_test_ms[client_address] = now_ms;
+  // Rate limiting for test_relay is handled by the shared RateLimiter in
+  // handle() (10 req/s per client address) — no per-endpoint static map.
+  (void)client_address;
   const char *ev = data["event"].as<const char *>();
   std::string event = ev ? ev : "";
   if (event != "Game End" && event != "Game Start" && event != "Countdown Warning")
