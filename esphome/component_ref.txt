@@ -1,1 +1,1 @@
-v2026.12.318-displayverify
+v2026.12.319-telemetry2s
