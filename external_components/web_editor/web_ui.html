@@ -4766,13 +4766,13 @@ async function renderConfig() {
     return row;
   }
 
-  const fontSection = el('div', { style: 'margin:14px 0; border-top:1px solid rgba(255,255,255,0.14); padding-top:12px;' },
-    el('h3', { style: 'margin:0 0 8px; font-size:15px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:var(--muted);' }, 'Fonts'),
+  const fontSection = el('div', { class: 'card', style: 'margin:14px 0;' },
+    el('h2', { class: 'section-title' }, 'Fonts'),
     fontDropdown('header', 'Header font', FONT_CHOICES.header),
     fontDropdown('pace', 'Pace of Play font', FONT_CHOICES.pace),
     fontDropdown('countdown', 'Countdown font', FONT_CHOICES.countdown),
     fontDropdown('footer', 'Footer font', FONT_CHOICES.footer));
-  displayPanel.append(fontSection);
+  if (displayPanel.firstChild) displayPanel.insertBefore(fontSection, displayPanel.firstChild.nextSibling); else displayPanel.append(fontSection);
   loadFonts();
 
   $('tab-config').replaceChildren(
