@@ -20,6 +20,11 @@
 namespace esphome {
 namespace curling_engine {
 
+#ifdef ESP_PLATFORM
+#include <atomic>
+std::atomic<bool> g_display_paused{false};
+#endif
+
 static const char *const TAG = "fs_posix";
 
 namespace {
@@ -52,6 +57,9 @@ class PosixStoreFs : public StoreFs {
 
    bool write_bytes(const std::string &path, const std::string &data) override {
      ESP_LOGD(TAG, "open write %s (%u bytes)", path.c_str(), (unsigned)data.size());
+#ifdef ESP_PLATFORM
+     g_display_paused = true;
+#endif
 #ifdef ESP_PLATFORM
      // Yield to the display task before the flash erase so LT8912B can
      // finish the current frame before the MSPI bus is taken by flash.
@@ -95,6 +103,7 @@ class PosixStoreFs : public StoreFs {
     ::close(fd);
 #ifdef ESP_PLATFORM
     vTaskDelay(5);
+    g_display_paused = false;
 #endif
     return ok;
   }
@@ -107,11 +116,13 @@ class PosixStoreFs : public StoreFs {
    bool remove(const std::string &path) override {
      ESP_LOGD(TAG, "remove %s", path.c_str());
 #ifdef ESP_PLATFORM
+     g_display_paused = true;
      vTaskDelay(10);
 #endif
      bool r = ::unlink(path.c_str()) == 0 || errno == ENOENT;
 #ifdef ESP_PLATFORM
      vTaskDelay(10);
+     g_display_paused = false;
 #endif
      return r;
    }
@@ -119,6 +130,7 @@ class PosixStoreFs : public StoreFs {
    bool rename(const std::string &from, const std::string &to) override {
      ESP_LOGD(TAG, "rename %s -> %s", from.c_str(), to.c_str());
 #ifdef ESP_PLATFORM
+     g_display_paused = true;
      vTaskDelay(10);
 #endif
      bool r = ::rename(from.c_str(), to.c_str()) == 0;
@@ -128,6 +140,7 @@ class PosixStoreFs : public StoreFs {
        last_errno_ = errno;
 #ifdef ESP_PLATFORM
      vTaskDelay(10);
+     g_display_paused = false;
 #endif
      return r;
    }

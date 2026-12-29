@@ -9,6 +9,9 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#ifdef ESP_PLATFORM
+#include <atomic>
+#endif
 #include <string>
 #include <vector>
 
@@ -135,6 +138,12 @@ class SettingsStore {
 
   bool ensure_backup_dir(std::string *err);
 };
+
+// Display pause coordination: flash I/O sets this flag so the LVGL tick
+// can skip pushes during writes (avoids blue flicker on the LT8912B).
+#ifdef ESP_PLATFORM
+extern std::atomic<bool> g_display_paused;
+#endif
 
 }  // namespace curling_engine
 }  // namespace esphome

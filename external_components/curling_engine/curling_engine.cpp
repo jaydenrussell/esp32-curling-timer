@@ -1,4 +1,5 @@
 #include "curling_engine.h"
+#include "store.h"
 #include "config_edit.h"
 
 #include <utility>

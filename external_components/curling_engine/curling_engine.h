@@ -265,6 +265,7 @@ public:
   void set_font_dirty() { font_dirty_ = true; }
   void clear_font_dirty() { font_dirty_ = false; }
 
+
 protected:
   time::RealTimeClock *rtc_time_{nullptr};   // addon RTC (SNTP fallback)
   bool rtc_enabled_{false};                  // config.addons.rtc && addon_detected.rtc
