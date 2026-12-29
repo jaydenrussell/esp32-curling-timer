@@ -5838,6 +5838,7 @@ async function renderLeagues() {
 // ---- system telemetry (on-demand: runs only while Diagnostics > Diagnostics
 // is the visible settings sub-tab and the page is not hidden) -----------------
 let systemPollTimer = null;
+let systemPollInFlight = false;
 let systemVisibilityHandler = null;
 const systemFieldIds = ['sys-uptime', 'sys-reset', 'sys-cpu', 'sys-heap',
   'sys-temp', 'sys-storage', 'sys-flash', 'sys-display', 'sys-stale'];
@@ -5926,10 +5927,12 @@ function stopSystemPolling() {
 
 async function pollSystem() {
   systemPollTimer = null;
+  if (systemPollInFlight) return;
   if (!systemActive()) {
     stopSystemPolling();
     return;
   }
+  systemPollInFlight = true;
   try {
     const r = await api('/api/system');
     if (!systemActive()) {
@@ -5940,9 +5943,11 @@ async function pollSystem() {
     else setSystemText('sys-stale', 'Update failed: ' + ((r.data && r.data.error) || r.status));
   } catch (e) {
     setSystemText('sys-stale', 'Update failed: ' + e);
+  } finally {
+    systemPollInFlight = false;
   }
   if (systemActive())
-    systemPollTimer = setTimeout(pollSystem, 5000);
+    systemPollTimer = setTimeout(pollSystem, 2000);
 }
 
 function startSystemPolling() {
@@ -5953,10 +5958,14 @@ function startSystemPolling() {
   }
   if (!systemVisibilityHandler) {
     systemVisibilityHandler = () => {
-      if (document.hidden) stopSystemPolling();
-      else if (systemActive()) pollSystem();
+      if (document.hidden) { stopSystemPolling(); return; }
+      if (!systemActive()) return;
+      // Don't stack timers: cancel any pending poll before an immediate one.
+      if (systemPollTimer) { clearTimeout(systemPollTimer); systemPollTimer = null; }
+      pollSystem();
     };
     document.addEventListener('visibilitychange', systemVisibilityHandler);
+    window.addEventListener('focus', systemVisibilityHandler);
   }
   pollSystem();
 }
