@@ -2862,13 +2862,13 @@ function renderStatus() {
   if (sm.show_countdown) {
      let cd;
      if (pregame && pregameBlink) {
-       cd = el('div', { id: 'mirror-countdown', style: `color:${unswap(sm.countdown_color) || '#fff'}; font-size:${fcd}px; font-weight:bold; text-align:center; line-height:1; width:100%; margin:0; white-space:nowrap; overflow:hidden;` });
+       cd = el('div', { id: 'mirror-countdown', style: `color:${unswap(sm.countdown_color) || '#fff'}; font-size:${fcd}px; font-weight:bold; text-align:center; line-height:1; width:100%; margin:0; white-space:nowrap; overflow:hidden; font-variant-numeric:tabular-nums;` });
        cd.dataset.maxFont = String(fcd);
        const text = sm.countdown || '';
        const cdNodes = buildCountdownContent(text);
        cd.append(...cdNodes);
      } else {
-       cd = el('div', { id: 'mirror-countdown', style: `color:${unswap(sm.countdown_color) || '#fff'}; font-size:${fcd}px; font-weight:bold; text-align:center; line-height:1; width:100%; margin:0; white-space:nowrap; overflow:hidden;` }, browserCountdown(sm.countdown));
+       cd = el('div', { id: 'mirror-countdown', style: `color:${unswap(sm.countdown_color) || '#fff'}; font-size:${fcd}px; font-weight:bold; text-align:center; line-height:1; width:100%; margin:0; white-space:nowrap; overflow:hidden; font-variant-numeric:tabular-nums;` }, browserCountdown(sm.countdown));
        const initText = statusCountdownText(sm);
        if (initText != null) cd.textContent = initText;
        cd.dataset.maxFont = String(fcd);
@@ -2972,15 +2972,15 @@ function renderStatus() {
   // Only the center name column (min-width: 0) shrinks and scales down via
   // fitFooterName() to fit whatever remains.
   if (sm.show_date_time && sm.date_text) {
-    const d = el('div', { style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:left; justify-self:start; white-space:nowrap;` }, sm.date_text);
+    const d = el('div', { style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:left; justify-self:start; white-space:nowrap; vertical-align:middle; display:flex; align-items:center;` }, sm.date_text);
     footerRow.append(d);
   } else footerRow.append(el('div'));
   if (sm.show_game_name && displayName) {
-    const nameDiv = el('div', { id: 'mirror-footer-name', 'data-base-font': String(ff), style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:center; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;` }, displayName);
+    const nameDiv = el('div', { id: 'mirror-footer-name', 'data-base-font': String(ff), style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:center; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:middle; display:flex; align-items:center; justify-content:center;` }, displayName);
     footerRow.append(nameDiv);
   } else footerRow.append(el('div'));
   if (sm.show_date_time && sm.time_text) {
-    const t = el('div', { id: 'mirror-footer-time', style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:right; justify-self:end; white-space:nowrap;` }, mirrorClockText());
+    const t = el('div', { id: 'mirror-footer-time', style: `color:${unswap(sm.footer_color) || '#fff'}; font-size:${ff}px; line-height:1; text-align:right; justify-self:end; white-space:nowrap; font-variant-numeric:tabular-nums; vertical-align:middle; display:flex; align-items:center; justify-content:flex-end;` }, mirrorClockText());
     footerRow.append(t);
   } else footerRow.append(el('div'));
   if (footerRow.childElementCount) stage.append(footerRow);
