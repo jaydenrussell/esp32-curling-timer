@@ -10,8 +10,9 @@
 # UI are enabled below (external_components).
 #
 # The PaHub, RTC and Unit 4Relay are auto-detected at boot on one shared
-# I2C bus (Grove Port B: SDA GPIO53, SCL GPIO54). No add-on package or
-# address/channel configuration is required.
+# I2C bus (Grove Port B: SDA GPIO53, SCL GPIO54); the relay unit is also
+# re-probed for hot-plug add/remove. No add-on package or address/channel
+# configuration is required.
 #
 # Optional hardware add-on:
 #
@@ -316,7 +317,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.319-telemetry2s
+      ref: v2026.12.320-relayhotplug
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]

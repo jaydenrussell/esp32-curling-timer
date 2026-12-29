@@ -120,7 +120,9 @@ channel they answer — no pin, address or channel configuration needed.
 
 Relay 1 (`relay_bell_ring`) keys the 24VAC bell circuit; relay 2 aux.
 The relay outputs are now driven by the schedule engine over I2C; they
-no longer use GPIO53/54 as GPIO outputs.
+no longer use GPIO53/54 as GPIO outputs. The engine re-probes the relay
+unit every 2 s, so plugging or unplugging the Unit 4Relay (direct or on
+any PaHub channel) is picked up live without a reboot or manual re-detect.
 
 ## ESP32-C6 SuperMini (Wi-Fi co-processor) — wired on the **Hat2-Bus**
 

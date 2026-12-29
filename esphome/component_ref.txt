@@ -1,1 +1,1 @@
-v2026.12.319-telemetry2s
+v2026.12.320-relayhotplug

@@ -255,6 +255,8 @@ static constexpr uint8_t PAHUB_ADDR = 0x70;   // TCA9548A / PaHub v2.1
 static constexpr uint8_t RTC_ADDR = 0x51;     // PCF8563 / HYM8563
 static constexpr uint8_t RELAY_ADDR = 0x26;   // M5Stack Unit 4Relay
 static constexpr int PAHUB_CHANNELS = 8;      // TCA9548A channels 0-7
+// How often the loop task re-probes the relay unit to pick up hot-plug add/remove.
+static constexpr int64_t RELAY_HOTPLUG_INTERVAL_MS = 2000;
 
 #if defined(ESP_PLATFORM)
 // Grove Port B (HY2.0-4P G53/G54): the PaHub, RTC and relay unit all live here.
@@ -263,23 +265,18 @@ static constexpr int I2C_SCL_GPIO = 54;
 #endif
 
 void CurlingEngineComponent::detect_addons() {
-  // Reset every result first so a re-scan (POST /api/addons/detection) never
-  // reports hardware that has since been unplugged.
-  auto &det = this->addon_detected;
-  det.rtc = false;
-  det.pahub = false;
-  det.pahub_channel_mask = 0;
-  det.pahub_rtc_channel = -1;
-  det.relay_unit = false;
-  det.pahub_relay_channel = -1;
-  for (int i = 0; i < PAHUB_CHANNELS; i++)
-    det.pahub_channel_addr[i] = 0;
-  this->relay_initialized_ = false;
+  // Probe into a local result and publish it atomically at the end, so a
+  // re-scan (POST /api/addons/detection) never exposes a half-cleared state
+  // and never reports hardware that has since been unplugged.
+  PiTimerSettings::AddonDetection det;
 
 #if defined(ESP_PLATFORM)
   {
     std::lock_guard<std::mutex> lock(this->i2c_mutex_);
+    this->relay_initialized_ = false;
     if (!this->i2c_begin_()) {
+      std::lock_guard<std::mutex> addon_lock(this->addon_mutex_);
+      this->addon_detected = det;
       ESP_LOGW(TAG, "addon detect: I2C bus unavailable");
       return;
     }
@@ -344,6 +341,10 @@ void CurlingEngineComponent::detect_addons() {
   // Host test build: no I2C hardware available.
   ESP_LOGI(TAG, "addon detect skipped (host build)");
 #endif
+  {
+    std::lock_guard<std::mutex> lock(this->addon_mutex_);
+    this->addon_detected = det;
+  }
   // Wi-Fi failover (ESP32-C6 SDIO) detection is handled separately;
   // PaHub presence does not imply Wi-Fi is present.
 }
@@ -505,6 +506,87 @@ bool CurlingEngineComponent::i2c_select_(int channel) {
     return false;
   esp_rom_delay_us(100);  // let the mux settle
   return true;
+#endif
+}
+
+// Lightweight hot-plug probe for the M5Stack Unit 4Relay (0x26). Called from
+// bell_tick() once per RELAY_HOTPLUG_INTERVAL_MS, on the loop task. Detects
+// plug-in, unplug and a move to a different PaHub channel without a reboot or
+// manual POST /api/addons/detection. When the relay was already known it only
+// re-probes that one channel; only a missing unit triggers a channel scan.
+void CurlingEngineComponent::probe_relay_hotplug_(int64_t now_ms) {
+#if !defined(ESP_PLATFORM)
+  return;
+#else
+  if (this->last_relay_probe_ms_ != 0 &&
+      now_ms - this->last_relay_probe_ms_ < RELAY_HOTPLUG_INTERVAL_MS)
+    return;
+  this->last_relay_probe_ms_ = now_ms;
+
+  std::lock_guard<std::mutex> lock(this->i2c_mutex_);
+  if (!this->i2c_begin_())
+    return;
+  std::lock_guard<std::mutex> addon_lock(this->addon_mutex_);
+  auto &det = this->addon_detected;
+
+  bool found = false;
+  int found_ch = -1;
+  if (det.pahub) {
+    if (det.relay_unit && det.pahub_relay_channel >= 0) {
+      found_ch = det.pahub_relay_channel;
+      found = this->i2c_select_(found_ch) && this->i2c_probe_(RELAY_ADDR);
+      if (!found)
+        found_ch = -1;
+    }
+    if (!found) {
+      for (int ch = 0; ch < PAHUB_CHANNELS; ch++) {
+        if (det.relay_unit && ch == det.pahub_relay_channel)
+          continue;  // already probed above
+        if (!this->i2c_select_(ch))
+          continue;
+        if (this->i2c_probe_(RELAY_ADDR)) {
+          found = true;
+          found_ch = ch;
+          break;
+        }
+      }
+    }
+    this->i2c_select_(-1);  // leave the bus idle
+  } else {
+    found = this->i2c_probe_(RELAY_ADDR);
+  }
+
+  if (found) {
+    const int prev_ch = det.relay_unit ? det.pahub_relay_channel : -1;
+    if (!det.relay_unit || prev_ch != found_ch) {
+      if (det.relay_unit && prev_ch >= 0 && prev_ch != found_ch &&
+          det.pahub_channel_addr[prev_ch] == RELAY_ADDR) {
+        det.pahub_channel_addr[prev_ch] = 0;
+        det.pahub_channel_mask &= ~(1u << prev_ch);
+      }
+      this->relay_initialized_ = false;
+      ESP_LOGI(TAG, "relay unit hot-plug detected at 0x%02X (%s)", RELAY_ADDR,
+               found_ch >= 0 ? "via PaHub" : "direct");
+    }
+    det.relay_unit = true;
+    det.pahub_relay_channel = found_ch;
+    if (found_ch >= 0) {
+      det.pahub_channel_mask |= (1u << found_ch);
+      if (det.pahub_channel_addr[found_ch] == 0 ||
+          det.pahub_channel_addr[found_ch] == RELAY_ADDR)
+        det.pahub_channel_addr[found_ch] = RELAY_ADDR;
+    }
+  } else if (det.relay_unit) {
+    const int old_ch = det.pahub_relay_channel;
+    det.relay_unit = false;
+    det.pahub_relay_channel = -1;
+    this->relay_initialized_ = false;
+    if (old_ch >= 0 && det.pahub_channel_addr[old_ch] == RELAY_ADDR) {
+      det.pahub_channel_addr[old_ch] = 0;
+      det.pahub_channel_mask &= ~(1u << old_ch);
+    }
+    ESP_LOGW(TAG, "relay unit unplugged (0x%02X no longer responds)", RELAY_ADDR);
+  }
 #endif
 }
 
@@ -1009,6 +1091,8 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
   if (now_ms - this->last_bell_check_ms_ < 1000)
     return false;
   this->last_bell_check_ms_ = now_ms;
+  // Keep the relay add-on presence live (hot-plug / unplug) on the loop task.
+  this->probe_relay_hotplug_(now_ms);
   int weekday_mon0 = 0, seconds_of_day = 0;
   std::string date_iso;
   if (!this->local_now(&weekday_mon0, &seconds_of_day, &date_iso))

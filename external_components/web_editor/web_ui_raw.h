@@ -869,7 +869,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <body>
 <a href="#main-content" class="skip-link">Skip to main content</a>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.319-telemetry2s</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.320-relayhotplug</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <input id="username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="password">Password</label>
@@ -880,7 +880,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </form></div>
 
 <form id="setup-form" class="card hidden">
-  <h2>Curling Timer <span class="version">v2026.12.319-telemetry2s</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.320-relayhotplug</span></h2>
   <p>Factory reset detected — set a new web editor password. The username is fixed as "curling" and is not used for access control.</p>
   <input id="setup-username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" required style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="setup-password">New password (min 6 characters)</label>
@@ -902,7 +902,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version" title="Firmware version">v2026.12.319-telemetry2s</span>
+    <span class="header-version" title="Firmware version">v2026.12.320-relayhotplug</span>
   </div>
   <div class="header-actions">
     <button class="btn" id="help" title="Help">Help</button>
@@ -966,7 +966,7 @@ const ADDONS = [
   { key: 'rtc', label: 'RTC time source', desc: 'Battery-backed clock (HYM8563 / PCF8563) — keeps time across power loss; timer knows the time on boot before SNTP syncs.', auto: true,
     configPaths: ['config.addons.rtc'],
     info: [ 'I2C address 0x51 (HYM8563 / PCF8563)', 'Shared bus: Grove Port B (SDA GPIO53, SCL GPIO54) through the PaHub', 'Auto-detected on any PaHub channel — no address or channel config needed' ] },
-  { key: 'relays', label: 'Relay outputs', desc: 'M5Stack Unit 4Relay (I2C 0x26) driving the bell circuit + aux, auto-located on the PaHub.', auto: false,
+  { key: 'relays', label: 'Relay outputs', desc: 'M5Stack Unit 4Relay (I2C 0x26) driving the bell circuit + aux, auto-located on the PaHub — hot-plug detected while running.', auto: false,
     configPaths: ['config.addons.relays', 'config.relay_count', 'config.relay1_enabled', 'config.relay1_function', 'config.relay2_enabled', 'config.relay2_function', 'config.relay3_enabled', 'config.relay3_function', 'config.relay4_enabled', 'config.relay4_function', 'config.buzzer.ring_at_start', 'config.buzzer.countdown.relays', 'config.buzzer.relays'],
     info: [ 'Relay unit: M5Stack Unit 4Relay at I2C address 0x26', 'Bus: Grove Port B (SDA GPIO53, SCL GPIO54) through the PaHub — channel auto-detected', 'Relay 1 (bell) and Relay 2 (aux) are driven by the schedule engine', 'Each selected output pulses for its own configured/test duration' ] },
   { key: 'pushbutton', label: 'External pushbutton trigger button', desc: 'GPIO press rings the start relays for the next manually-triggered game. GPIO45 is reserved for the hardware factory reset (hold for 10s at boot) and cannot be used.', auto: false,
@@ -4799,7 +4799,7 @@ async function renderAddonMarketplace() {
   if (!market) {
     market = el('section', { id: 'addon-marketplace', class: 'card' },
       el('h3', {}, 'Add-ons'),
-      el('p', { class: 'muted small', style: 'margin: 0' }, 'Hardware add-on drivers are compiled into the firmware. Tap Enable/Disable on each card. Disabled cards are dimmed and their config is hidden throughout the UI. Hardware detection runs automatically on boot and can be re-run globally below.'),
+      el('p', { class: 'muted small', style: 'margin: 0' }, 'Hardware add-on drivers are compiled into the firmware. Tap Enable/Disable on each card. Disabled cards are dimmed and their config is hidden throughout the UI. Hardware detection runs automatically on boot (the relay unit is also polled for hot-plug add/remove) and can be re-run globally below.'),
       el('div', { class: 'addon-actions', style: 'margin: 8px 0 12px; display:flex; gap:8px; align-items:center' },
         el('button', {
           class: 'btn primary sm',
@@ -4830,16 +4830,18 @@ async function renderAddonMarketplace() {
   grid.replaceChildren();
   for (const a of ADDONS) {
     const intent = state.configValues && state.configValues[`config.addons.${a.key}`] === true;
-    const detected = det && det[a.key] === true;
+    // Relay presence is tracked live by the engine hot-plug probe (relay_unit).
+    const detected = a.key === 'relays' ? det.relay_unit === true : det && det[a.key] === true;
     // Effective enable: auto-addons (rtc, pahub, wifi) need both intent and detection;
     // manual add-ons (relays, pushbutton, uart) need intent only.
     const enabled = intent && (!a.auto || detected);
     const showDetail = enabled || detected || intent;
 
-    // Detection chip state — only auto-addons (rtc, pahub, wifi) are detected
-    // by the engine; manual add-ons (relays, pushbutton, uart) show no chip.
+    // Detection chip state — auto-addons (rtc, pahub, wifi) and the hot-plug
+    // relay unit are live-probed; pushbutton/uart are manual and show no chip.
     let chipCls, chipText, showChip;
-    if (!a.auto) { showChip = false; }
+    const hasDetection = a.auto || a.key === 'relays';
+    if (!hasDetection) { showChip = false; }
     else if (detected) { showChip = true; chipCls = 'detected'; chipText = 'Detected'; }
     else if (intent) { showChip = true; chipCls = 'warn'; chipText = 'Not detected'; }  // forced on but unseen
     else { showChip = true; chipCls = 'notdetected'; chipText = 'Not detected'; }

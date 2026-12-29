@@ -284,7 +284,8 @@ class PiTimerSettings {
   AddonConfig addons;
 
   // Runtime add-on hardware detection (recomputed every boot in
-  // CurlingEngineComponent::detect_addons(); not persisted). Effective enable:
+  // CurlingEngineComponent::detect_addons() and refreshed live for the relay
+  // unit by the hot-plug probe; not persisted). Effective enable:
   //   auto-detect add-ons (rtc, pahub, wifi): user_enabled && detected
   //   manual add-ons (relays, pushbutton, uart): user_enabled only
   struct AddonDetection {

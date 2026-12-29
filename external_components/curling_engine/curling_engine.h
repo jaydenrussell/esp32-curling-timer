@@ -180,8 +180,11 @@ class CurlingEngineComponent : public Component {
   // Write a one-line status to the Hat2-Bus UART add-on when enabled.
   void uart_status();
 
-  // Read-only access for the web editor /api/addons/detection endpoint.
-  const PiTimerSettings::AddonDetection &get_addon_detected() const {
+  // Read-only snapshot for the web editor /api/addons/detection endpoint.
+  // Returns a copy under lock: the loop task's relay hot-plug probe updates
+  // relay_unit / pahub_relay_channel while the httpd task reads them.
+  PiTimerSettings::AddonDetection get_addon_detected() const {
+    std::lock_guard<std::mutex> lock(addon_mutex_);
     return addon_detected;
   }
 
@@ -236,6 +239,8 @@ class CurlingEngineComponent : public Component {
   // (game start, countdown warning, buzzer). The YAML drives this at 100 ms,
   // but we only do the full settings read + check once per second when idle.
   int64_t last_bell_check_ms_{0};
+  // Last relay hot-plug I2C probe (ms, esp_timer monotonic).
+  int64_t last_relay_probe_ms_{0};
 
   // Heap monitoring for idle flicker / LVGL slowdown debug.
   size_t min_free_heap_{SIZE_MAX};
@@ -329,6 +334,11 @@ protected:
 
   bool i2c_ready_{false};
   bool relay_initialized_{false};
+  void probe_relay_hotplug_(int64_t now_ms);
+
+  // Guards addon_detected against concurrent loop-task probe updates and
+  // httpd-task detection reads.
+  mutable std::mutex addon_mutex_;
 
   bool i2c_begin_();                 // create the shared bus (caller holds i2c_mutex_)
   bool i2c_probe_(uint8_t addr);     // caller holds i2c_mutex_
