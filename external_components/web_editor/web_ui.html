@@ -60,14 +60,9 @@ body.stale #tab-status { opacity: 0.55; filter: grayscale(0.4); transition: opac
 @keyframes shimmer { from { transform: translateX(-100%) } to { transform: translateX(100%) } }
 @media (prefers-reduced-motion: reduce) { .skeleton::after { animation: none; } }
 
-/* Display font (mirror matches device LVGL font) */
-@font-face {
-  font-family: 'Lato';
-  src: url('https://fonts.gstatic.com/s/lato/v23/S6uyw4BMUTPHjxAwXjeu.woff2') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
+/* Display font: uses the system font stack declared on body (no CDN, per
+   AGENTS.md resilience rules). The device LVGL side maps font indices to
+   built-in fonts; the web mirror uses the same fallback chain. */
 h1,h2,h3 { margin: 0 0 8px; line-height: 1.2; letter-spacing: -0.01em; color: var(--text-strong); }
 h1 { font-size: 22px; font-weight: 700; }
 h2 { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
@@ -1344,6 +1339,8 @@ function showMessage(text, kind = 'bad') {
   if (container) {
     const toast = document.createElement('div');
     toast.className = `toast ${kind}`;
+    toast.setAttribute('role', kind === 'bad' ? 'alert' : 'status');
+    toast.setAttribute('aria-live', kind === 'bad' ? 'assertive' : 'polite');
     toast.textContent = text;
     container.appendChild(toast);
     const dismiss = () => { toast.style.opacity = '0'; toast.style.transform = 'translateY(10px)'; setTimeout(() => toast.remove(), 200); };
