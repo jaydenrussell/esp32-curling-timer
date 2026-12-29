@@ -494,8 +494,10 @@ ApiResponse PiTimerApi::system() {
     doc["cpu"]["load_pct"] = load;
 
   doc["heap"]["free"] = engine_->free_heap();
+  doc["heap"]["total"] = engine_->total_heap();
   doc["heap"]["min_free"] = engine_->min_free_heap();
   doc["heap"]["psram_free"] = engine_->free_psram();
+  doc["heap"]["psram_total"] = engine_->total_psram();
   doc["heap"]["psram_min_free"] = engine_->min_free_psram();
 
   const float temp = engine_->temperature_c();

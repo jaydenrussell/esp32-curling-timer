@@ -381,6 +381,8 @@ label.check input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-
 .clock-row .clock-label { color: var(--muted); font-weight: 600; flex-shrink: 0; min-width: 130px; }
 .clock-row .clock-value { text-align: right; flex: 1; min-width: 0; word-break: break-word; }
 .clock-row .clock-value input { width: 100%; max-width: 220px; }
+.progress-bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,0.08); overflow: hidden; }
+.progress-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, #22c55e, #16a34a); transition: width .25s ease; }
 .clock-section { display: flex; flex-direction: column; }
 .clock-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .grid3 { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
@@ -868,7 +870,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </head>
 <body>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.288-webui</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.289-webui</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <input id="username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="password">Password</label>
@@ -879,7 +881,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </form></div>
 
 <form id="setup-form" class="card hidden">
-  <h2>Curling Timer <span class="version">v2026.12.288-webui</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.289-webui</span></h2>
   <p>Factory reset detected — set a new web editor password. The username is fixed as "curling" and is not used for access control.</p>
   <input id="setup-username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" required style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="setup-password">New password (min 6 characters)</label>
@@ -901,7 +903,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version" title="Firmware version">v2026.12.288-webui</span>
+    <span class="header-version" title="Firmware version">v2026.12.289-webui</span>
   </div>
   <div class="header-actions">
     <button class="btn" id="help" title="Help">Help</button>
@@ -5380,13 +5382,17 @@ async function renderDiagnostics() {
     el('div', { class: 'section-title' }, 'System health'),
     el('h3', {}, 'Device telemetry'),
     el('p', { class: 'muted small', style: 'margin: 0 0 8px' },
-      'Collected only while this Diagnostics sub-tab is visible. Polling stops when you leave the tab or hide the page, so the device is not sampled in the background.'),
+      'Collected only while this Diagnostics sub-tab is visible. Polling stops when you leave the tab or hide the page, so the device is not sampled in the background. Recommended refresh: 5 s (auto while in focus).'),
     el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'Uptime'), el('span', { id: 'sys-uptime', class: 'clock-value' }, '--')),
     el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'Reset reason'), el('span', { id: 'sys-reset', class: 'clock-value' }, '--')),
     el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'CPU'), el('span', { id: 'sys-cpu', class: 'clock-value' }, '--')),
     el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'Temperature'), el('span', { id: 'sys-temp', class: 'clock-value' }, '--')),
     el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'Heap / PSRAM'), el('span', { id: 'sys-heap', class: 'clock-value' }, '--')),
+    el('div', { class: 'progress-bar', style: 'margin:4px 0 8px' },
+      el('div', { id: 'sys-heap-bar', class: 'progress-fill', style: 'width:0%' })),
     el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'Storage'), el('span', { id: 'sys-storage', class: 'clock-value' }, '--')),
+    el('div', { class: 'progress-bar', style: 'margin:4px 0 8px' },
+      el('div', { id: 'sys-storage-bar', class: 'progress-fill', style: 'width:0%' })),
     el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'Flash writes'), el('span', { id: 'sys-flash', class: 'clock-value' }, '--')),
     el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'Display gate'), el('span', { id: 'sys-display', class: 'clock-value' }, '--')),
     el('div', { class: 'row-actions', style: 'margin-top:8px' },
@@ -5864,14 +5870,26 @@ function updateSystemHealth(d) {
   setSystemText('sys-cpu',
     `${c.mhz ?? '--'} MHz · ${c.cores ?? '--'} cores · load ${load === null ? 'n/a' : load.toFixed(0) + '%'}`);
   const h = d.heap || {};
+  const heapTotal = Number(h.total || 0);
+  const heapFree = Number(h.free || 0);
+  const heapUsedPct = heapTotal > 0 ? ((heapTotal - heapFree) / heapTotal * 100) : 0;
   setSystemText('sys-heap',
-    `${formatBytes(h.free)} free · min ${formatBytes(h.min_free)} · PSRAM ${formatBytes(h.psram_free)} / min ${formatBytes(h.psram_min_free)}`);
+    `${formatBytes(h.free)} free (${(100 - heapUsedPct).toFixed(0)}% free) · min ${formatBytes(h.min_free)} · ` +
+    `PSRAM ${formatBytes(h.psram_free)} free (${h.psram_total ? ((1 - Number(h.psram_free) / Number(h.psram_total)) * 100).toFixed(0) : '--'}% used) / ${formatBytes(h.psram_total)} total`);
+  const heapBar = document.getElementById('sys-heap-bar');
+  if (heapBar) heapBar.style.width = Math.max(0, Math.min(100, heapUsedPct)).toFixed(1) + '%';
   setSystemText('sys-temp',
     (d.temp_c === null || d.temp_c === undefined) ? 'unavailable'
     : `${Number(d.temp_c).toFixed(1)} °C (die)`);
   const s = d.storage || {};
+  const storageTotal = Number(s.total || 0);
+  const storageUsed = Number(s.used || 0);
+  const storageFree = Number(s.free || 0);
+  const storageUsedPct = storageTotal > 0 ? (storageUsed / storageTotal * 100) : 0;
   setSystemText('sys-storage',
-    `${formatBytes(s.total)} total · ${formatBytes(s.used)} used · ${formatBytes(s.free)} free`);
+    `${formatBytes(s.total)} total · ${formatBytes(s.used)} used (${storageUsedPct.toFixed(0)}%) · ${formatBytes(s.free)} free (${(100 - storageUsedPct).toFixed(0)}%)`);
+  const storageBar = document.getElementById('sys-storage-bar');
+  if (storageBar) storageBar.style.width = Math.max(0, Math.min(100, storageUsedPct)).toFixed(1) + '%';
   const lastWrite = Number(s.last_write_ms || 0);
   setSystemText('sys-flash',
     `${s.write_ops ?? 0} writes · ${formatBytes(s.write_bytes)} · last pause ${s.last_pause_ms ?? 0} ms` +

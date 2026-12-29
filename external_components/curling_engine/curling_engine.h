@@ -246,7 +246,9 @@ class CurlingEngineComponent : public Component {
   void check_heap();
 public:
   size_t free_heap() const { return esp_get_free_heap_size(); }
+  size_t total_heap() const { return heap_caps_get_total_size(MALLOC_CAP_8BIT); }
   size_t free_psram() const { return heap_caps_get_free_size(MALLOC_CAP_SPIRAM); }
+  size_t total_psram() const { return heap_caps_get_total_size(MALLOC_CAP_SPIRAM); }
   size_t min_free_heap() const { return min_free_heap_; }
   size_t min_free_psram() const { return min_free_psram_; }
 
