@@ -42,11 +42,11 @@ config:
     # countdown - Subsection for controlling countdown timer displayed in middle of screen
     countdown:
         # font_size_4_digits - Timer font size when it's below an hour remaining
-        #                      Good starting value for 1080p/HD screen is 992, for 1440p/QHD is 1408 (use integer multiples of 16 for best results)
-        font_size_4_digits: 992
-        # font_size_5_digits - Timer font size When it's an hour or more remaining 
-        #                      Good starting value for 1080p/HD screen is 816, for 1440p/QHD is 1088 (use integer multiples of 16 for best results)
-        font_size_5_digits: 816
+        #                      (device pixels; firmware bakes one 340px size)
+        font_size_4_digits: 340
+        # font_size_5_digits - Timer font size When it's an hour or more remaining
+        #                      (same 340px size — one size for both digit counts)
+        font_size_5_digits: 340
         # color - Color of countdown timer digits displayed depending on moment
         #         Names which can be used listed here: https://www.pygame.org/docs/ref/color_list.html
         color:

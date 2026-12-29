@@ -301,7 +301,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.285-webui
+      ref: v2026.12.286-webui
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -389,49 +389,30 @@ font:
     size: 85
     bpp: 8
     glyphsets: [GF_Latin_Kernel]
-  # ── Countdown 1: 450px (proportional or monospace) ──
+  # ── Countdown: single 340px size (fits both 4- and 5-digit values) ──
+  # One size per style keeps the countdown consistent and lets the
+  # monospace fonts fit the widest "999:59" string within 1280px.
+  # All fonts are bpp:8 for smooth rasterization.
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
-    id: font_cnt4_lato_reg
-    size: 450
+    id: font_cnt_lato_reg
+    size: 340
     bpp: 8
     glyphs: ["0123456789", ":"]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
-    id: font_cnt4_lato_bold
-    size: 450
+    id: font_cnt_lato_bold
+    size: 340
     bpp: 8
     glyphs: ["0123456789", ":"]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf"
-    id: font_cnt4_mono
-    size: 450
+    id: font_cnt_mono
+    size: 340
     bpp: 8
     glyphs: ["0123456789", ":"]
   # Source Code Pro — excellent tabular digits, recommended monospace alternative.
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcecodepro/SourceCodePro%5Bwght%5D.ttf"
-    id: font_cnt4_source_code_pro
-    size: 450
-    bpp: 4
-    glyphs: ["0123456789", ":"]
-  # ── Countdown 2: 370px (proportional or monospace) ──
-  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
-    id: font_cnt5_lato_reg
-    size: 370
+    id: font_cnt_source_code_pro
+    size: 340
     bpp: 8
-    glyphs: ["0123456789", ":"]
-  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
-    id: font_cnt5_lato_bold
-    size: 370
-    bpp: 8
-    glyphs: ["0123456789", ":"]
-  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf"
-    id: font_cnt5_mono
-    size: 370
-    bpp: 8
-    glyphs: ["0123456789", ":"]
-  # Source Code Pro — excellent tabular digits, recommended monospace alternative.
-  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcecodepro/SourceCodePro%5Bwght%5D.ttf"
-    id: font_cnt5_source_code_pro
-    size: 370
-    bpp: 4
     glyphs: ["0123456789", ":"]
   # ── Footer (proportional or monospace) ──
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
@@ -448,12 +429,6 @@ font:
     id: font_footer_mono
     size: 52
     bpp: 8
-    glyphsets: [GF_Latin_Kernel]
-  # Source Code Pro — excellent tabular digits, recommended monospace alternative.
-  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcecodepro/SourceCodePro%5Bwght%5D.ttf"
-    id: font_footer_source_code_pro
-    size: 52
-    bpp: 4
     glyphsets: [GF_Latin_Kernel]
 
 # Latest display snapshot from CurlingEngineComponent::display_snapshot()
@@ -978,7 +953,7 @@ lvgl:
         id: lbl_cnt4
         align: CENTER
         y: 0
-        text_font: font_cnt4_lato_bold
+        text_font: font_cnt_lato_bold
         long_mode: CLIP
         recolor: true
         text: ""
@@ -986,7 +961,7 @@ lvgl:
         id: lbl_cnt5
         align: CENTER
         y: 0
-        text_font: font_cnt5_lato_bold
+        text_font: font_cnt_lato_bold
         long_mode: CLIP
         recolor: true
         text: ""
@@ -1484,19 +1459,16 @@ interval:
           int ff = id(engine)->get_font_footer();
           const lv_font_t *header_f = (fh == 1) ? id(font_header_lato_bold)->get_lv_font() : id(font_header_lato_reg)->get_lv_font();
           const lv_font_t *pace_f   = (fp == 1) ? id(font_pace_lato_bold)->get_lv_font() : id(font_pace_lato_reg)->get_lv_font();
-          const lv_font_t *cnt4_f   = (fc == 1) ? id(font_cnt4_lato_bold)->get_lv_font()
-                          : (fc == 2 ? id(font_cnt4_mono)->get_lv_font()
-                          : (fc == 3 ? id(font_cnt4_source_code_pro)->get_lv_font() : id(font_cnt4_lato_reg)->get_lv_font()));
-          const lv_font_t *cnt5_f   = (fc == 1) ? id(font_cnt5_lato_bold)->get_lv_font()
-                          : (fc == 2 ? id(font_cnt5_mono)->get_lv_font()
-                          : (fc == 3 ? id(font_cnt5_source_code_pro)->get_lv_font() : id(font_cnt5_lato_reg)->get_lv_font()));
+          const lv_font_t *cnt_f   = (fc == 1) ? id(font_cnt_lato_bold)->get_lv_font()
+                          : (fc == 2 ? id(font_cnt_mono)->get_lv_font()
+                          : (fc == 3 ? id(font_cnt_source_code_pro)->get_lv_font() : id(font_cnt_lato_reg)->get_lv_font()));
           const lv_font_t *footer_f = (ff == 1) ? id(font_footer_lato_bold)->get_lv_font()
-                          : (ff == 2 ? id(font_footer_mono)->get_lv_font()
-                          : (ff == 3 ? id(font_footer_source_code_pro)->get_lv_font() : id(font_footer_lato_reg)->get_lv_font()));
+                          : (ff == 2 || ff == 3 ? id(font_footer_mono)->get_lv_font()
+                          : id(font_footer_lato_reg)->get_lv_font());
           lv_obj_set_style_text_font(id(lbl_header), header_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_status), header_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(lbl_cnt4), cnt4_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(lbl_cnt5), cnt5_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(lbl_cnt4), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(lbl_cnt5), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_pace), pace_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           // Footer date / game name / clock all use the SAME footer font and
           // the SAME y offset so they stay vertically aligned on LVGL.

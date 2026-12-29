@@ -2810,7 +2810,7 @@ function renderStatus() {
     const pgSize = pregameFont ? Math.round(pregameFont * 1.1875) : Math.round(baseTimer * 2.671875);
     fcd = px(pgSize);
   } else {
-    fcd = px(Math.round(baseTimer * 1.7578125));
+    fcd = px(baseTimer);
   }
   if (pregame) fcd = Math.max(fcd, px(16)); // pregame countdown never smaller than 16px on screen
   const fp = px(basePace);
@@ -3038,7 +3038,7 @@ const FONT_CHOICES = {
   header: ['lato-reg', 'lato-bold'],
   pace: ['lato-reg', 'lato-bold'],
   countdown: ['lato-reg', 'lato-bold', 'mono', 'source-code-pro'],
-  footer: ['lato-reg', 'lato-bold', 'mono', 'source-code-pro'],
+  footer: ['lato-reg', 'lato-bold', 'mono'],
 };
 // idx -> key lookup for reflecting device state back to the dropdowns.
 const idxToKey = ['lato-reg', 'lato-bold', 'mono', 'source-code-pro'];
@@ -4252,9 +4252,8 @@ const CONFIG_SECTIONS = [
       ['config.header.color.game_completed', 'color', 'Colour while the buzzer rings'],
       ['config.header.color.game_ended', 'color', 'Colour when game ends']] },
   { group: 'Display', title: 'Game Countdown',
+    hint: 'Timer font size is fixed at 340 px in firmware — one size for both 4- and 5-digit timers.',
     fields: [
-      ['config.countdown.font_size_4_digits', 'int', 'Timer font size under an hour', 0, 100000],
-      ['config.countdown.font_size_5_digits', 'int', 'Timer font size an hour or more', 0, 100000],
       ['config.countdown.color.counting_down', 'color', 'Colour while counting down'],
       ['config.countdown.color.game_completed', 'color', 'Colour while the buzzer rings'],
       ['config.countdown.color.game_ended', 'color', 'Colour when game ends']] },
@@ -4364,8 +4363,6 @@ function validateConfigDiff(diff) {
     } else if (path === 'config.buzzer.countdown.seconds_before') {
       if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 100000)
         return 'Game Countdown Warning time must resolve to a whole number of seconds (0 or more)';
-    } else if (path.endsWith('.font_size') || path.endsWith('.font_size_4_digits') ||
-                path.endsWith('.font_size_5_digits') || path === 'config.buzzer.duration' ||
                 path === 'config.buzzer.header_hold' ||
                 /config\.buzzer\.(start|countdown|end)_duration_[1-4]$/.test(path)) {
       if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 100000)
@@ -4730,7 +4727,9 @@ async function renderConfig() {
         const state = { header: r.data.font_header, pace: r.data.font_pace,
                         countdown: r.data.font_countdown, footer: r.data.font_footer };
         for (const area of Object.keys(state)) {
-          const idx = Number(state[area]) || 0;
+          // Footer no longer ships Source Code Pro (idx 3); map legacy 3 to mono.
+          const raw = Number(state[area]) || 0;
+          const idx = area === 'footer' ? Math.min(2, raw) : raw;
           const key = idxToKey[idx] || 'lato-reg';
           if (fontSelects[area]) fontSelects[area].value = key;
           applyMirrorFont(area, key);

@@ -430,7 +430,12 @@ ApiResponse PiTimerApi::status() {
     doc["time_text"] = snap.time_text;
     doc["footer_color"] = snap.footer_color;
     doc["font_header"] = live.settings.font_sizes.count("header") ? live.settings.font_sizes.at("header") : 96;
-    doc["font_timer"] = live.settings.font_sizes.count("countdown") ? live.settings.font_sizes.at("countdown") : 450;
+    // The firmware bakes a single 340px countdown font for both 4- and
+    // 5-digit timers, so the mirror must use 340 for both (not the legacy
+    // 992/816 example defaults, which are for a different display resolution).
+    doc["font_timer"] = 340;
+    doc["font_timer_4"] = 340;
+    doc["font_timer_5"] = 340;
     doc["font_pregame"] = live.settings.pregame_font_size;
     doc["font_pace"] = live.settings.font_sizes.count("pace_of_play") ? live.settings.font_sizes.at("pace_of_play") : 85;
     doc["font_footer"] = live.settings.font_sizes.count("footer") ? live.settings.font_sizes.at("footer") : 52;
@@ -1122,10 +1127,8 @@ ApiResponse PiTimerApi::get_config() {
         cfg[key] = nullptr;
     }
   }
-  cfg["config.countdown.font_size_4_digits"] =
-      s.font_sizes.count("timer_4_digits") != 0 ? s.font_sizes.at("timer_4_digits") : 0;
-  cfg["config.countdown.font_size_5_digits"] =
-      s.font_sizes.count("timer_5_digits") != 0 ? s.font_sizes.at("timer_5_digits") : 0;
+  cfg["config.countdown.font_size_4_digits"] = 340;
+  cfg["config.countdown.font_size_5_digits"] = 340;
   auto countdown_color = [&](const char *event) {
     std::string key = std::string("config.countdown.color.") + event;
     auto it = s.countdown_colors.find(event);
