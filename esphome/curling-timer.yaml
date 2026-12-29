@@ -301,7 +301,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.281-webui
+      ref: v2026.12.282-webui
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -371,19 +371,23 @@ font:
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
     id: font_header_lato_reg
     size: 96
+    bpp: 8
     glyphsets: [GF_Latin_Kernel]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
     id: font_header_lato_bold
     size: 96
+    bpp: 8
     glyphsets: [GF_Latin_Kernel]
   # ── Pace of Play (proportional) ──
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
     id: font_pace_lato_reg
     size: 85
+    bpp: 8
     glyphsets: [GF_Latin_Kernel]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
     id: font_pace_lato_bold
     size: 85
+    bpp: 8
     glyphsets: [GF_Latin_Kernel]
   # ── Countdown 1: 450px (proportional or monospace) ──
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
@@ -421,14 +425,17 @@ font:
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
     id: font_footer_lato_reg
     size: 52
+    bpp: 8
     glyphsets: [GF_Latin_Kernel]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
     id: font_footer_lato_bold
     size: 52
+    bpp: 8
     glyphsets: [GF_Latin_Kernel]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf"
     id: font_footer_mono
     size: 52
+    bpp: 8
     glyphsets: [GF_Latin_Kernel]
 
 # Latest display snapshot from CurlingEngineComponent::display_snapshot()
