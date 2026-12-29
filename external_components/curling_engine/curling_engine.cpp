@@ -1132,7 +1132,6 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
     }
     return false;
     }
-    }
   }
   // Qualified: the member bell_tick() would otherwise hide the free function.
   bool fired;
