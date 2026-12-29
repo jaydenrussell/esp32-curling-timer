@@ -799,13 +799,12 @@ void CurlingEngineComponent::setup() {
      if (this->store_->read(&text, &version, &err_msg) == StoreStatus::OK) {
        PiTimerSettings settings;
        if (settings.parse_settings_text(text, SETTINGS_BASENAME, &err_msg)) {
-         if (logger::global_logger != nullptr) {
+         if (logger::global_logger != nullptr)
            logger::global_logger->set_log_level(settings.log_level);
-           this->font_header_ = settings.font_header;
-           this->font_pace_ = settings.font_pace;
-           this->font_countdown_ = settings.font_countdown;
-           this->font_footer_ = settings.font_footer;
-         }
+         this->font_header_ = settings.font_header;
+         this->font_pace_ = settings.font_pace;
+         this->font_countdown_ = settings.font_countdown;
+         this->font_footer_ = settings.font_footer;
        } else {
          ESP_LOGW(TAG, "Existing settings file does not validate: %s", err_msg.c_str());
       }
