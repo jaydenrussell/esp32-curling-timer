@@ -1583,7 +1583,9 @@ ApiResponse PiTimerApi::post_leagues(JsonObjectConst data) {
     for (JsonVariantConst item : arr) {
     if (!item.is<JsonObjectConst>())
       return error_json(400, "league must be an object");
-    const char *name = item["name"].as<const char *>();
+    if (!item["name"].isNull() && !item["name"].is<const char *>())
+      return error_json(400, "'name' must be a single line of text");
+    const char *name = item["name"].is<const char *>() ? item["name"].as<const char *>() : nullptr;
     yaml += "  - name: " + curling_engine::yaml_quote(name ? name : "") + "\n";
     if (!item["game_duration_minutes"].is<int>())
       return error_json(400, "'game_duration_minutes' must be a whole number");
@@ -1591,7 +1593,9 @@ ApiResponse PiTimerApi::post_leagues(JsonObjectConst data) {
     if (!item["pregame_countdown_seconds"].is<int>())
       return error_json(400, "'pregame_countdown_seconds' must be a whole number");
     yaml += "    pregame_countdown_seconds: " + std::to_string(item["pregame_countdown_seconds"].as<int>()) + "\n";
-    const char *ht = item["header_text"].as<const char *>();
+    if (!item["header_text"].isNull() && !item["header_text"].is<const char *>())
+      return error_json(400, "'header_text' must be a single line of text");
+    const char *ht = item["header_text"].is<const char *>() ? item["header_text"].as<const char *>() : nullptr;
     yaml += "    header_text: " + curling_engine::yaml_quote(ht ? ht : "") + "\n";
     yaml += "    pace_enabled: " + std::string(item["pace_enabled"].as<bool>() ? "true" : "false") + "\n";
     const int countdown_seconds =
