@@ -2064,13 +2064,14 @@ ApiResponse PiTimerApi::setup_password(JsonObjectConst data) {
   // Clear the factory reset flag so normal auth resumes on next boot.
   this->editor_->clear_factory_reset_flag();
   // Reboot so the new password takes effect and setup mode exits.
-#ifdef ESP_PLATFORM
-  esp_restart();
-#endif
   JsonDocument doc;
   doc["ok"] = true;
   doc["message"] = "password set — rebooting into normal mode";
-  return from_document(doc);
+  ApiResponse resp = from_document(doc);
+#ifdef ESP_PLATFORM
+  esp_restart();  // never returns on device; response is best-effort
+#endif
+  return resp;
 }
 
 ApiResponse PiTimerApi::setup_status() {
