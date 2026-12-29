@@ -5987,7 +5987,10 @@ function startPolling() {
       // When a countdown is actively running on the display, poll less
       // frequently to reduce load on the device and keep the display on time.
       const displayActive = !!(state.status && state.status.enabled && state.status.current);
-      const baseInterval = displayActive ? 5000 : 3000;
+      // When the tab is in focus, poll more frequently for accurate
+      // verification: 2s when idle, 3s during active countdown (still
+      // reduced from 5s to keep the device responsive).
+      const baseInterval = displayActive ? 3000 : 2000;
       const before = state.lastUpdated;
       await loadStatus();
       if (state.lastUpdated && state.lastUpdated > before) {
