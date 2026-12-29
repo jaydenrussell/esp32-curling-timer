@@ -67,8 +67,10 @@ esp32:
       # during flash ops so the display stays solid. Permanent fix.
       CONFIG_SPIRAM_XIP_FROM_PSRAM: y
       # L2 cache tuning recommended by ESP-IDF for P4 display performance.
+      # NOTE: keep cache line at 64B (default) to match LVGL's draw buffer
+      # alignment requirement (CONFIG_LV_DRAW_BUF_ALIGN). Changing to 128B
+      # breaks the LVGL PPA draw path.
       CONFIG_CACHE_L2_CACHE_256KB: y
-      CONFIG_CACHE_L2_CACHE_LINE_128B: y
       # Persist crash diagnostics to flash for post-mortem analysis.
       CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH: y
       CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF: y
