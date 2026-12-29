@@ -301,7 +301,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.273-webui
+      ref: v2026.12.274-webui
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -384,6 +384,20 @@ font:
     glyphsets: [GF_Latin_Kernel]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
     id: font_footer
+    size: 52
+    glyphsets: [GF_Latin_Kernel]
+  # Monospace fonts (tabular digits) for countdown and footer clock so
+  # changing numbers do not shift horizontally.
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf"
+    id: font_timer_4_mono
+    size: 450
+    glyphs: ["0123456789", ":"]
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf"
+    id: font_timer_5_mono
+    size: 370
+    glyphs: ["0123456789", ":"]
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf"
+    id: font_footer_mono
     size: 52
     glyphsets: [GF_Latin_Kernel]
 
@@ -1387,10 +1401,12 @@ interval:
       - lambda: |-
           // Re-apply display font based on font_mode setting so the web UI
           // can switch the HDMI/LVGL font at runtime without reflashing.
-          int mode = id(engine)->get_font_mode();
-          const lv_font_t *f = id(font_header)->get_lv_font();
-          header_f = f; timer4_f = f; timer5_f = f; pace_f = f; footer_f = f;
-          }
+          const lv_font_t *header_f = id(font_header)->get_lv_font();
+          const lv_font_t *timer4_f = id(font_timer_4_mono)->get_lv_font();
+          const lv_font_t *timer5_f = id(font_timer_5_mono)->get_lv_font();
+          const lv_font_t *pace_f = id(font_pace)->get_lv_font();
+          const lv_font_t *footer_f = id(font_footer)->get_lv_font();
+          const lv_font_t *footer_mono_f = id(font_footer_mono)->get_lv_font();
           lv_obj_set_style_text_font(id(lbl_header), header_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_cnt4), timer4_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_cnt5), timer5_f, LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -1398,7 +1414,7 @@ interval:
           lv_obj_set_style_text_font(id(lbl_status), header_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_game), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_date), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(lbl_time), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(lbl_time), footer_mono_f, LV_PART_MAIN | LV_STATE_DEFAULT);
 
   - interval: 5s
     then:
