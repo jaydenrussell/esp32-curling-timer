@@ -899,6 +899,16 @@ bool CurlingEngineComponent::read_parsed(PiTimerSettings *settings, std::string 
       *err = "settings store not ready";
     return false;
   }
+  // Generation check: if the settings file hasn't been written since we last
+  // cached it, skip flash I/O (read + CRC32 + SHA-256) entirely. This is the
+  // common case on the 1 Hz / 100 ms ticks when idle.
+  const uint64_t gen = this->store_->generation();
+  if (cached_settings_valid_ && gen == cached_settings_generation_) {
+    if (settings != nullptr) *settings = cached_settings_;
+    if (text != nullptr) *text = cached_settings_text_;
+    if (version != nullptr) *version = cached_settings_version_;
+    return true;
+  }
   std::string local_text, local_version;
   if (this->store_->read(&local_text, &local_version, err) != StoreStatus::OK)
     return false;
@@ -918,6 +928,7 @@ bool CurlingEngineComponent::read_parsed(PiTimerSettings *settings, std::string 
   cached_settings_ = std::move(parsed);
   cached_settings_text_ = local_text;
   cached_settings_version_ = local_version;
+  cached_settings_generation_ = gen;
   cached_settings_valid_ = true;
   if (settings != nullptr) *settings = cached_settings_;
   if (text != nullptr) *text = cached_settings_text_;

@@ -218,6 +218,7 @@ class CurlingEngineComponent : public Component {
   // 1 Hz / 100 ms tick when the file hasn't changed. Major idle CPU saver.
   std::string cached_settings_text_;
   std::string cached_settings_version_;
+  uint64_t cached_settings_generation_{0};  // 0 = never read; matches SettingsStore::generation_
   PiTimerSettings cached_settings_;
   bool cached_settings_valid_{false};
   std::set<std::string> fired_keys_;
@@ -280,6 +281,13 @@ public:
   uint64_t fs_last_write_bytes() const { return g_fs_last_write_bytes.load(); }
   bool display_paused() const { return g_display_paused.load(); }
 #endif
+
+  // Returns the SettingsStore generation counter. Callers compare against a
+  // previously observed value to detect whether the settings file changed
+  // without doing a flash read. Safe to call when store_ is null (returns 0).
+  uint64_t settings_generation() const {
+    return store_ ? store_->generation() : 0;
+  }
 
   int get_font_header() const { return font_header_; }
   void set_font_header(int v) { font_header_ = v; }

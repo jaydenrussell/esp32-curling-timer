@@ -86,6 +86,14 @@ class SettingsStore {
   // editor surfaces this so a failed backup can never pass silently: the
   // settings still save (the backup is best-effort), but the operator must be
   // told that no restore point exists for that change.
+  // Monotonic generation counter: incremented every time the settings file
+  // is successfully written. Readers can compare against a previously observed
+  // value to skip re-reading the file when nothing changed — avoiding flash
+  // I/O, CRC32 and SHA-256 on every 1 Hz tick when idle.
+  uint64_t generation() const {
+    std::lock_guard<std::mutex> guard(lock_);
+    return generation_;
+  }
   bool last_backup_ok() const {
     std::lock_guard<std::mutex> guard(lock_);
     return last_backup_ok_;
@@ -134,6 +142,9 @@ class SettingsStore {
   bool last_backup_ok_ = true;  // no failed backup yet
   bool last_backup_attempted_ = false;
   std::string last_backup_error_;
+  // Incremented on every successful settings file write. Starts at 0; the
+  // first save bumps it to 1 so a cached generation of 0 means "never saved".
+  uint64_t generation_ = 0;
   mutable std::mutex lock_;
 
   bool ensure_backup_dir(std::string *err);

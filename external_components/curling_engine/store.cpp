@@ -416,6 +416,9 @@ StoreStatus SettingsStore::save_locked(const std::string &text,
     }
   }
   *new_version = file_version(text);
+  // Bump the generation so readers know the file changed; next read_parsed()
+  // will re-fetch instead of serving the cached parsed settings.
+  ++generation_;
   return StoreStatus::OK;
 }
 
