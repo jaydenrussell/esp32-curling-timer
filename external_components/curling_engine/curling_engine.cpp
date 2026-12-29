@@ -139,9 +139,10 @@ bool CurlingEngineComponent::sync_ntp_and_rtc(int timeout_ms, bool *rtc_written)
     const int mi = now.minute;
     const int s = now.second;
     rtc_ok = set_rtc_datetime(y, mo, d, h, mi, s);
-    // The PCF8563 I2C write via the PaHub needs a moment to settle; assume
-    // ~2 seconds before the register holds and the bus is quiet again.
-    vTaskDelay(pdMS_TO_TICKS(2000));
+    // The PCF8563 I2C write via the PaHub needs a moment to settle. 100 ms
+    // is sufficient for the register to latch; the previous 2 s delay added
+    // a systematic 1-2 s offset to every sync.
+    vTaskDelay(pdMS_TO_TICKS(100));
     if (rtc_ok) {
       if (rtc_written != nullptr)
         *rtc_written = true;
@@ -1014,6 +1015,17 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
   std::string date_iso;
   if (!this->local_now(&weekday_mon0, &seconds_of_day, &date_iso))
     return false;
+  // Periodic NTP->RTC sync every 4 hours to correct RTC drift. The PCF8563
+  // crystal can drift ~9 s/day; syncing every 4 h keeps the error under ~1.5 s.
+  if (this->addon_detected.rtc && this->time_ != nullptr && this->time_->now().is_valid()) {
+    const int64_t now_ts = this->time_->now().timestamp;
+    if (this->ntp_last_sync_ == 0 || (now_ts - this->ntp_last_sync_) >= 4 * 3600) {
+      bool rtc_written = false;
+      if (this->sync_ntp_and_rtc(5000, &rtc_written)) {
+        ESP_LOGI(TAG, "periodic ntp+rtc sync: %s", rtc_written ? "RTC updated" : "NTP ok, no RTC");
+      }
+    }
+  }
   PiTimerSettings settings;
   std::string err;
   if (!this->read_parsed(&settings, nullptr, nullptr, &err))
