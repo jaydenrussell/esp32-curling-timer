@@ -441,10 +441,6 @@ globals:
   - id: g_snap
     type: ::esphome::curling_engine::DisplaySnapshot
     restore_value: no
-  - id: pregame_blink_on
-    type: bool
-    restore_value: no
-    initial_value: "true"
   # Last-pushed text for throttling LVGL label updates (only push when changed).
   - id: last_header_text
     type: std::string
@@ -1180,7 +1176,6 @@ interval:
           ::esphome::curling_engine::DisplaySnapshot snap;
           eng->display_snapshot(&snap);
           id(g_snap) = snap;
-          id(pregame_blink_on) = !id(pregame_blink_on);
       - lambda: |-
           if (esphome::curling_engine::g_display_paused.load()) return;
           auto &s = id(g_snap);
