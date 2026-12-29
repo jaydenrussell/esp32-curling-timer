@@ -214,6 +214,12 @@ class CurlingEngineComponent : public Component {
   bool ready_{false};
   int32_t wl_handle_{-1};  // wl_handle_t; FAT mount handle for unmount
   uint32_t last_error_log_ms_{0};  // throttle for repeated snapshot errors
+  // Settings cache: avoids re-reading + re-parsing pitimer_settings.yml on every
+  // 1 Hz / 100 ms tick when the file hasn't changed. Major idle CPU saver.
+  std::string cached_settings_text_;
+  std::string cached_settings_version_;
+  PiTimerSettings cached_settings_;
+  bool cached_settings_valid_{false};
   std::set<std::string> fired_keys_;
   std::string test_relay_event_;
   bool test_relay_pending_{false};  // bell events already rung this game
@@ -226,6 +232,10 @@ class CurlingEngineComponent : public Component {
   int32_t ntp_drift_ms_{0};
   bool ntp_ok_{false};
   std::string ntp_server_{};
+  // Rate limit for bell_tick: normal bell checks are second-granularity
+  // (game start, countdown warning, buzzer). The YAML drives this at 100 ms,
+  // but we only do the full settings read + check once per second when idle.
+  int64_t last_bell_check_ms_{0};
 
   // Heap monitoring for idle flicker / LVGL slowdown debug.
   size_t min_free_heap_{SIZE_MAX};
