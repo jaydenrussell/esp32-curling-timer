@@ -139,10 +139,8 @@ bool CurlingEngineComponent::sync_ntp_and_rtc(int timeout_ms, bool *rtc_written)
     const int mi = now.minute;
     const int s = now.second;
     rtc_ok = set_rtc_datetime(y, mo, d, h, mi, s);
-    // The PCF8563 I2C write via the PaHub needs a moment to settle. 100 ms
-    // is sufficient for the register to latch; the previous 2 s delay added
-    // a systematic 1-2 s offset to every sync.
-    vTaskDelay(pdMS_TO_TICKS(100));
+    // PCF8563 I2C write is synchronous - no delay needed after set_rtc_datetime.
+    // Removing the delay eliminates the systematic offset and speeds up sync.
     if (rtc_ok) {
       if (rtc_written != nullptr)
         *rtc_written = true;

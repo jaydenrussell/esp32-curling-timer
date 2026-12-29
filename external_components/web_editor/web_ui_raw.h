@@ -5510,14 +5510,20 @@ async function renderDiagnostics() {
           'Enable the pushbutton add-on in Settings → Add-ons and set the GPIO, then Save & apply.'));
   // Live-update the state pill while this card is on screen (self-cleaning).
   // Uses recursive setTimeout so polls never stack — one /api/status at a time.
+  // Only poll when the pushbutton add-on is actually enabled - avoids
+  // hammering /api/status when the feature is off (e.g. during disable).
   if (window.__manualBtnPoll) { clearTimeout(window.__manualBtnPoll); window.__manualBtnPoll = null; }
+  if (!mtEnabled) return;
   let manualBtnTimer = null;
+  let manualBtnFailures = 0;
   function manualBtnPoll() {
     manualBtnTimer = setTimeout(async () => {
       const pill = document.getElementById('manual-btn-state');
       if (!pill) return;
-      const r = await api('/api/status').catch(() => null);
+      let r = null;
+      try { r = await api('/api/status'); } catch (e) { r = null; }
       if (r && r.ok && r.data) {
+        manualBtnFailures = 0;
         const p = !!r.data.manual_button;
         if (p && !mtState.prev) { mtState.count++; mtState.last = Date.now(); }
         mtState.prev = p;
@@ -5525,14 +5531,20 @@ async function renderDiagnostics() {
         pill.className = 'pill ' + (p ? 'ok' : '');
         const cnt = document.getElementById('manual-btn-count');
         if (cnt) cnt.textContent = mtState.count
-          ? `${mtState.count} press${mtState.count === 1 ? '' : 'es'} detected · last ${new Date(mtState.last).toLocaleTimeString()}`
-          : 'No presses detected yet — press the button';
+          ? (mtState.count + ' press' + (mtState.count === 1 ? '' : 'es') + ' detected \u00b7 last ' + new Date(mtState.last).toLocaleTimeString())
+          : 'No presses detected yet \u2014 press the button';
+        manualBtnPoll();
+      } else {
+        manualBtnFailures++;
+        const delay = Math.min(1000 * Math.pow(2, manualBtnFailures), 10000);
+        manualBtnTimer = setTimeout(manualBtnPoll, delay);
+        window.__manualBtnPoll = manualBtnTimer;
       }
-      manualBtnPoll();
     }, 1000);
   }
   manualBtnPoll();
   window.__manualBtnPoll = manualBtnTimer;
+
 
   // ---- Factory reset (Settings) ----
   const frForm = el('form', { id: 'fr-form', novalidate: true },
