@@ -305,7 +305,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.287-webui
+      ref: v2026.12.288-webui
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -1192,11 +1192,21 @@ interval:
           else if (hex == "red") hex = "#FF0000";
           else if (hex == "green") hex = "#00FF00";
           else if (hex == "blue") hex = "#0000FF";
+          // Only re-apply when the value actually changes. Setting the same
+          // background style every tick marks the whole screen dirty and forces
+          // a full 1280x720 redraw + full-frame HDMI push every second, which
+          // is what produced the periodic blue/no-signal flash. The countdown
+          // text changes on its own and still triggers its normal partial
+          // redraw; the background only needs updating when the setting changes.
+          static std::string last_bg_hex;
+          if (hex == last_bg_hex) return;
+          last_bg_hex = hex;
           if (hex.size() == 7 && hex[0] == '#') {
             uint32_t c = std::stoul(hex.substr(1), nullptr, 16);
             lv_color_t color = lv_color_hex(c);
             lv_obj_set_style_bg_color(lv_screen_active(), color, 0);
             lv_obj_set_style_bg_opa(lv_screen_active(), LV_OPA_COVER, 0);
+            ESP_LOGI("curling_tick", "screen background -> %s", hex.c_str());
           }
       - lambda: |-
           if (esphome::curling_engine::g_display_paused.load()) return;
@@ -1213,7 +1223,11 @@ interval:
       - lambda: |-
           if (esphome::curling_engine::g_display_paused.load()) return;
           int y = id(g_snap).show_pace ? -75 : -45;
-          lv_obj_set_y(id(lbl_cnt4), y);
+          static int last_y4 = INT_MIN;
+          if (y != last_y4) {
+            last_y4 = y;
+            lv_obj_set_y(id(lbl_cnt4), y);
+          }
           std::string mode = id(engine)->get_display_test_mode();
           std::string new_text;
           if (mode != "normal") new_text = std::string();
@@ -1222,11 +1236,18 @@ interval:
             if (!s.show_countdown || s.seconds_until_buzzer >= 3600) new_text = std::string();
             else new_text = ::esphome::curling_engine::recolor(s.countdown_color, s.countdown);
           }
+          static std::string last_text4;
+          if (new_text == last_text4) return;
+          last_text4 = new_text;
           lv_label_set_text(id(lbl_cnt4), new_text.c_str());
       - lambda: |-
           if (esphome::curling_engine::g_display_paused.load()) return;
           int y = id(g_snap).show_pace ? -75 : -45;
-          lv_obj_set_y(id(lbl_cnt5), y);
+          static int last_y5 = INT_MIN;
+          if (y != last_y5) {
+            last_y5 = y;
+            lv_obj_set_y(id(lbl_cnt5), y);
+          }
           std::string mode = id(engine)->get_display_test_mode();
           std::string new_text;
           if (mode != "normal") new_text = std::string();
@@ -1235,6 +1256,9 @@ interval:
             if (!s.show_countdown || s.seconds_until_buzzer < 3600) new_text = std::string();
             else new_text = ::esphome::curling_engine::recolor(s.countdown_color, s.countdown);
           }
+          static std::string last_text5;
+          if (new_text == last_text5) return;
+          last_text5 = new_text;
           lv_label_set_text(id(lbl_cnt5), new_text.c_str());
       - lambda: |-
           std::string mode = id(engine)->get_display_test_mode();
@@ -1332,18 +1356,30 @@ interval:
           // Hiding every band unconditionally would leave the bar blank after
           // the first tick, so visibility is derived from the role map each tick.
           auto layout_bands_visible = [&]() {
+            // Heights are set once when the bands are parented; only the
+            // visibility (derived from the role map) changes, and only when
+            // it actually does. Unconditional set_height/set_hidden every
+            // tick marked large progress-bar regions dirty every second.
+            static uint8_t last_hidden4[4] = {0xFF, 0xFF, 0xFF, 0xFF};
+            static uint8_t last_hidden3[3] = {0xFF, 0xFF, 0xFF};
             for (int i = 0; i < 4; i++) {
               if (bands[i] == nullptr) continue;
-              lv_obj_set_height(bands[i], 79);
               bool used = false;
               for (int r = 0; r < role_count; r++)
                 if (band_for_role[r] == i) { used = true; break; }
-              set_hidden(bands[i], !used);
+              uint8_t hidden = used ? 0 : 1;
+              if (last_hidden4[i] != hidden) {
+                last_hidden4[i] = hidden;
+                set_hidden(bands[i], hidden != 0);
+              }
             }
             for (int i = 0; i < 3; i++) {
               if (divs[i] == nullptr) continue;
-              lv_obj_set_height(divs[i], 79);
-              set_hidden(divs[i], i >= role_count - 1);
+              uint8_t hidden = (i >= role_count - 1) ? 1 : 0;
+              if (last_hidden3[i] != hidden) {
+                last_hidden3[i] = hidden;
+                set_hidden(divs[i], hidden != 0);
+              }
             }
           };
           layout_bands_visible();
@@ -1450,6 +1486,9 @@ interval:
             if (!s.show_date_time) new_text = std::string();
             else new_text = ::esphome::curling_engine::recolor(s.footer_color, s.time_text);
           }
+          static std::string last_time_text;
+          if (new_text == last_time_text) return;
+          last_time_text = new_text;
           lv_label_set_text(id(lbl_time), new_text.c_str());
       - lambda: |-
           // Only re-apply fonts when the web UI changed one (dirty flag).

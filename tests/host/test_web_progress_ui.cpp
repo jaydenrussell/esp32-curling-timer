@@ -339,10 +339,32 @@ TEST_CASE("HDMI progress re-shows role bands instead of hiding them unconditiona
   CHECK(yaml.find("auto layout_bands_visible") != std::string::npos);
   CHECK(yaml.find("bool used = false;") != std::string::npos);
   CHECK(yaml.find("if (band_for_role[r] == i)") != std::string::npos);
-  CHECK(yaml.find("set_hidden(bands[i], !used)") != std::string::npos);
+  // Visibility is derived from the role map but only applied when it changes,
+  // so static ticks don't mark the full-width progress regions dirty.
+  CHECK(yaml.find("last_hidden4[i]") != std::string::npos);
+  CHECK(yaml.find("set_hidden(bands[i], hidden != 0)") != std::string::npos);
   CHECK(yaml.find("set_hidden(bands[band], false)") != std::string::npos);
-  CHECK(yaml.find("set_hidden(divs[i], i >= role_count - 1)") != std::string::npos);
+  CHECK(yaml.find("last_hidden3[i]") != std::string::npos);
+  CHECK(yaml.find("set_hidden(divs[i], hidden != 0)") != std::string::npos);
   CHECK(yaml.find("lv_obj_set_pos(divs[r], starts[r] + slot_w[r] - 4, 0);") != std::string::npos);
+}
+
+TEST_CASE("1s tick avoids unconditional full-screen background refresh") {
+  const std::string yaml = strip_cr(read_file(repo_root() + "/esphome/curling-timer.yaml"));
+  REQUIRE(!yaml.empty());
+
+  // The background colour is applied from settings every tick. Without a
+  // guard, lv_obj_set_style_bg_color marks the whole 1280x720 screen dirty
+  // every second, forcing a full redraw + full-frame HDMI push and the
+  // periodic blue/no-signal flash. It must skip when the hex is unchanged.
+  CHECK(yaml.find("static std::string last_bg_hex") != std::string::npos);
+  CHECK(yaml.find("if (hex == last_bg_hex) return;") != std::string::npos);
+  CHECK(yaml.find("screen background -> %s") != std::string::npos);
+
+  // The clock label has no reason to be re-set when the text is identical
+  // (e.g. footer clock hidden); guard it too.
+  CHECK(yaml.find("static std::string last_time_text") != std::string::npos);
+  CHECK(yaml.find("if (new_text == last_time_text) return;") != std::string::npos);
 }
 
 TEST_CASE("web format inference preserves free text and Custom team size") {
