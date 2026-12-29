@@ -1071,6 +1071,9 @@ ApiResponse PiTimerApi::set_font(JsonObjectConst data) {
   if (!any)
     return error_json(400, "provide one of font_header, font_pace, font_countdown, font_footer");
 
+  // Flag the 1 Hz lambda to re-apply LVGL fonts at next tick.
+  engine_->set_font_dirty();
+
   // Persist to settings YAML so it survives reboot
   std::string new_version, err;
   const StoreStatus status = engine_->get_store()->update(

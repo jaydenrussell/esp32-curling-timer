@@ -301,7 +301,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.276-webui
+      ref: v2026.12.277-webui
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -435,6 +435,27 @@ globals:
     type: bool
     restore_value: no
     initial_value: "true"
+  # Last-pushed text for throttling LVGL label updates (only push when changed).
+  - id: last_header_text
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: last_status_text
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: last_pace_text
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: last_game_text
+    type: std::string
+    restore_value: no
+    initial_value: '""'
+  - id: last_date_text
+    type: std::string
+    restore_value: no
+    initial_value: '""'
 
 # ---------------------------------------------------------------------
 # LVGL countdown page — pitimer display.py layout at 1280x720:
@@ -1423,8 +1444,11 @@ interval:
             return ::esphome::curling_engine::recolor(
                 s.footer_color, s.time_text);
       - lambda: |-
-          // Re-apply display fonts per Display > Fonts settings so the web UI
-          // can switch the HDMI/LVGL fonts at runtime without reflashing.
+          // Only re-apply fonts when the web UI changed one (dirty flag).
+          // Avoids touching LVGL/MSPI every tick when fonts are unchanged.
+          if (!id(engine)->is_font_dirty())
+            return;
+          id(engine)->clear_font_dirty();
           int fh = id(engine)->get_font_header();
           int fp = id(engine)->get_font_pace();
           int fc = id(engine)->get_font_countdown();

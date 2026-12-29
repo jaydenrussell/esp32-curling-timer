@@ -258,6 +258,13 @@ public:
   int get_font_footer() const { return font_footer_; }
   void set_font_footer(int v) { font_footer_ = v; }
 
+  // Font reapply dirty flag: set when /api/font changes a font so the
+  // 1 Hz lambda re-applies LVGL fonts; cleared after reapply.
+  bool font_dirty_{true};
+  bool is_font_dirty() const { return font_dirty_; }
+  void set_font_dirty() { font_dirty_ = true; }
+  void clear_font_dirty() { font_dirty_ = false; }
+
 protected:
   time::RealTimeClock *rtc_time_{nullptr};   // addon RTC (SNTP fallback)
   bool rtc_enabled_{false};                  // config.addons.rtc && addon_detected.rtc
