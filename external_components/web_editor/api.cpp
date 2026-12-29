@@ -257,7 +257,7 @@ bool PiTimerApi::logged_in(const std::string &cookie) const {
   std::string session;
   if (!session_from_cookie(cookie, &session))
     return false;
-  return config_->session_valid(session, static_cast<float>(std::time(nullptr)));
+  return config_->session_valid(session, static_cast<double>(std::time(nullptr)));
 }
 
 bool PiTimerApi::now_ok(int *weekday_mon0, int *seconds_of_day, std::string *date_iso) const {
