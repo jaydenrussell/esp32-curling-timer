@@ -143,6 +143,12 @@ class SettingsStore {
 // can skip pushes during writes (avoids blue flicker on the LT8912B).
 #ifdef ESP_PLATFORM
 extern std::atomic<bool> g_display_paused;
+extern std::atomic<uint32_t> g_fs_write_ops;
+extern std::atomic<uint64_t> g_fs_write_bytes;
+extern std::atomic<uint32_t> g_fs_pause_ms_total;
+extern std::atomic<uint32_t> g_fs_last_pause_ms;
+extern std::atomic<uint32_t> g_fs_last_write_ms;
+extern std::atomic<uint64_t> g_fs_last_write_bytes;
 #endif
 
 }  // namespace curling_engine

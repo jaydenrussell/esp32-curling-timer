@@ -124,7 +124,7 @@ TEST_CASE("generated web UI header is release-stamped and browser-safe") {
   const std::string expected = replace_all(source, "{{version}}", stamped);
   CHECK(expected.find(stamped) != std::string::npos);
 
-  const std::string header = strip_cr(read_file(root + "/external_components/web_editor/web_ui.h"));
+  const std::string header = strip_cr(read_file(root + "/external_components/web_editor/web_ui_raw.h"));
   REQUIRE(!header.empty());
   const std::string open = "R\"esphome_web_ui(";
   const std::string close = ")esphome_web_ui\";";

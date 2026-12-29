@@ -2,6 +2,7 @@
 
 #include "web_editor.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cctype>
 #include <cstdlib>
@@ -12,6 +13,7 @@
 #include <netdb.h>
 #include <arpa/inet.h>
 
+#include "esphome/components/curling_engine/curling_engine.h"
 #include "esphome/components/curling_engine/bell.h"
 #include "esphome/components/curling_engine/config_edit.h"
 #include "esphome/components/curling_engine/model.h"
@@ -472,6 +474,53 @@ ApiResponse PiTimerApi::status() {
   resp.status = 200;
   resp.body = cached_status_body_;
   return resp;
+}
+
+ApiResponse PiTimerApi::system() {
+  JsonDocument doc;
+  doc["ok"] = true;
+  doc["ts"] = static_cast<long>(std::time(nullptr));
+  doc["uptime_s"] = engine_->uptime_s();
+
+  doc["reset"]["reason"] = engine_->reset_reason_str();
+  doc["reset"]["code"] = engine_->reset_reason_code();
+
+  doc["cpu"]["mhz"] = engine_->cpu_mhz();
+  doc["cpu"]["cores"] = engine_->cpu_cores();
+  const float load = engine_->cpu_load_pct();
+  if (std::isnan(load))
+    doc["cpu"]["load_pct"] = nullptr;
+  else
+    doc["cpu"]["load_pct"] = load;
+
+  doc["heap"]["free"] = engine_->free_heap();
+  doc["heap"]["min_free"] = engine_->min_free_heap();
+  doc["heap"]["psram_free"] = engine_->free_psram();
+  doc["heap"]["psram_min_free"] = engine_->min_free_psram();
+
+  const float temp = engine_->temperature_c();
+  if (std::isnan(temp))
+    doc["temp_c"] = nullptr;
+  else
+    doc["temp_c"] = temp;
+
+  uint64_t total = 0;
+  uint64_t free = 0;
+  engine_->storage_info(&total, &free);
+  doc["storage"]["mount"] = "/flash";
+  doc["storage"]["total"] = total;
+  doc["storage"]["free"] = free;
+  doc["storage"]["used"] = total > free ? total - free : 0;
+  doc["storage"]["write_ops"] = engine_->fs_write_ops();
+  doc["storage"]["write_bytes"] = engine_->fs_write_bytes();
+  doc["storage"]["paused_ms_total"] = engine_->fs_paused_ms_total();
+  doc["storage"]["last_pause_ms"] = engine_->fs_last_pause_ms();
+  doc["storage"]["last_write_ms"] = engine_->fs_last_write_ms();
+  doc["storage"]["last_write_bytes"] = engine_->fs_last_write_bytes();
+
+  doc["display"]["paused"] = engine_->display_paused();
+
+  return from_document(doc);
 }
 
 ApiResponse PiTimerApi::get_settings() {
@@ -2109,6 +2158,7 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
       return setup_status();  // public: returns only the setup_mode boolean, no secrets
     if (!logged_in(req.cookie))
       return error_json(401, "please log in");
+    if (p == "/api/system") return system();
     if (p == "/api/settings")
       return get_settings();
     if (p == "/api/raw")

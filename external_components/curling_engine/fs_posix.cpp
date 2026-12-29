@@ -10,6 +10,9 @@
 #include <freertos/task.h>
 #endif
 
+#ifdef ESP_PLATFORM
+#include <esp_timer.h>
+#endif
 #include <cerrno>
 #include <string>
 #include <vector>
@@ -26,6 +29,19 @@ std::atomic<bool> g_display_paused{false};
 #endif
 
 static const char *const TAG = "fs_posix";
+
+#ifdef ESP_PLATFORM
+std::atomic<uint32_t> g_fs_write_ops{0};
+std::atomic<uint64_t> g_fs_write_bytes{0};
+std::atomic<uint32_t> g_fs_pause_ms_total{0};
+std::atomic<uint32_t> g_fs_last_pause_ms{0};
+std::atomic<uint32_t> g_fs_last_write_ms{0};
+std::atomic<uint64_t> g_fs_last_write_bytes{0};
+
+static inline uint32_t fs_now_ms() {
+  return static_cast<uint32_t>(esp_timer_get_time() / 1000);
+}
+#endif
 
 namespace {
 
@@ -58,6 +74,9 @@ class PosixStoreFs : public StoreFs {
    bool write_bytes(const std::string &path, const std::string &data) override {
      ESP_LOGD(TAG, "open write %s (%u bytes)", path.c_str(), (unsigned)data.size());
 #ifdef ESP_PLATFORM
+     uint32_t pause_start = fs_now_ms();
+     g_fs_write_ops.fetch_add(1);
+     g_fs_write_bytes.fetch_add(data.size());
      g_display_paused = true;
 #endif
 #ifdef ESP_PLATFORM
@@ -104,6 +123,12 @@ class PosixStoreFs : public StoreFs {
     }
     ::close(fd);
 #ifdef ESP_PLATFORM
+    uint32_t now_ms = fs_now_ms();
+    uint32_t dur = now_ms - pause_start;
+    g_fs_pause_ms_total.fetch_add(dur);
+    g_fs_last_pause_ms.store(dur);
+    g_fs_last_write_ms.store(pause_start);
+    g_fs_last_write_bytes.store(data.size());
     // Recovery delay: let the DMA scan-out catch up before unpausing LVGL.
     vTaskDelay(50);
     g_display_paused = false;

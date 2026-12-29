@@ -293,7 +293,7 @@ TEST_CASE("display test mode: the normal output is blanked while a pattern is up
   // so the pattern is the only thing on screen.
   const std::vector<std::string> labels = {"lbl_header", "lbl_cnt4", "lbl_cnt5", "lbl_pace",
                                            "lbl_status", "lbl_game", "lbl_date", "lbl_time"};
-  const std::string guard = "if (mode != \"normal\") return std::string();";
+  const std::string guard = "if (mode != \"normal\") new_text = std::string();";
   for (const std::string &label : labels) {
     INFO("label " << label);
     const size_t at = yaml.find("id: " + label);

@@ -1,6 +1,6 @@
 #include "doctest.h"
 
-#include "../../external_components/web_editor/api.h"
+#include "../../external_components/web_editor/rate_limiter.h"
 
 using esphome::web_editor::RateLimiter;
 

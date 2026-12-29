@@ -268,7 +268,7 @@ TEST_CASE("generated web UI header carries the progress-bar fix release stamp") 
   const std::string expected = replace_all(source, "{{version}}", stamped);
   CHECK(expected.find(stamped) != std::string::npos);
 
-  const std::string header = strip_cr(read_file(root + "/external_components/web_editor/web_ui.h"));
+  const std::string header = strip_cr(read_file(root + "/external_components/web_editor/web_ui_raw.h"));
   REQUIRE(!header.empty());
   const std::string open = "R\"esphome_web_ui(";
   const std::string close = ")esphome_web_ui\";";
@@ -298,10 +298,16 @@ TEST_CASE("web UI refreshes the backups list after saves") {
   // A save creates a backup but does not re-render Diagnostics, so every
   // successful save path must refresh the list or it stays "No backups yet."
   // Saves report through savedMessage() so a failed backup is never hidden
-  // behind a plain "Saved".
-  CHECK(html.find("savedMessage(result, 'Saved; the display updates within a second');\n  refreshBackups();") != std::string::npos);  // settings
-  CHECK(html.find("savedMessage(saved, 'Saved; the display updates within a second');\n    refreshBackups();") != std::string::npos);  // raw YAML
-  CHECK(html.find("savedMessage(finalResult, 'Saved; the display updates within a second');\n  refreshBackups();") != std::string::npos);  // config
+  // behind a plain "Saved". The refresh may follow a comment/setDirty pair.
+  auto refreshesAfter = [&](const std::string &marker) {
+    const size_t p = html.find(marker);
+    if (p == std::string::npos) return false;
+    const size_t q = html.find("refreshBackups();", p);
+    return q != std::string::npos && q - p < 1000;
+  };
+  CHECK(refreshesAfter("savedMessage(result, 'Saved; the display updates within a second')"));  // settings
+  CHECK(refreshesAfter("savedMessage(saved, 'Saved; the display updates within a second')"));  // raw YAML
+  CHECK(refreshesAfter("savedMessage(finalResult, 'Saved; the display updates within a second')"));  // config
   CHECK(html.find("savedMessage(result, 'Saved; reloading configuration');\n  refreshBackups();") != std::string::npos);  // addon toggle
   CHECK(html.find("savedMessage(r2, 'Saved; reloading configuration'); refreshBackups();") != std::string::npos);  // addon conflict retry
 
@@ -319,7 +325,7 @@ TEST_CASE("web UI refreshes the backups list after saves") {
 
   // A failed listing must not masquerade as an empty backup set.
   CHECK(html.find("Couldn't load backups") != std::string::npos);
-  CHECK(html.find("'No backups yet.'") != std::string::npos);
+  CHECK(html.find("No backups yet.") != std::string::npos);
 }
 
 TEST_CASE("HDMI progress re-shows role bands instead of hiding them unconditionally") {

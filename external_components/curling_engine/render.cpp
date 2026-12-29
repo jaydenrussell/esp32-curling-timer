@@ -292,6 +292,8 @@ DisplaySnapshot render_snapshot(const PiTimerSettings &settings, bool clock_know
     // showing a wrong countdown/date.
     out.show_status = true;
     out.status_text = std::string("WAITING FOR TIME") + RAISED_COLON;
+    strncpy(out.status_color, "#FFFF00", sizeof(out.status_color) - 1);
+    out.status_color[sizeof(out.status_color) - 1] = '\0';
     return out;
   }
 

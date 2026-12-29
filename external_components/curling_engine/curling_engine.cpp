@@ -10,6 +10,15 @@
 #include "esp_heap_caps.h"
 #include "esp_system.h"
 #include "esp_vfs_fat.h"
+#include "esp_chip_info.h"
+#if __has_include("esp_private/esp_clk.h")
+#include "esp_private/esp_clk.h"  // IDF 6.x moved esp_clk_cpu_freq() here
+#define CURLING_HAS_ESP_CLK_FREQ 1
+#endif
+#include "driver/temperature_sensor.h"
+#include "freertos/task.h"
+#include <cmath>
+#include <cstring>
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 #include "esp_sntp.h"
@@ -165,6 +174,78 @@ void CurlingEngineComponent::check_heap() {
       ESP_LOGW(TAG, "heap: internal heap low (%lu bytes) — may cause LVGL stalls", (unsigned long)fh);
     }
   }
+}
+
+uint32_t CurlingEngineComponent::uptime_s() const {
+  return static_cast<uint32_t>(esp_timer_get_time() / 1000000);
+}
+
+const char *CurlingEngineComponent::reset_reason_str() const {
+  return reset_reason_to_str(esp_reset_reason());
+}
+
+int CurlingEngineComponent::reset_reason_code() const {
+  return static_cast<int>(esp_reset_reason());
+}
+
+int CurlingEngineComponent::cpu_mhz() const {
+#if defined(CURLING_HAS_ESP_CLK_FREQ)
+  return static_cast<int>(esp_clk_cpu_freq() / 1000000);
+#else
+  return 0;  // unavailable; the UI shows n/a rather than a fake frequency
+#endif
+}
+
+int CurlingEngineComponent::cpu_cores() const {
+  esp_chip_info_t info;
+  esp_chip_info(&info);
+  return info.cores;
+}
+
+float CurlingEngineComponent::cpu_load_pct() const {
+#if defined(ESP_PLATFORM) && defined(configUSE_TRACE_FACILITY) && configUSE_TRACE_FACILITY > 0 && \
+    defined(configGENERATE_RUN_TIME_STATS) && configGENERATE_RUN_TIME_STATS > 0
+  TaskStatus_t tasks[24];
+  const UBaseType_t n = uxTaskGetSystemState(tasks, 24, nullptr);
+  if (n == 0) return NAN;
+  uint64_t total = 0;
+  uint64_t idle = 0;
+  for (UBaseType_t i = 0; i < n; ++i) {
+    total += tasks[i].ulRunTimeCounter;
+    if (strstr(tasks[i].pcTaskName, "IDLE") == tasks[i].pcTaskName) idle += tasks[i].ulRunTimeCounter;
+  }
+  if (total == 0) return NAN;
+  return 100.0f * static_cast<float>(total - idle) / static_cast<float>(total);
+#else
+  // Runtime stats are opt-in in sdkconfig; report unavailable rather than a
+  // fake zero so the UI can distinguish "not measured" from "idle".
+  return NAN;
+#endif
+}
+
+void CurlingEngineComponent::storage_info(uint64_t *total, uint64_t *free) const {
+  *total = 0;
+  *free = 0;
+#if defined(ESP_PLATFORM)
+  uint64_t t = 0;
+  uint64_t f = 0;
+  // esp_vfs_fat_info returns (total, free); the setup log historically called
+  // the second value "used" — it is free space. Used is derived by the caller.
+  if (esp_vfs_fat_info(store_path_.c_str(), &t, &f) == ESP_OK) {
+    *total = t;
+    *free = f;
+  }
+#endif
+}
+
+float CurlingEngineComponent::temperature_c() const {
+#if defined(ESP_PLATFORM)
+  if (temp_sensor_ == nullptr) return NAN;
+  float c = NAN;
+  if (temperature_sensor_get_celsius(reinterpret_cast<temperature_sensor_handle_t>(temp_sensor_), &c) == ESP_OK)
+    return c;
+#endif
+  return NAN;
 }
 
 static const char *const PARTITION_LABEL = "storage";
@@ -641,6 +722,22 @@ void CurlingEngineComponent::setup() {
   ESP_LOGI(TAG, "free heap after the FAT mount: %u bytes (largest internal block %u)",
            static_cast<unsigned>(esp_get_free_heap_size()),
            static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)));
+
+#if defined(ESP_PLATFORM)
+  // Internal die temperature (not ambient). Installation is optional: if the
+  // silicon/driver does not expose it, telemetry reports null instead of
+  // failing startup.
+  temperature_sensor_handle_t temp_handle = nullptr;
+  temperature_sensor_config_t tcfg = TEMPERATURE_SENSOR_CONFIG_DEFAULT(-10, 80);
+  if (temperature_sensor_install(&tcfg, &temp_handle) == ESP_OK &&
+      temperature_sensor_enable(temp_handle) == ESP_OK) {
+    temp_sensor_ = temp_handle;
+  } else {
+    if (temp_handle != nullptr) temperature_sensor_uninstall(temp_handle);
+    temp_sensor_ = nullptr;
+    ESP_LOGI(TAG, "internal temperature sensor unavailable; telemetry will report null");
+  }
+#endif
 
   this->fs_.reset(make_posix_store_fs());
   this->store_ = std::make_unique<SettingsStore>(this->fs_.get(), this->settings_path());

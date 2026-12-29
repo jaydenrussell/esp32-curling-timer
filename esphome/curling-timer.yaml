@@ -76,6 +76,10 @@ esp32:
       # Logs via esp_register_brownout_cb() in curling_engine.cpp setup().
       CONFIG_ESP_BROWNOUT_DET: y
       CONFIG_ESP_BROWNOUT_DET_LVL_SEL_7: y
+      # CPU load for diagnostics: task-state + run-time counters. Without
+      # these, cpu_load_pct() reports null instead of a fake zero.
+      CONFIG_FREERTOS_USE_TRACE_FACILITY: y
+      CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS: y
     advanced:
       # Keep code in internal flash/IRAM (NOT PSRAM). The LT8912B DPI engine
       # DMA-scans a 1280x720 RGB888 frame (~165 MB/s) out of PSRAM at 60 Hz;
@@ -301,7 +305,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.286-webui
+      ref: v2026.12.287-webui
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]

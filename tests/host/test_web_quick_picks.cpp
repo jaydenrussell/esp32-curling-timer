@@ -133,7 +133,7 @@ TEST_CASE("web quick picks: generated header matches the edited source") {
   REQUIRE(!source.empty());
   const std::string expected = replace_all(source, "{{version}}", "v" + version);
 
-  const std::string header = strip_cr(read_file(root + "/external_components/web_editor/web_ui.h"));
+  const std::string header = strip_cr(read_file(root + "/external_components/web_editor/web_ui_raw.h"));
   REQUIRE(!header.empty());
   const std::string open = "R\"esphome_web_ui(";
   const std::string close = ")esphome_web_ui\";";

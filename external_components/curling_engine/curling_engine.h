@@ -231,6 +231,7 @@ class CurlingEngineComponent : public Component {
   size_t min_free_heap_{SIZE_MAX};
   size_t min_free_psram_{SIZE_MAX};
   size_t last_heap_log_ms_{0};
+  void *temp_sensor_{nullptr};  // ESP32-P4 internal temperature sensor handle
 
   // Display font mode: 0 = Atkinson Bold (default), 1 = Atkinson Regular,
   // Font settings (Display > Fonts). 0=Lato Regular, 1=Lato Bold,
@@ -248,6 +249,25 @@ public:
   size_t free_psram() const { return heap_caps_get_free_size(MALLOC_CAP_SPIRAM); }
   size_t min_free_heap() const { return min_free_heap_; }
   size_t min_free_psram() const { return min_free_psram_; }
+
+  // System telemetry for the diagnostics UI (ESP-only implementations).
+  uint32_t uptime_s() const;
+  const char *reset_reason_str() const;
+  int reset_reason_code() const;
+  int cpu_mhz() const;
+  int cpu_cores() const;
+  float cpu_load_pct() const;
+  void storage_info(uint64_t *total, uint64_t *free) const;
+  float temperature_c() const;
+#ifdef ESP_PLATFORM
+  uint32_t fs_write_ops() const { return g_fs_write_ops.load(); }
+  uint64_t fs_write_bytes() const { return g_fs_write_bytes.load(); }
+  uint32_t fs_paused_ms_total() const { return g_fs_pause_ms_total.load(); }
+  uint32_t fs_last_pause_ms() const { return g_fs_last_pause_ms.load(); }
+  uint32_t fs_last_write_ms() const { return g_fs_last_write_ms.load(); }
+  uint64_t fs_last_write_bytes() const { return g_fs_last_write_bytes.load(); }
+  bool display_paused() const { return g_display_paused.load(); }
+#endif
 
   int get_font_header() const { return font_header_; }
   void set_font_header(int v) { font_header_ = v; }

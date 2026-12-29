@@ -86,6 +86,7 @@ def emit_web_ui_header() -> None:
     if "{{version}}" not in html:
         raise cv.Invalid("web_ui.html must keep its {{version}} placeholder")
     html = html.replace("{{version}}", f"v{component_version()}")
+    raw_html = html  # exact source mirror for host tests (not minified)
 
     # Minify CSS/JS/HTML comments to shrink the flash-resident page.
     html = minify_html(html)
@@ -108,8 +109,25 @@ def emit_web_ui_header() -> None:
     )
     header = here / "web_ui.h"
     if header.exists() and header.read_text(encoding="utf-8") == content:
-        return
-    header.write_text(content, encoding="utf-8", newline="\n")
+        pass
+    else:
+        header.write_text(content, encoding="utf-8", newline="\n")
+
+    # Exact-content mirror of the minified page for host tests. The firmware
+    # serves the gzip array in web_ui.h; this file is never compiled, so it
+    # costs no flash/RAM but lets tests assert the generated artifact equals
+    # web_ui.html with the release stamp substituted.
+    raw_content = (
+        "// AUTO-GENERATED from web_ui.html by web_editor __init__.py at codegen"
+        " time — edit web_ui.html, not this file.\n"
+        "#pragma once\n\n"
+        'static const char WEB_UI_HTML[] = R"esphome_web_ui(' + raw_html + ')esphome_web_ui";\n'
+    )
+    raw_header = here / "web_ui_raw.h"
+    if raw_header.exists() and raw_header.read_text(encoding="utf-8") == raw_content:
+        pass
+    else:
+        raw_header.write_text(raw_content, encoding="utf-8", newline="\n")
 
 
 async def to_code(config):

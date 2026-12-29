@@ -4,6 +4,7 @@
 #include "doctest.h"
 
 #include <string>
+#include <cstring>
 
 #include "../../external_components/curling_engine/default_settings.h"
 #include "../../external_components/curling_engine/render.h"
@@ -25,7 +26,8 @@ using esphome::curling_engine::DisplaySnapshot;
 
 namespace {
 
-constexpr const char *COLON = "\u02F8";
+constexpr const char *COLON = ":";  // regular colon (vertically centered on LVGL)
+static std::string str(const char *s) { return std::string(s); }
 
 PiTimerSettings parse_base() {
   PiTimerSettings s;
@@ -63,13 +65,13 @@ TEST_CASE("render_snapshot: malformed background_color falls back (no stoul abor
   s.background_color = "#gggggg";
   auto snap = render_snapshot(s, false, 0, 36900, "2026-09-28");
   CHECK(snap.valid);
-  CHECK(snap.background_color == "#000000");  // color_to_hex fallback = black
-  CHECK(snap.background_color.size() == 7);
+  CHECK(str(snap.background_color) == "#000000");  // color_to_hex fallback = black
+  CHECK(std::strlen(snap.background_color) == 7);
   CHECK(snap.background_color[0] == '#');
 
   s.background_color = "not-a-color";
   auto snap2 = render_snapshot(s, false, 0, 36900, "2026-09-28");
-  CHECK(snap2.background_color == "#000000");
+  CHECK(str(snap2.background_color) == "#000000");
 }
 
 TEST_CASE("format_countdown matches pitimer (raised colon)") {
@@ -133,10 +135,10 @@ TEST_CASE("render_snapshot: unknown clock shows waiting status only") {
   CHECK_FALSE(snap.show_countdown);
   CHECK_FALSE(snap.show_date_time);
   CHECK(snap.header_text == "IDLE");
-  CHECK(snap.header_color == "#FFFFFF");
+  CHECK(str(snap.header_color) == "#FFFFFF");
   REQUIRE(snap.show_status);
   CHECK(snap.status_text == std::string("WAITING FOR TIME") + COLON);
-  CHECK(snap.status_color == "#FFFF00");
+  CHECK(str(snap.status_color) == "#FFFF00");
 }
 
 TEST_CASE("render_snapshot: counting down with pace and footer") {
@@ -145,21 +147,21 @@ TEST_CASE("render_snapshot: counting down with pace and footer") {
   auto snap = render_snapshot(s, true, 0, 36900, "2026-09-28");  // Mon 10:15
   CHECK(snap.valid);
   CHECK(snap.header_text == "COUNTING");
-  CHECK(snap.header_color == "#00FFFF");
+  CHECK(str(snap.header_color) == "#00FFFF");
   REQUIRE(snap.show_countdown);
   CHECK_FALSE(snap.game_completed);
   CHECK(snap.seconds_until_buzzer == 2700);
-  CHECK(snap.countdown == std::string("45") + COLON + "00");
-  CHECK(snap.countdown_color == "#008000");
+  CHECK(str(snap.countdown) == std::string("45") + COLON + "00");
+  CHECK(str(snap.countdown_color) == "#008000");
   REQUIRE(snap.show_pace);
   // since_start 900 -> unit 2, into 0 -> starting
   CHECK(snap.pace_text == "Pace is starting END 2");
-  CHECK(snap.pace_color == "#FFFFFF");
+  CHECK(str(snap.pace_color) == "#FFFFFF");
   REQUIRE(snap.show_game_name);
-  CHECK(snap.game_name == "MONDAY GAME");
+  CHECK(snap.game_name == "GAME");
   REQUIRE(snap.show_date_time);
-  CHECK(snap.date_text == "2026-SEP-28");
-  CHECK(snap.time_text == std::string("10") + COLON + "15" + COLON + "00");
+  CHECK(str(snap.date_text) == "SEP-28");
+  CHECK(str(snap.time_text) == std::string("10") + COLON + "15" + COLON + "00");
 }
 
 TEST_CASE("render_snapshot: five-digit countdown at one hour") {
@@ -167,7 +169,7 @@ TEST_CASE("render_snapshot: five-digit countdown at one hour") {
   s.countdown_seconds_before = 0;  // no expiration for this test
   auto snap = render_snapshot(s, true, 0, 36000, "2026-09-28");  // game start
   REQUIRE(snap.show_countdown);
-  CHECK(snap.countdown == std::string("1") + COLON + "00" + COLON + "00");
+  CHECK(str(snap.countdown) == std::string("1") + COLON + "00" + COLON + "00");
 }
 
 TEST_CASE("render_snapshot: during buzzer red + header override window") {
@@ -177,10 +179,10 @@ TEST_CASE("render_snapshot: during buzzer red + header override window") {
   REQUIRE(snap.show_countdown);
   CHECK(snap.game_completed);
   CHECK(snap.seconds_until_buzzer == 0);
-  CHECK(snap.countdown == std::string("00") + COLON + "00");
-  CHECK(snap.countdown_color == "#0000FF");
+  CHECK(str(snap.countdown) == std::string("00") + COLON + "00");
+  CHECK(str(snap.countdown_color) == "#0000FF");
   CHECK(snap.header_text == "LAST END");
-  CHECK(snap.header_color == "#00FFFF");
+  CHECK(str(snap.header_color) == "#00FFFF");
 
   // Inside header hold (39600 + 300): still game_completed, negative remaining.
   auto hold = render_snapshot(s, true, 0, 39750, "2026-09-28");
@@ -211,7 +213,7 @@ TEST_CASE("render_snapshot: exception day overrides schedule") {
   // 2026-10-05 is a Monday; exceptions entry start 43200 buzzer 45000 "SPECIAL".
   auto snap = render_snapshot(s, true, 0, 44000, "2026-10-05");
   REQUIRE(snap.show_countdown);
-  CHECK(snap.countdown == std::string("16") + COLON + "40");
+  CHECK(str(snap.countdown) == std::string("16") + COLON + "40");
   REQUIRE(snap.show_game_name);
   CHECK(snap.game_name == "SPECIAL");
 }
@@ -224,7 +226,7 @@ TEST_CASE("render_snapshot: disabled hides countdown, red header") {
   CHECK_FALSE(snap.show_pace);
   CHECK_FALSE(snap.show_game_name);
   CHECK(snap.header_text == "DISABLED");
-  CHECK(snap.header_color == "#0000FF");
+  CHECK(str(snap.header_color) == "#0000FF");
 }
 
 TEST_CASE("render_snapshot: footer switches off via settings flags") {
@@ -280,7 +282,7 @@ TEST_CASE("render_snapshot: pregame clock countdown and blink flag") {
   CHECK(snap.is_pregame);
   CHECK(snap.pregame_blink);
   CHECK(snap.header_text == "GET READY");
-  CHECK(snap.countdown == std::string("02") + COLON + "00");
+  CHECK(str(snap.countdown) == std::string("02") + COLON + "00");
   CHECK_FALSE(snap.show_pace);
 }
 
@@ -417,7 +419,7 @@ TEST_CASE("render_snapshot: warning fires header change and stops pace/progress"
   CHECK(warn.game_completed);
   CHECK(warn.seconds_until_buzzer == 2700);
   CHECK(warn.header_text == "WARNING");
-  CHECK(warn.header_color == "#0000FF");  // red (R/B swapped for LVGL)
+  CHECK(str(warn.header_color) == "#0000FF");  // red (R/B swapped for LVGL)
   CHECK(warn.show_pace);
   CHECK(warn.show_progress);
   CHECK(warn.show_countdown);

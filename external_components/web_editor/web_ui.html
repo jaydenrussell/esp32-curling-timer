@@ -1580,6 +1580,9 @@ async function selectTab(id) {
     if (!state.configOriginal || !state.configDirty) await loadConfig();
     else await renderConfig();
     await loadRaw();
+    if (state.configTab === 'diagnostics') startSystemPolling();
+  } else {
+    stopSystemPolling();
   }
 }
 
@@ -4363,8 +4366,8 @@ function validateConfigDiff(diff) {
     } else if (path === 'config.buzzer.countdown.seconds_before') {
       if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 100000)
         return 'Game Countdown Warning time must resolve to a whole number of seconds (0 or more)';
-                path === 'config.buzzer.header_hold' ||
-                /config\.buzzer\.(start|countdown|end)_duration_[1-4]$/.test(path)) {
+    } else if (path === 'config.buzzer.header_hold' ||
+               /config\.buzzer\.(start|countdown|end)_duration_[1-4]$/.test(path)) {
       if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 100000)
         return `${path} must be a whole number of seconds or pixels (0 or more)`;
     }
@@ -5203,6 +5206,7 @@ async function refreshBackups() {
 async function renderDiagnostics() {
   const root = $('diagnostics-mount');
   if (!root) return; // Settings tab not rendered yet
+  stopSystemPolling();
   const mode = el('select', { id: 'disp-mode', name: 'disp-mode', onchange: async () => {
     const r = await api('/api/display_test_mode', { mode: mode.value });
     if (r.ok) {
@@ -5368,6 +5372,23 @@ async function renderDiagnostics() {
     el('div', { class: 'row-actions' },
       el('a', { class: 'btn', href: '/api/logs', target: '_blank', rel: 'noopener' }, 'Download logs'),
       el('label', { style: 'min-width: 180px' }, 'Log level', levelSelect)));
+
+  const sectionSystem = el('div', { class: 'card' },
+    el('div', { class: 'section-title' }, 'System health'),
+    el('h3', {}, 'Device telemetry'),
+    el('p', { class: 'muted small', style: 'margin: 0 0 8px' },
+      'Collected only while this Diagnostics sub-tab is visible. Polling stops when you leave the tab or hide the page, so the device is not sampled in the background.'),
+    el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'Uptime'), el('span', { id: 'sys-uptime', class: 'clock-value' }, '--')),
+    el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'Reset reason'), el('span', { id: 'sys-reset', class: 'clock-value' }, '--')),
+    el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'CPU'), el('span', { id: 'sys-cpu', class: 'clock-value' }, '--')),
+    el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'Temperature'), el('span', { id: 'sys-temp', class: 'clock-value' }, '--')),
+    el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'Heap / PSRAM'), el('span', { id: 'sys-heap', class: 'clock-value' }, '--')),
+    el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'Storage'), el('span', { id: 'sys-storage', class: 'clock-value' }, '--')),
+    el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'Flash writes'), el('span', { id: 'sys-flash', class: 'clock-value' }, '--')),
+    el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'Display gate'), el('span', { id: 'sys-display', class: 'clock-value' }, '--')),
+    el('div', { class: 'row-actions', style: 'margin-top:8px' },
+      el('button', { class: 'btn', onclick: pollSystem }, 'Refresh'),
+      el('span', { id: 'sys-stale', class: 'muted small' }, '--')));
 
   const backupView = el('pre', { class: 'view hidden', id: 'backup-view' });
   const backupList = el('ul', { class: 'backups', id: 'backup-list' });
@@ -5555,8 +5576,10 @@ async function renderDiagnostics() {
     el('div', { class: 'page-head' },
       el('div', {}, el('div', { class: 'section-title' }, 'Diagnostics'), el('h3', {}, 'Display, time, and logs')),
       el('span', { class: 'pill' }, 'Troubleshooting')),
-    el('div', { class: 'stack' }, section0, sectionMT, section1, section2, section3, sectionFactoryReset, section4));
+    el('div', { class: 'stack' }, section0, sectionMT, section1, section2, section3, sectionSystem, sectionFactoryReset, section4));
   await refreshBackups();
+  if (systemActive()) startSystemPolling();
+  else stopSystemPolling();
 }
 
 function openLeagueModal(league, leagues, onSaved) {
@@ -5788,6 +5811,120 @@ async function renderLeagues() {
   root.replaceChildren(el('div', { class: 'row-actions', style: 'margin: 0 0 16px' }, importBtn),
     addCard,
     list);
+}
+
+// ---- system telemetry (on-demand: runs only while Diagnostics > Diagnostics
+// is the visible settings sub-tab and the page is not hidden) -----------------
+let systemPollTimer = null;
+let systemVisibilityHandler = null;
+const systemFieldIds = ['sys-uptime', 'sys-reset', 'sys-cpu', 'sys-heap',
+  'sys-temp', 'sys-storage', 'sys-flash', 'sys-display', 'sys-stale'];
+
+function systemActive() {
+  return state.tab === 'config' && state.configTab === 'diagnostics' && !document.hidden;
+}
+
+function setSystemText(id, text) {
+  const n = document.getElementById(id);
+  if (n) n.textContent = text;
+}
+
+function formatBytes(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return '--';
+  const units = ['B', 'KiB', 'MiB', 'GiB'];
+  let i = 0;
+  let x = n;
+  while (x >= 1024 && i < units.length - 1) { x /= 1024; i++; }
+  return `${x.toFixed(i > 0 && x < 10 ? 1 : 0)} ${units[i]}`;
+}
+
+function formatUptime(s) {
+  const sec = Number(s);
+  if (!Number.isFinite(sec) || sec < 0) return '--';
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s2 = Math.floor(sec % 60);
+  return `${d}d ${h}h ${m}m ${s2}s`;
+}
+
+function updateSystemHealth(d) {
+  if (!d) return;
+  setSystemText('sys-uptime', formatUptime(d.uptime_s));
+  const r = d.reset || {};
+  const code = (r.code === 0 || r.code === null || r.code === undefined)
+    ? '--' : '0x' + Number(r.code).toString(16).toUpperCase().padStart(2, '0');
+  setSystemText('sys-reset', `${r.reason || '--'} (${code})`);
+  const c = d.cpu || {};
+  const load = (c.load_pct === null || c.load_pct === undefined) ? null : Number(c.load_pct);
+  setSystemText('sys-cpu',
+    `${c.mhz ?? '--'} MHz · ${c.cores ?? '--'} cores · load ${load === null ? 'n/a' : load.toFixed(0) + '%'}`);
+  const h = d.heap || {};
+  setSystemText('sys-heap',
+    `${formatBytes(h.free)} free · min ${formatBytes(h.min_free)} · PSRAM ${formatBytes(h.psram_free)} / min ${formatBytes(h.psram_min_free)}`);
+  setSystemText('sys-temp',
+    (d.temp_c === null || d.temp_c === undefined) ? 'unavailable'
+    : `${Number(d.temp_c).toFixed(1)} °C (die)`);
+  const s = d.storage || {};
+  setSystemText('sys-storage',
+    `${formatBytes(s.total)} total · ${formatBytes(s.used)} used · ${formatBytes(s.free)} free`);
+  const lastWrite = Number(s.last_write_ms || 0);
+  setSystemText('sys-flash',
+    `${s.write_ops ?? 0} writes · ${formatBytes(s.write_bytes)} · last pause ${s.last_pause_ms ?? 0} ms` +
+    (lastWrite ? ` · last write at ${formatUptime(lastWrite / 1000)} uptime` : ''));
+  setSystemText('sys-display', `flash-I/O paused: ${!!(d.display && d.display.paused) ? 'yes' : 'no'}`);
+  setSystemText('sys-stale', 'Live · updated ' + new Date().toLocaleTimeString());
+}
+
+function stopSystemPolling() {
+  if (systemPollTimer) {
+    clearTimeout(systemPollTimer);
+    systemPollTimer = null;
+  }
+  const note = document.getElementById('system-stale');
+  if (note) note.textContent = 'Paused — open Diagnostics > Diagnostics to resume';
+  for (const id of systemFieldIds) {
+    const n = document.getElementById(id);
+    if (n) n.textContent = '--';
+  }
+}
+
+async function pollSystem() {
+  systemPollTimer = null;
+  if (!systemActive()) {
+    stopSystemPolling();
+    return;
+  }
+  try {
+    const r = await api('/api/system');
+    if (!systemActive()) {
+      stopSystemPolling();
+      return;
+    }
+    if (r.ok && r.data) updateSystemHealth(r.data);
+    else setSystemText('sys-stale', 'Update failed: ' + ((r.data && r.data.error) || r.status));
+  } catch (e) {
+    setSystemText('sys-stale', 'Update failed: ' + e);
+  }
+  if (systemActive())
+    systemPollTimer = setTimeout(pollSystem, 5000);
+}
+
+function startSystemPolling() {
+  if (systemPollTimer) return;
+  if (!systemActive()) {
+    stopSystemPolling();
+    return;
+  }
+  if (!systemVisibilityHandler) {
+    systemVisibilityHandler = () => {
+      if (document.hidden) stopSystemPolling();
+      else if (systemActive()) pollSystem();
+    };
+    document.addEventListener('visibilitychange', systemVisibilityHandler);
+  }
+  pollSystem();
 }
 
 // ---- start up -------------------------------------------------------------
