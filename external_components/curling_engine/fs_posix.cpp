@@ -82,7 +82,7 @@ class PosixStoreFs : public StoreFs {
 #ifdef ESP_PLATFORM
      // Yield to the display task before the flash erase so LT8912B can
      // finish the current frame before the MSPI bus is taken by flash.
-     vTaskDelay(40);
+     vTaskDelay(10);
 #endif
      int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
      if (fd < 0) {
@@ -98,7 +98,7 @@ class PosixStoreFs : public StoreFs {
       // the MSPI bus, so that burst starves the LT8912B DPI scan-out and
       // the panel flashes blue ("no signal") for the duration.
       const size_t remaining = data.size() - off;
-      const size_t chunk = remaining < 256 ? remaining : 256;
+      const size_t chunk = remaining < 1024 ? remaining : 1024;
       ssize_t n = ::write(fd, data.data() + off, chunk);
       if (n <= 0) {
         ok = false;
@@ -111,14 +111,14 @@ class PosixStoreFs : public StoreFs {
       // can keep reading PSRAM while flash holds the MSPI bus. Longer
       // delays reduce blue flicker on saves at the cost of slightly slower
       // writes — acceptable for production.
-      vTaskDelay(40);
+      vTaskDelay(10);
 #endif
     }
     if (ok) {
       // Skip fsync to avoid blocking the display loop during saves; durability
       // is best-effort (python os.fsync parity is not required on device).
 #ifdef ESP_PLATFORM
-      vTaskDelay(40);
+      vTaskDelay(10);
 #endif
     }
     ::close(fd);
@@ -130,7 +130,7 @@ class PosixStoreFs : public StoreFs {
     g_fs_last_write_ms.store(pause_start);
     g_fs_last_write_bytes.store(data.size());
     // Recovery delay: let the DMA scan-out catch up before unpausing LVGL.
-    vTaskDelay(50);
+    vTaskDelay(20);
     g_display_paused = false;
 #endif
     return ok;
@@ -145,11 +145,11 @@ class PosixStoreFs : public StoreFs {
      ESP_LOGD(TAG, "remove %s", path.c_str());
 #ifdef ESP_PLATFORM
      g_display_paused = true;
-     vTaskDelay(40);
+     vTaskDelay(10);
 #endif
      bool r = ::unlink(path.c_str()) == 0 || errno == ENOENT;
 #ifdef ESP_PLATFORM
-     vTaskDelay(40);
+     vTaskDelay(10);
      g_display_paused = false;
 #endif
      return r;
@@ -159,7 +159,7 @@ class PosixStoreFs : public StoreFs {
      ESP_LOGD(TAG, "rename %s -> %s", from.c_str(), to.c_str());
 #ifdef ESP_PLATFORM
      g_display_paused = true;
-     vTaskDelay(40);
+     vTaskDelay(10);
 #endif
      bool r = ::rename(from.c_str(), to.c_str()) == 0;
      if (r)
@@ -167,7 +167,7 @@ class PosixStoreFs : public StoreFs {
      else
        last_errno_ = errno;
 #ifdef ESP_PLATFORM
-     vTaskDelay(40);
+     vTaskDelay(10);
      g_display_paused = false;
 #endif
      return r;
@@ -210,14 +210,14 @@ class PosixStoreFs : public StoreFs {
           if (::mkdir(prefix.c_str(), 0755) != 0) {
 #ifdef ESP_PLATFORM
             g_display_paused = true;
-            vTaskDelay(40);
+            vTaskDelay(10);
 #endif
             if (::stat(prefix.c_str(), &st) != 0 || !S_ISDIR(st.st_mode)) {
               last_errno_ = errno;
               return false;
             }
 #ifdef ESP_PLATFORM
-            vTaskDelay(40);
+            vTaskDelay(10);
             g_display_paused = false;
 #endif
           }
