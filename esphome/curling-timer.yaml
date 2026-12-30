@@ -317,7 +317,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.329
+      ref: v2026.12.330
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -514,7 +514,7 @@ lvgl:
   # every 1 Hz update (regression in v2026.12.057, reverted in .059). The fuzzy-
   # display fix is `execute_from_psram: false` below, which does not touch the
   # render path.
-  buffer_size: 100%
+  buffer_size: 10%
   scrollbar_mode: "OFF"
   widgets:
     - obj:
