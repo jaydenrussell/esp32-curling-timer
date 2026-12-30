@@ -317,7 +317,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.345
+      ref: v2026.12.346
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -416,23 +416,23 @@ font:
   # All fonts are bpp:8 for smooth rasterization.
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
     id: font_cnt_lato_reg
-    size: 280
+    size: 340
     bpp: 8
     glyphs: ["0123456789", ":"]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
     id: font_cnt_lato_bold
-    size: 280
+    size: 340
     bpp: 8
     glyphs: ["0123456789", ":"]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf"
     id: font_cnt_mono
-    size: 280
+    size: 340
     bpp: 8
     glyphs: ["0123456789", ":"]
   # Source Code Pro — excellent tabular digits, recommended monospace alternative.
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcecodepro/SourceCodePro%5Bwght%5D.ttf"
     id: font_cnt_source_code_pro
-    size: 280
+    size: 340
     bpp: 8
     glyphs: ["0123456789", ":"]
   # ── Footer (proportional or monospace) ──
