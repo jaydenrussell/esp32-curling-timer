@@ -160,6 +160,7 @@ class PiTimerApi {
   LoginLimiter *limiter_;
   WebEditorComponent *editor_;
   ApiRuntimeState *state_;
+};
 
 }  // namespace web_editor
 }  // namespace esphome
