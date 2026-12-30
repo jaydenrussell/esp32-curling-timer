@@ -274,6 +274,9 @@ class CurlingEngineComponent : public Component {
   // Last watchdog sweep (ms). Keeps the watchdog from re-reporting the same
   // issue every tick — only new/changed conditions are recorded.
   int64_t last_watchdog_ms_{0};
+  // Last distinct display-health code reported, so a persistent condition is
+  // recorded once instead of every tick.
+  std::string last_display_health_code_;
 
   // Heap monitoring for idle flicker / LVGL slowdown debug.
   size_t min_free_heap_{SIZE_MAX};

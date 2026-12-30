@@ -1110,6 +1110,43 @@ bool CurlingEngineComponent::display_snapshot(DisplaySnapshot *out) {
     out->show_date_time = false;
     out->show_status = false;
   }
+  // ---- Display health: make the idle blue flash traceable ----
+  // Detect conditions that produce a visible blue/garbage frame on the HDMI
+  // panel and record them as issues so /api/logs and /api/status explain the
+  // flash without needing a webcam or capture card. Rate-limited to once per
+  // distinct condition (not every tick).
+  std::string health_code;
+  if (!clock_known) {
+    health_code = "DISPLAY_CLOCK_UNSYNCED";
+  } else if (settings.background_color == "blue" ||
+             settings.background_color == "#0000FF") {
+    health_code = "DISPLAY_BLUE_BACKGROUND";
+  } else {
+    const int64_t now_ms = esp_timer_get_time() / 1000;
+    const size_t fh = esp_get_free_heap_size();
+    const size_t fps = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    if (fh < 32 * 1024 || fps < 64 * 1024) {
+      health_code = "DISPLAY_HEAP_LOW";
+    }
+  }
+  if (!health_code.empty() && health_code != this->last_display_health_code_) {
+    this->last_display_health_code_ = health_code;
+    std::string msg;
+    if (health_code == "DISPLAY_CLOCK_UNSYNCED") {
+      msg = "Display: clock not synced — screen may show stale time or fallback state on idle.";
+    } else if (health_code == "DISPLAY_BLUE_BACKGROUND") {
+      msg = "Display: background color is set to blue — idle screen will show blue until changed.";
+    } else {
+      msg = "Display: heap/PSRAM critically low — LVGL frame pushes may produce garbage/blue frames.";
+    }
+    this->record_issue(Issue{
+        .code = health_code,
+        .severity = health_code == "DISPLAY_BLUE_BACKGROUND" ? Issue::Severity::error
+                                                            : Issue::Severity::warning,
+        .message = msg,
+        .source = "display",
+    });
+  }
   return true;
 }
 
