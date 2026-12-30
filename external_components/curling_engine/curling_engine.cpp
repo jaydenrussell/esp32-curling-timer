@@ -5,6 +5,8 @@
 
 #include <utility>
 #include <cstdio>
+#include <algorithm>
+#include <optional>
 
 #include "default_settings.h"
 #include "esp_err.h"
@@ -979,28 +981,69 @@ std::vector<Issue> CurlingEngineComponent::get_issues() const {
   return this->issues_;
 }
 
+void CurlingEngineComponent::set_issue_active(
+    const std::string &code, bool active,
+    Issue::Severity severity, std::string message, std::string source,
+    std::optional<std::string> date_iso, std::optional<int> start_sec) {
+#if defined(ESP_PLATFORM)
+  int64_t epoch_ms = esp_timer_get_time() / 1000;
+#else
+  int64_t epoch_ms = 0;
+#endif
+  std::lock_guard<std::mutex> lock(this->state_mutex_);
+  auto it = std::find_if(this->issues_.begin(), this->issues_.end(),
+      [&](const Issue &iss) {
+        if (iss.code != code) return false;
+        if (iss.date_iso != date_iso) return false;
+        if (iss.start_sec != start_sec) return false;
+        return true;
+      });
+  bool exists = (it != this->issues_.end());
+  if (active && !exists) {
+    Issue iss;
+    iss.code = code;
+    iss.severity = severity;
+    iss.message = std::move(message);
+    iss.epoch_ms = epoch_ms;
+    iss.source = std::move(source);
+    iss.date_iso = std::move(date_iso);
+    iss.start_sec = start_sec;
+    this->issues_.push_back(iss);
+    while (this->issues_.size() > MAX_ISSUES)
+      this->issues_.erase(this->issues_.begin());
+    // Mirror into the device log ring (/api/logs) so an operator can trace
+    // the issue back to its log line.
+    const char *sev_text = severity == Issue::Severity::error   ? "error"
+                           : severity == Issue::Severity::warning ? "warning"
+                                                               : "info";
+    ESP_LOGW(TAG, "watchdog[%s] %s (code=%s source=%s)", sev_text,
+             this->issues_.back().message.c_str(),
+             this->issues_.back().code.c_str(),
+             this->issues_.back().source.c_str());
+  } else if (!active && exists) {
+    this->issues_.erase(it);
+  }
+}
+
 void CurlingEngineComponent::record_issue(Issue issue) {
 #if defined(ESP_PLATFORM)
   issue.epoch_ms = esp_timer_get_time() / 1000;
 #else
   issue.epoch_ms = 0;
 #endif
-  // Mirror every watchdog issue into the device log ring (exposed at /api/logs)
-  // so an operator can trace a missfire back to its log line, and set the log
-  // level by severity (error -> LOGE, warning -> LOGW, info -> LOGI).
-  const char *sev_text = issue.severity == Issue::Severity::error   ? "error"
-                         : issue.severity == Issue::Severity::warning ? "warning"
-                                                                      : "info";
-  ESP_LOGW(TAG, "watchdog[%s] %s (code=%s source=%s%s%s)",
-           sev_text, issue.message.c_str(), issue.code.c_str(), issue.source.c_str(),
-           issue.date_iso.has_value() ? " date=" : "",
-           issue.date_iso.has_value() ? issue.date_iso->c_str() : "",
-           issue.start_sec.has_value() ? " start=" : "",
-           issue.start_sec.has_value() ? std::to_string(*issue.start_sec).c_str() : "");
+  // One-off event (e.g. BUZZER_MISSFIRE): persists as history, not auto-resolved.
   std::lock_guard<std::mutex> lock(this->state_mutex_);
   this->issues_.push_back(std::move(issue));
   while (this->issues_.size() > MAX_ISSUES)
     this->issues_.erase(this->issues_.begin());
+  // Mirror into the device log ring (/api/logs).
+  const char *sev_text = this->issues_.back().severity == Issue::Severity::error   ? "error"
+                         : this->issues_.back().severity == Issue::Severity::warning ? "warning"
+                                                                                     : "info";
+  ESP_LOGW(TAG, "watchdog[%s] %s (code=%s source=%s)", sev_text,
+           this->issues_.back().message.c_str(),
+           this->issues_.back().code.c_str(),
+           this->issues_.back().source.c_str());
 }
 
 void CurlingEngineComponent::clear_issues() {
@@ -1113,40 +1156,34 @@ bool CurlingEngineComponent::display_snapshot(DisplaySnapshot *out) {
   // ---- Display health: make the idle blue flash traceable ----
   // Detect conditions that produce a visible blue/garbage frame on the HDMI
   // panel and record them as issues so /api/logs and /api/status explain the
-  // flash without needing a webcam or capture card. Rate-limited to once per
-  // distinct condition (not every tick).
-  std::string health_code;
+  // flash without needing a webcam or capture card. set_issue_active() adds
+  // the issue when the condition appears and removes it when it clears.
   if (!clock_known) {
-    health_code = "DISPLAY_CLOCK_UNSYNCED";
-  } else if (settings.background_color == "blue" ||
-             settings.background_color == "#0000FF") {
-    health_code = "DISPLAY_BLUE_BACKGROUND";
+    this->set_issue_active("DISPLAY_CLOCK_UNSYNCED", true,
+        Issue::Severity::warning,
+        "Display: clock not synced \xe2\x80\x94 screen may show stale time or fallback state on idle.",
+        "display");
   } else {
-    const int64_t now_ms = esp_timer_get_time() / 1000;
-    const size_t fh = esp_get_free_heap_size();
-    const size_t fps = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
-    if (fh < 32 * 1024 || fps < 64 * 1024) {
-      health_code = "DISPLAY_HEAP_LOW";
-    }
+    this->set_issue_active("DISPLAY_CLOCK_UNSYNCED", false,
+        Issue::Severity::warning, "", "display");
   }
-  if (!health_code.empty() && health_code != this->last_display_health_code_) {
-    this->last_display_health_code_ = health_code;
-    std::string msg;
-    if (health_code == "DISPLAY_CLOCK_UNSYNCED") {
-      msg = "Display: clock not synced — screen may show stale time or fallback state on idle.";
-    } else if (health_code == "DISPLAY_BLUE_BACKGROUND") {
-      msg = "Display: background color is set to blue — idle screen will show blue until changed.";
-    } else {
-      msg = "Display: heap/PSRAM critically low — LVGL frame pushes may produce garbage/blue frames.";
-    }
-    this->record_issue(Issue{
-        .code = health_code,
-        .severity = health_code == "DISPLAY_BLUE_BACKGROUND" ? Issue::Severity::error
-                                                            : Issue::Severity::warning,
-        .message = msg,
-        .source = "display",
-    });
+  if (settings.background_color == "blue" || settings.background_color == "#0000FF") {
+    this->set_issue_active("DISPLAY_BLUE_BACKGROUND", true,
+        Issue::Severity::error,
+        "Display: background color is set to blue \xe2\x80\x94 idle screen will show blue until changed.",
+        "display");
+  } else {
+    this->set_issue_active("DISPLAY_BLUE_BACKGROUND", false,
+        Issue::Severity::error, "", "display");
   }
+  const size_t fh = esp_get_free_heap_size();
+  const size_t fps = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+  const bool heap_low = fh < 32 * 1024 || fps < 64 * 1024;
+  this->set_issue_active("DISPLAY_HEAP_LOW", heap_low,
+      Issue::Severity::warning,
+      "Display: heap/PSRAM critically low \xe2\x80\x94 LVGL frame pushes may produce garbage/blue frames.",
+      "display");
+
   return true;
 }
 
@@ -1167,19 +1204,13 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
   this->probe_relay_hotplug_(now_ms);
   int weekday_mon0 = 0, seconds_of_day = 0;
   std::string date_iso;
-  if (!this->local_now(&weekday_mon0, &seconds_of_day, &date_iso)) {
-    if (now_ms - this->last_watchdog_ms_ >= 1000) {
-      this->record_issue(Issue{
-          .code = "CLOCK_UNSYNCED",
-          .severity = Issue::Severity::warning,
-          .message = "Clock is not synced — schedule and buzzer times cannot "
-                     "be trusted. Check Ethernet/NTP.",
-          .source = "watchdog",
-      });
-      this->last_watchdog_ms_ = now_ms;
-    }
+  const bool clock_known = this->local_now(&weekday_mon0, &seconds_of_day, &date_iso);
+  this->set_issue_active("CLOCK_UNSYNCED", !clock_known,
+      Issue::Severity::warning,
+      "Clock is not synced — schedule and buzzer times cannot be trusted. Check Ethernet/NTP.",
+      "watchdog");
+  if (!clock_known)
     return false;
-  }
   // Periodic NTP->RTC sync every 4 hours to correct RTC drift. The PCF8563
   // crystal can drift ~9 s/day; syncing every 4 h keeps the error under ~1.5 s.
   if (this->addon_detected.rtc && this->time_ != nullptr && this->time_->now().is_valid()) {
@@ -1193,48 +1224,29 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
   }
   PiTimerSettings settings;
   std::string err;
-  if (!this->read_parsed(&settings, nullptr, nullptr, &err)) {
-    if (now_ms - this->last_watchdog_ms_ >= 1000) {
-      this->record_issue(Issue{
-          .code = "SETTINGS_INVALID",
-          .severity = Issue::Severity::error,
-          .message = "Settings file is invalid or unreadable — " + err +
-                     ". Games will not ring until fixed.",
-          .source = "settings",
-      });
-      this->last_watchdog_ms_ = now_ms;
-    }
+  const bool settings_ok = this->read_parsed(&settings, nullptr, nullptr, &err);
+  this->set_issue_active("SETTINGS_INVALID", !settings_ok,
+      Issue::Severity::error,
+      "Settings file is invalid or unreadable — " + err + ". Games will not ring until fixed.",
+      "settings");
+  if (!settings_ok)
     return false;
-  }
   // The relay add-on is gated at runtime: if it is off, no bell/relay
   // output ever happens even if the settings file lists relays.
-  if (!settings.addons.relays) {
-    if (now_ms - this->last_watchdog_ms_ >= 1000) {
-      this->record_issue(Issue{
-          .code = "RELAY_ADDON_OFF",
-          .severity = Issue::Severity::warning,
-          .message = "Relay add-on is off — no buzzers will ring even though "
-                     "relays are configured. Enable it on Settings → Add-ons.",
-          .source = "watchdog",
-      });
-      this->last_watchdog_ms_ = now_ms;
-    }
+  this->set_issue_active("RELAY_ADDON_OFF", !settings.addons.relays,
+      Issue::Severity::warning,
+      "Relay add-on is off — no buzzers will ring even though "
+      "relays are configured. Enable it on Settings → Add-ons.",
+      "watchdog");
+  if (!settings.addons.relays)
     return false;
-  }
-  // Relay add-on enabled but no relay unit detected on the I2C bus.
-  if (settings.addons.relays && !this->addon_detected.relay_unit) {
-    if (now_ms - this->last_watchdog_ms_ >= 1000) {
-      this->record_issue(Issue{
-          .code = "RELAY_HARDWARE_MISSING",
-          .severity = Issue::Severity::warning,
-          .message = "Relay add-on is enabled but no relay unit was detected "
-                     "on the I2C bus — buzzers will not ring. Check wiring / "
-                     "PaHub channel.",
-          .source = "relay",
-      });
-      this->last_watchdog_ms_ = now_ms;
-    }
-  }
+  this->set_issue_active("RELAY_HARDWARE_MISSING",
+      settings.addons.relays && !this->addon_detected.relay_unit,
+      Issue::Severity::warning,
+      "Relay add-on is enabled but no relay unit was detected "
+      "on the I2C bus — buzzers will not ring. Check wiring / "
+      "PaHub channel.",
+      "relay");
   // Test relay: if a test was requested, fire the configured relays for that event.
   if (this->test_relay_pending()) {
     std::string ev = this->test_relay_event();
@@ -1344,56 +1356,53 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
     game = settings.find_current_game(weekday_mon0, seconds_of_day, date_iso, &manual_override_);
     fired = ::esphome::curling_engine::bell_tick(settings, game, date_iso, &this->fired_keys_, out);
   }
-  // ---- Watchdog: explain why a due game did not ring (missfire) ----
-  // record_issue() takes state_mutex_ itself, so the watchdog runs outside the
-  // block above. Dedupes identical (code, date, start) misses so a single
-  // missed buzzer is reported once, not every second.
+    // ---- Watchdog: explain why a due game did not ring (missfire) ----
+  // BUZZER_MISSFIRE is a one-off event: record once per (date, start).
+  // TIMER_DISABLED is a condition: set_issue_active() adds it when the timer
+  // is disabled and removes it when re-enabled (auto-resolve).
   const int until = game.has_value() && game->seconds_until_buzzer.has_value()
                         ? *game->seconds_until_buzzer
                         : 0;
   const bool due_game = game.has_value() && game->seconds_until_buzzer.has_value() &&
                         until >= -BUZZER_GRACE_SECONDS && until <= 0;
-  auto already_recorded = [&](const std::string &code) {
-    std::lock_guard<std::mutex> lock(this->state_mutex_);
-    for (const auto &iss : this->issues_) {
-      if (iss.code != code) continue;
-      if (iss.date_iso == date_iso && iss.start_sec ==
-          (game.has_value() ? std::optional<int>(game->start) : std::nullopt))
-        return true;
+  if (!fired && due_game) {
+    // Dedup: only record BUZZER_MISSFIRE once per (date, start).
+    bool missfire_recorded = false;
+    {
+      std::lock_guard<std::mutex> lock(this->state_mutex_);
+      for (const auto &iss : this->issues_) {
+        if (iss.code != "BUZZER_MISSFIRE") continue;
+        if (iss.date_iso == date_iso && iss.start_sec == game->start) {
+          missfire_recorded = true;
+          break;
+        }
+      }
     }
-    return false;
-  };
-  if (!fired && due_game && !already_recorded("BUZZER_MISSFIRE")) {
-    std::string reason;
-    if (!settings.enabled)
-      reason = "timer is disabled";
-    else if (!settings.addons.relays)
-      reason = "relay add-on is off";
-    else
-      reason = "no buzzer relays configured or relay hardware not responding";
-    this->record_issue(Issue{
-        .code = "BUZZER_MISSFIRE",
-        .severity = Issue::Severity::error,
-        .message = "Game '" + (game->message.has_value() ? *game->message : std::string("Game")) +
-                   "' at " + format_time(game->start) +
-                   " did not ring — " + reason + ".",
-        .source = "bell",
-        .date_iso = date_iso,
-        .start_sec = game->start,
-    });
+    if (!missfire_recorded) {
+      std::string reason;
+      if (!settings.enabled)
+        reason = "timer is disabled";
+      else if (!settings.addons.relays)
+        reason = "relay add-on is off";
+      else
+        reason = "no buzzer relays configured or relay hardware not responding";
+      this->record_issue(Issue{
+          .code = "BUZZER_MISSFIRE",
+          .severity = Issue::Severity::error,
+          .message = "Game '" + (game->message.has_value() ? *game->message : std::string("Game")) +
+                     " at " + format_time(game->start) +
+                     " did not ring — " + reason + ".",
+          .source = "bell",
+          .date_iso = date_iso,
+          .start_sec = game->start,
+      });
+    }
   }
-  // Timer disabled: warn once per second while it stays off.
-  if (!settings.enabled && now_ms - this->last_watchdog_ms_ >= 1000 &&
-      !already_recorded("TIMER_DISABLED")) {
-    this->record_issue(Issue{
-        .code = "TIMER_DISABLED",
-        .severity = Issue::Severity::warning,
-        .message = "Timer is disabled — no games will ring. Enable it on the "
-                   "Settings page.",
-        .source = "watchdog",
-    });
-    this->last_watchdog_ms_ = now_ms;
-  }
+  this->set_issue_active("TIMER_DISABLED", !settings.enabled,
+      Issue::Severity::warning,
+      "Timer is disabled — no games will ring. Enable it on the Settings page.",
+      "watchdog");
+
   if (!fired)
     return false;
   ESP_LOGI(TAG, "bell: relays mask %d, %u ms", out->mask, static_cast<unsigned>(out->duration_ms));

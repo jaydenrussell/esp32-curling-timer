@@ -108,8 +108,18 @@ class CurlingEngineComponent : public Component {
   // drift, missing relay hardware, timer disabled, settings errors ...).
   // Returns a COPY taken under state_mutex_.
   std::vector<Issue> get_issues() const;
-  // Record an issue; keeps a bounded ring (oldest dropped). Safe from any task.
+  // Record a one-off event issue (e.g. BUZZER_MISSFIRE). Persists as history;
+  // not auto-resolved. Safe from any task.
   void record_issue(Issue issue);
+  // Ensures the issue set reflects the current state of a condition:
+  // active=true adds the issue if not already present (and logs it);
+  // active=false removes it (auto-resolve when the condition clears).
+  // Matching is by code + optional date/start. Safe from any task.
+  void set_issue_active(const std::string &code, bool active,
+                        Issue::Severity severity, std::string message,
+                        std::string source,
+                        std::optional<std::string> date_iso = std::nullopt,
+                        std::optional<int> start_sec = std::nullopt);
   // Drop all recorded issues.
   void clear_issues();
 
@@ -271,12 +281,6 @@ class CurlingEngineComponent : public Component {
   // serialized by state_mutex_.
   static constexpr size_t MAX_ISSUES = 200;
   std::vector<Issue> issues_;
-  // Last watchdog sweep (ms). Keeps the watchdog from re-reporting the same
-  // issue every tick — only new/changed conditions are recorded.
-  int64_t last_watchdog_ms_{0};
-  // Last distinct display-health code reported, so a persistent condition is
-  // recorded once instead of every tick.
-  std::string last_display_health_code_;
 
   // Heap monitoring for idle flicker / LVGL slowdown debug.
   size_t min_free_heap_{SIZE_MAX};
