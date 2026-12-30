@@ -317,7 +317,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.342
+      ref: v2026.12.343
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -1277,7 +1277,8 @@ interval:
           static std::string last_text4;
           if (new_text == last_text4) return;
           last_text4 = new_text;
-          lv_label_set_text(id(lbl_cnt4), new_text.c_str());
+          // DISABLED FOR TEST: countdown text push
+          // lv_label_set_text(id(lbl_cnt4), new_text.c_str());
       - lambda: |-
           if (esphome::curling_engine::g_display_paused.load()) return;
           int y = id(g_snap).show_pace ? -75 : -45;
@@ -1297,7 +1298,8 @@ interval:
           static std::string last_text5;
           if (new_text == last_text5) return;
           last_text5 = new_text;
-          lv_label_set_text(id(lbl_cnt5), new_text.c_str());
+          // DISABLED FOR TEST: countdown text push
+          // lv_label_set_text(id(lbl_cnt5), new_text.c_str());
       - lambda: |-
           std::string mode = id(g_display_test_mode);
           std::string new_text;
