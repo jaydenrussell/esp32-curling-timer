@@ -5,6 +5,7 @@
 
 #include <string>
 
+#include "api.h"
 #include "auth.h"
 #include "esphome/components/curling_engine/curling_engine.h"
 #include "esphome/components/text_sensor/text_sensor.h"
@@ -28,6 +29,7 @@ class WebEditorComponent : public Component {
 
   WebConfig &web_config() { return web_config_; }
   LoginLimiter &login_limiter() { return limiter_; }
+  ApiRuntimeState &api_state() { return api_state_; }
   curling_engine::CurlingEngineComponent *engine() { return engine_; }
   uint16_t port() const { return port_; }
 
@@ -65,6 +67,10 @@ class WebEditorComponent : public Component {
   uint16_t port_{8080};
   WebConfig web_config_;
   LoginLimiter limiter_;
+  // Request-scoped API state (status cache, parsed-live cache, rate limiter,
+  // calendar-import lock) must persist across requests: http.cpp builds a new
+  // PiTimerApi per request.
+  ApiRuntimeState api_state_;
   std::string status_;
   text_sensor::TextSensor *status_sensor_{nullptr};
   bool setup_mode_{false};

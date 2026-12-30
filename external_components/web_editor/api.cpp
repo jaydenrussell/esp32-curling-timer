@@ -239,21 +239,61 @@ static bool text_arg(JsonObjectConst data, std::string *text, ApiResponse *bad) 
 // -- live file ---------------------------------------------------------------
 
 bool PiTimerApi::parsed_live(ParsedLive *out) {
-  SettingsStore *store = engine_->get_store();
-  if (store == nullptr) {
+  if (engine_ == nullptr || engine_->get_store() == nullptr) {
     out->error = "settings store not ready";
+    out->valid = false;
+    out->model_ok = false;
     return false;
   }
-  std::string text, version, err;
-  if (store->read(&text, &version, &err) != StoreStatus::OK) {
-    out->error = first_line(err);
+  // Cheap generation/version read (no flash when the store generation is
+  // unchanged). If the cached parsed model matches, reuse it; otherwise read
+  // the file once and re-parse.
+  PiTimerSettings quick;
+  std::string version, err;
+  const bool quick_ok = engine_->read_parsed(&quick, nullptr, &version, &err);
+  if (state_->parsed_cache_version_valid && state_->parsed_cache_version == version &&
+      (quick_ok || !version.empty())) {
+    out->version = state_->parsed_cache_version;
+    out->settings = state_->parsed_cache_settings;
+    out->model = state_->parsed_cache_model;
+    out->valid = state_->parsed_cache_settings_ok;
+    out->model_ok = state_->parsed_cache_model_ok;
+    out->error = state_->parsed_cache_error;
+    return true;
+  }
+
+  std::string text, text_version, read_err;
+  if (engine_->get_store()->read(&text, &text_version, &read_err) != StoreStatus::OK) {
+    out->error = first_line(read_err);
+    out->valid = false;
+    out->model_ok = false;
     return false;
   }
-  out->version = std::move(version);
-  out->valid = out->settings.parse_settings_text(text, curling_engine::SETTINGS_BASENAME, &err);
-  if (!out->valid)
-    out->error = first_line(err);
-  out->model_ok = curling_engine::load_model(text, &out->model, &err);
+  version = text_version;
+
+  PiTimerSettings parsed;
+  std::string parse_err;
+  const bool settings_ok =
+      parsed.parse_settings_text(text, curling_engine::SETTINGS_BASENAME, &parse_err);
+  ScheduleModel model;
+  std::string model_err;
+  const bool model_ok = settings_ok && curling_engine::load_model(text, &model, &model_err);
+
+  state_->parsed_cache_version_valid = true;
+  state_->parsed_cache_version = version;
+  state_->parsed_cache_settings = parsed;
+  state_->parsed_cache_settings_ok = settings_ok;
+  state_->parsed_cache_model = model;
+  state_->parsed_cache_model_ok = model_ok;
+  state_->parsed_cache_error =
+      settings_ok ? (model_ok ? std::string() : first_line(model_err)) : first_line(parse_err);
+
+  out->version = version;
+  out->settings = parsed;
+  out->model = model;
+  out->valid = settings_ok;
+  out->model_ok = model_ok;
+  out->error = state_->parsed_cache_error;
   return true;
 }
 
@@ -315,13 +355,13 @@ ApiResponse PiTimerApi::status() {
   // anchors them to the fresh X-Device-Now-Ms header below.
   const int64_t now_ms = esp_timer_get_time() / 1000;
   int64_t wall_ms = wall_clock_ms();
-  if (cached_status_time_ms_ > 0 && (now_ms - cached_status_time_ms_) < 1000 &&
-      !cached_status_body_.empty() &&
-      (wall_ms <= 0 || cached_status_epoch_sec_ == 0 ||
-       cached_status_epoch_sec_ == wall_ms / 1000)) {
+  if (state_->cached_status_time_ms_ > 0 && (now_ms - state_->cached_status_time_ms_) < 1000 &&
+      !state_->cached_status_body_.empty() &&
+      (wall_ms <= 0 || state_->cached_status_epoch_sec_ == 0 ||
+       state_->cached_status_epoch_sec_ == wall_ms / 1000)) {
     ApiResponse resp;
     resp.status = 200;
-    resp.body = cached_status_body_;
+    resp.body = state_->cached_status_body_;
     if (wall_ms > 0)
       resp.extra_headers.emplace_back("X-Device-Now-Ms", std::to_string(wall_ms));
     return resp;
@@ -496,12 +536,12 @@ ApiResponse PiTimerApi::status() {
   }
   // Cache the serialized response for 1s so subsequent /status polls skip
   // flash I/O during saves.
-  serializeJson(doc, cached_status_body_);
-  cached_status_time_ms_ = esp_timer_get_time() / 1000;
-  cached_status_epoch_sec_ = wall_ms > 0 ? wall_ms / 1000 : 0;
+  serializeJson(doc, state_->cached_status_body_);
+  state_->cached_status_time_ms_ = esp_timer_get_time() / 1000;
+  state_->cached_status_epoch_sec_ = wall_ms > 0 ? wall_ms / 1000 : 0;
   ApiResponse resp;
   resp.status = 200;
-  resp.body = cached_status_body_;
+  resp.body = state_->cached_status_body_;
   if (wall_ms > 0)
     resp.extra_headers.emplace_back("X-Device-Now-Ms", std::to_string(wall_ms));
   return resp;
@@ -608,7 +648,7 @@ ApiResponse PiTimerApi::put_settings(JsonObjectConst data) {
   doc["version"] = new_version;
   add_backup_result(doc, engine_->get_store());
   // Invalidate status cache so next /status poll reads the new settings.
-  cached_status_time_ms_ = 0;
+  state_->cached_status_time_ms_ = 0;
   return from_document(doc);
 }
 
@@ -630,7 +670,7 @@ ApiResponse PiTimerApi::set_enabled(JsonObjectConst data) {
   doc["ok"] = true;
   doc["version"] = new_version;
   add_backup_result(doc, engine_->get_store());
-  cached_status_time_ms_ = 0;
+  state_->cached_status_time_ms_ = 0;
   return from_document(doc);
 }
 
@@ -663,7 +703,7 @@ ApiResponse PiTimerApi::put_raw(JsonObjectConst data) {
   doc["ok"] = true;
   doc["version"] = new_version;
   add_backup_result(doc, engine_->get_store());
-  cached_status_time_ms_ = 0;
+  state_->cached_status_time_ms_ = 0;
   return from_document(doc);
 }
 
@@ -686,9 +726,23 @@ ApiResponse PiTimerApi::validate_raw(JsonObjectConst data) {
 }
 
 ApiResponse PiTimerApi::get_backups() {
+  SettingsStore *store = engine_->get_store();
+  const uint64_t gen = store ? store->backup_generation() : 0;
+  const bool ok = store ? store->last_backup_ok() : true;
+  const bool attempted = store ? store->last_backup_attempted() : false;
+  // Listing 30 backups costs one stats call per file on flash; cache the
+  // serialized list until a save/restore changes the backup generation or the
+  // last backup result (saves invalidate both through the generation).
+  if (state_->backups_cache_valid && state_->backups_cache_generation == gen &&
+      state_->backups_cache_ok == ok && state_->backups_cache_attempted == attempted) {
+    ApiResponse cached;
+    cached.status = 200;
+    cached.body = state_->backups_cache_body;
+    return cached;
+  }
   std::vector<curling_engine::BackupInfo> backups;
   std::string err;
-  const StoreStatus status = engine_->get_store()->backups(&backups, &err);
+  const StoreStatus status = store ? store->backups(&backups, &err) : StoreStatus::IO;
   if (status != StoreStatus::OK)
     return store_error(status, err);
   JsonDocument doc;
@@ -699,7 +753,6 @@ ApiResponse PiTimerApi::get_backups() {
     obj["size"] = info.size;
     obj["mtime"] = info.mtime;
   }
-  SettingsStore *store = engine_->get_store();
   if (store == nullptr) {
     doc["backup_attempted"] = false;
     doc["backup_ok"] = true;
@@ -718,7 +771,13 @@ ApiResponse PiTimerApi::get_backups() {
     doc["backup_expected_dir"] =
         store->settings_dir() + "/" + curling_engine::BACKUP_DIR_NAME;
   }
-  return from_document(doc);
+  ApiResponse resp = from_document(doc);
+  state_->backups_cache_valid = true;
+  state_->backups_cache_generation = gen;
+  state_->backups_cache_ok = ok;
+  state_->backups_cache_attempted = attempted;
+  state_->backups_cache_body = resp.body;
+  return resp;
 }
 
 ApiResponse PiTimerApi::get_backup(const std::string &name) {
@@ -753,7 +812,7 @@ ApiResponse PiTimerApi::restore(JsonObjectConst data) {
   doc["ok"] = true;
   doc["version"] = new_version;
   add_backup_result(doc, engine_->get_store());
-  cached_status_time_ms_ = 0;
+  state_->cached_status_time_ms_ = 0;
   return from_document(doc);
 }
 
@@ -2236,7 +2295,7 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
   if (!config_->csrf_valid(req.csrf_token, static_cast<double>(std::time(nullptr))))
     return error_json(403, "invalid csrf token");
   // Per-client rate limit on all mutating POST endpoints.
-  if (!rate_limiter_.allowed(req.client_address, static_cast<double>(std::time(nullptr))))
+  if (!state_->rate_limiter.allowed(req.client_address, static_cast<double>(std::time(nullptr))))
     return error_json(429, "rate limit exceeded, slow down");
   if (p == "/api/settings")
     return put_settings(data);
@@ -2282,6 +2341,8 @@ ApiResponse PiTimerApi::handle(const ApiRequest &req) {
 
 // -- calendar import (background task) -----------------------------------------
 
+static void run_import_calendar_task(ApiRuntimeState *state, const std::string &url);
+
 ApiResponse PiTimerApi::import_calendar(JsonObjectConst data) {
   JsonVariantConst url_v = data["url"];
   if (!url_v.is<const char *>())
@@ -2295,39 +2356,39 @@ ApiResponse PiTimerApi::import_calendar(JsonObjectConst data) {
     return error_json(403, "URL not allowed (SSRF guard)");
 
   // Only one calendar import at a time: prevent unbounded background tasks
-  // from exhausting FreeRTOS tasks and heap.
-  portENTER_CRITICAL(&import_lock_);
-  if (import_active_) {
-    portEXIT_CRITICAL(&import_lock_);
-    return error_json(409, "calendar import already in progress");
+  // from exhausting FreeRTOS tasks and heap. The lock/flag live in the
+  // editor-owned ApiRuntimeState so they survive this request returning.
+  {
+    std::lock_guard<std::mutex> lock(state_->import_lock);
+    if (state_->import_active)
+      return error_json(409, "calendar import already in progress");
+    state_->import_active = true;
   }
-  import_active_ = true;
-  portEXIT_CRITICAL(&import_lock_);
 
-  // Spawn background task to fetch and parse ICS
-  // We pass the URL via a dynamically allocated struct to avoid lifetime issues
+  // Spawn background task to fetch and parse ICS. Pass the stable runtime
+  // state (not this stack-local PiTimerApi) so the task cannot dangle after
+  // the HTTP handler returns.
   struct ImportTaskArg {
     std::string url;
-    PiTimerApi *api;
+    ApiRuntimeState *state;
   };
-  ImportTaskArg *arg = new ImportTaskArg{std::move(url), this};
-  
+  ImportTaskArg *arg = new ImportTaskArg{std::move(url), state_};
+
   auto task_fn = [](void *pv) {
     ImportTaskArg *a = static_cast<ImportTaskArg *>(pv);
-    a->api->run_import_calendar_task(a->url);
+    run_import_calendar_task(a->state, a->url);
     delete a;
     vTaskDelete(NULL);
   };
-  
+
   BaseType_t ret = xTaskCreate(task_fn, "ics_import", 8192, arg, 5, NULL);
   if (ret != pdPASS) {
-    portENTER_CRITICAL(&import_lock_);
-    import_active_ = false;
-    portEXIT_CRITICAL(&import_lock_);
+    std::lock_guard<std::mutex> lock(state_->import_lock);
+    state_->import_active = false;
     delete arg;
     return error_json(500, "failed to create import task");
   }
-  
+
   JsonDocument doc;
   doc["ok"] = true;
   doc["message"] = "import started in background";
@@ -2335,9 +2396,11 @@ ApiResponse PiTimerApi::import_calendar(JsonObjectConst data) {
 }
 
 ApiResponse PiTimerApi::import_calendar_status() {
-  portENTER_CRITICAL(&import_lock_);
-  const bool active = import_active_;
-  portEXIT_CRITICAL(&import_lock_);
+  bool active;
+  {
+    std::lock_guard<std::mutex> lock(state_->import_lock);
+    active = state_->import_active;
+  }
   JsonDocument doc;
   doc["ok"] = true;
   doc["status"] = active ? "active" : "idle";
@@ -2345,7 +2408,7 @@ ApiResponse PiTimerApi::import_calendar_status() {
   return from_document(doc);
 }
 
-void PiTimerApi::run_import_calendar_task(const std::string &url) {
+static void run_import_calendar_task(ApiRuntimeState *state, const std::string &url) {
   // Register this task with the task watchdog
   if (esp_task_wdt_status(NULL) != ESP_OK)
     esp_task_wdt_add(NULL);
@@ -2353,28 +2416,26 @@ void PiTimerApi::run_import_calendar_task(const std::string &url) {
   // Always clear the active flag when this task exits, on any path (the task
   // returns naturally; vTaskDelete is called by the wrapper lambda).
   struct ImportGuard {
-    PiTimerApi *api;
+    ApiRuntimeState *st;
     ~ImportGuard() {
-      portENTER_CRITICAL(&api->import_lock_);
-      api->import_active_ = false;
-      portEXIT_CRITICAL(&api->import_lock_);
+      std::lock_guard<std::mutex> lock(st->import_lock);
+      st->import_active = false;
     }
-  };
-  ImportGuard guard{this};
+  } guard{state};
 
   // Fetch ICS using the calendar_import component logic
   calendar_import::CalendarImport importer;
   importer.set_url(url);
   std::vector<calendar_import::CalendarEvent> events = importer.fetch_and_parse();
-  
+
   if (events.empty()) {
     ESP_LOGW("web_editor", "Calendar import: no events found or fetch failed");
     // TODO: Store error status for /status endpoint
     return;
   }
-  
+
   ESP_LOGI("web_editor", "Calendar import: fetched %zu events", events.size());
-  
+
   // Convert CalendarEvent to ScheduleModel entries/exceptions and merge
   // This is a simplified merge - a full implementation would be more sophisticated
   // For now, log the events as proof of concept
@@ -2382,7 +2443,7 @@ void PiTimerApi::run_import_calendar_task(const std::string &url) {
     ESP_LOGI("web_editor", "  Event: %s %lld-%lld %s vs %s",
              ev.summary.c_str(), ev.start, ev.end, ev.team_a.c_str(), ev.team_b.c_str());
   }
-  
+
   // TODO: Merge events into schedule/exceptions and save via store->update()
   // This requires converting CalendarEvent to Entry and ExceptionDay structures
   // and using the splice() function from model.cpp

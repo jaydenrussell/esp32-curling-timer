@@ -275,7 +275,7 @@ static esp_err_t api_handler(httpd_req_t *req) {
     return send_response(req, unavailable, request.path);
   }
   PiTimerApi api(s_editor->engine(), &s_editor->web_config(), &s_editor->login_limiter(),
-                 s_editor);
+                 s_editor, &s_editor->api_state());
   ApiResponse resp = api.handle(request);
   return send_response(req, resp, request.path);
 }
@@ -293,10 +293,16 @@ bool start_web_httpd(WebEditorComponent *editor) {
   // Fields Too Large" before the handler runs.
   config.max_req_hdr_len = 4096;
   config.max_uri_len = 1024;
-  // A single user (the web editor) needs one or two connections; keeping
-  // the defaults costs internal RAM on a device that also runs LVGL, the
-  // HDMI driver and the API.
-  config.max_open_sockets = 2;
+  // esp_http_server serves requests from a single task, so concurrency here
+  // means having enough client sockets queued, not parallel handlers. 2 was
+  // one client plus the listening socket: a second tab, a polling connection
+  // and a page load could exhaust it and the browser saw fetch failures /
+  // timeouts. 5 leaves headroom for keep-alive connections while staying
+  // well within the device's internal RAM budget (httpd sockets are small;
+  // the LVGL/HDMI buffers dominate). lru_purge_enable stays false: purging
+  // takes the control-socket semaphore and could abort the chip when the
+  // server is being torn down, so excess clients are refused instead.
+  config.max_open_sockets = 5;
   config.stack_size = 16384;
   // The LRU purge path takes the httpd's control-socket semaphore; with a
   // freed server that handle can be NULL and the take aborts the chip.

@@ -94,6 +94,13 @@ class SettingsStore {
     std::lock_guard<std::mutex> guard(lock_);
     return generation_;
   }
+  // Monotonic counter bumped whenever a rolling backup is successfully written.
+  // The /api/backups list can be cached against it (plus the last backup
+  // status) so listing 30 files on every poll is avoided.
+  uint64_t backup_generation() const {
+    std::lock_guard<std::mutex> guard(lock_);
+    return backup_generation_;
+  }
   bool last_backup_ok() const {
     std::lock_guard<std::mutex> guard(lock_);
     return last_backup_ok_;
@@ -145,6 +152,10 @@ class SettingsStore {
   // Incremented on every successful settings file write. Starts at 0; the
   // first save bumps it to 1 so a cached generation of 0 means "never saved".
   uint64_t generation_ = 0;
+  // Incremented whenever a rolling backup is successfully copied. Separate
+  // from generation_ because a backup can also be created independently of a
+  // settings write in future store operations.
+  uint64_t backup_generation_ = 0;
   mutable std::mutex lock_;
 
   bool ensure_backup_dir(std::string *err);

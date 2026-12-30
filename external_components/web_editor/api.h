@@ -8,6 +8,7 @@
 // Clock gate (no python parity — python always has a wall clock): until the
 // RTC is sane, login / quick-start / cancel answer 503.
 
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -46,11 +47,52 @@ struct ApiResponse {
 
 class WebEditorComponent;
 
+// State that must outlive a single HTTP request. http.cpp constructs a fresh
+// PiTimerApi per request, so anything owned by PiTimerApi (status cache, rate
+// limiter, calendar-import lock) was being reset on every poll - and the
+// background calendar task held a pointer to the destroyed object. Own it in
+// the WebEditorComponent instead and pass it in.
+struct ApiRuntimeState {
+  RateLimiter rate_limiter;
+
+  // Calendar import runs as a background FreeRTOS task. Track whether one is
+  // active so duplicate imports can't pile up and /status can report it.
+  std::mutex import_lock;
+  bool import_active{false};
+
+  // Status cache: /status is polled every second and reads the settings file
+  // from flash on every call. During flash writes (saves) the MSPI bus is
+  // blocked and the HTTP server can't respond, causing client timeouts.
+  // Caching the serialized response for 1s avoids flash I/O on every poll.
+  std::string cached_status_body_;
+  int64_t cached_status_time_ms_{0};  // 0 = cache invalid
+  int64_t cached_status_epoch_sec_{0};  // wall-clock second the cache body describes
+
+  // parsed_live() cache keyed by the settings version. read_parsed() already
+  // avoids flash/parse when the generation is unchanged; this also avoids
+  // re-parsing the YAML into a ScheduleModel on every second poll.
+  bool parsed_cache_version_valid{false};
+  std::string parsed_cache_version;
+  curling_engine::PiTimerSettings parsed_cache_settings;
+  bool parsed_cache_settings_ok{false};
+  curling_engine::ScheduleModel parsed_cache_model;
+  bool parsed_cache_model_ok{false};
+  std::string parsed_cache_error;
+
+  // /api/backups list cache keyed by the store's backup generation, so the
+  // directory listing (one stats call per backup) is not repeated every poll.
+  bool backups_cache_valid{false};
+  uint64_t backups_cache_generation{0};
+  bool backups_cache_ok{false};
+  bool backups_cache_attempted{false};
+  std::string backups_cache_body;
+};
+
 class PiTimerApi {
  public:
   PiTimerApi(curling_engine::CurlingEngineComponent *engine, WebConfig *config, LoginLimiter *limiter,
-             WebEditorComponent *editor)
-      : engine_(engine), config_(config), limiter_(limiter), editor_(editor) {}
+             WebEditorComponent *editor, ApiRuntimeState *state)
+      : engine_(engine), config_(config), limiter_(limiter), editor_(editor), state_(state) {}
 
   // Route one request; always returns a response ready to send.
   ApiResponse handle(const ApiRequest &req);
@@ -104,7 +146,6 @@ class PiTimerApi {
    ApiResponse setup_status();
     ApiResponse import_calendar(JsonObjectConst data);
     ApiResponse import_calendar_status();
-    void run_import_calendar_task(const std::string &url);
 
   ApiResponse login(const ApiRequest &req, JsonObjectConst data);
   ApiResponse logout();
@@ -118,21 +159,7 @@ class PiTimerApi {
   WebConfig *config_;
   LoginLimiter *limiter_;
   WebEditorComponent *editor_;
-  RateLimiter rate_limiter_;
-
-  // Calendar import runs as a background FreeRTOS task. Track whether one is
-  // active so duplicate imports can't pile up and /status can report it.
-  portMUX_TYPE import_lock_{};
-  bool import_active_{false};
-
-  // Status cache: /status is polled every few seconds and reads the settings
-  // file from flash on every call. During flash writes (saves) the MSPI bus is
-  // blocked and the HTTP server can't respond, causing client timeouts.
-  // Caching the serialized response for 1s avoids flash I/O on every poll.
-  std::string cached_status_body_;
-  int64_t cached_status_time_ms_{0};  // 0 = cache invalid
-  int64_t cached_status_epoch_sec_{0};  // wall-clock second the cache body describes
-};
+  ApiRuntimeState *state_;
 
 }  // namespace web_editor
 }  // namespace esphome

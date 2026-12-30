@@ -417,8 +417,10 @@ StoreStatus SettingsStore::save_locked(const std::string &text,
   }
   *new_version = file_version(text);
   // Bump the generation so readers know the file changed; next read_parsed()
-  // will re-fetch instead of serving the cached parsed settings.
+  // will re-fetch instead of serving the cached parsed settings. Also bump the
+  // backup generation so /api/backups re-lists after a save created one.
   ++generation_;
+  ++backup_generation_;
   return StoreStatus::OK;
 }
 
@@ -492,17 +494,7 @@ StoreStatus SettingsStore::read_backup(const std::string &name, std::string *tex
       *err = "no backup named '" + name + "'";
     return StoreStatus::INVALID;
   }
-  std::vector<BackupInfo> list;
-  StoreStatus st = list_backups(&list, err);
-  if (st != StoreStatus::OK)
-    return st;
-  bool found = false;
-  for (const auto &b : list)
-    if (b.name == name) {
-      found = true;
-      break;
-    }
-  if (!found) {
+  if (!fs_->exists(backup_dir_ + "/" + name)) {
     if (err)
       *err = "no backup named '" + name + "'";
     return StoreStatus::INVALID;
@@ -580,6 +572,9 @@ bool SettingsStore::restore_latest_backup(std::string *err) {
         continue;
       }
     }
+    // The restored file differs from the cached one; bump the generation so
+    // read_parsed()/status cache refresh instead of serving the old settings.
+    ++generation_;
     return true;
   }
   if (err)

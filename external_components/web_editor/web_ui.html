@@ -910,6 +910,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <nav id="tabs" aria-label="Primary"></nav>
 <nav class="bottom-nav" id="bottom-nav" aria-label="Mobile"></nav>
 <main id="main-content">
+<div id="api-banner" class="banner bad hidden" role="status" aria-live="polite"></div>
   <section id="tab-status"></section>
   <section id="tab-quickstart" class="hidden"></section>
   <section id="tab-schedule" class="hidden"></section>
@@ -947,7 +948,7 @@ const TABS = [
   ['leagues', '🏆', 'Leagues'],
   ['config', '⚙️', 'Settings']
 ];
-const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, deviceClock: null, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, modelVersion: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null, wakeLock: null, fsMode: false, fsEntryOrientation: null, fsEnteredAt: 0, lastUpdated: 0, stale: false, errorLog: [],
+const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, deviceClock: null, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, modelVersion: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null, wakeLock: null, fsMode: false, fsEntryOrientation: null, fsEnteredAt: 0, lastUpdated: 0, stale: false, errorLog: [], apiFailures: 0, lastAnyOk: 0,
                 configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false, fsMode: false, forceRender: false, todayLast: 0 };
 
 // HDMI progress geometry: 1224px inner track, fixed band x/width pairs and
@@ -1411,6 +1412,27 @@ function savedMessage(result, okText) {
 let _setupMode = false;
 let authed = false;
 
+// Global API watchdog. The status poll pauses while editing config or when
+// the tab is hidden, so track the last successful response anywhere and show
+// a persistent banner when the device stops answering. The status poll also
+// backs off exponentially; this makes a stale UI visible from any tab and
+// recovers automatically when the next request succeeds.
+function updateApiBanner() {
+  const banner = $('api-banner');
+  if (!banner) return;
+  const stale = authed && state.lastAnyOk > 0 && (Date.now() - state.lastAnyOk) > 10000;
+  if (stale) {
+    banner.classList.remove('hidden');
+    const age = Math.max(1, Math.round((Date.now() - state.lastAnyOk) / 1000));
+    const failures = state.apiFailures || 0;
+    banner.textContent = `Device not responding - showing the last values received ${age}s ago` +
+      (failures ? ` (${failures} failed request${failures === 1 ? '' : 's'})` : '') +
+      '. Check the device and network; the UI recovers automatically.';
+  } else {
+    banner.classList.add('hidden');
+  }
+}
+
 // Setup status is public (returns only a boolean); it lets the UI detect a
 // device that booted into setup mode and show the password-set form instead
 // of the login form.
@@ -1447,7 +1469,7 @@ async function loadInitialData() {
   loadStatus();
 }
 
-async function api(path, body) {
+async function apiRequest(path, body) {
   const requestPerf = performance.now();
   const options = body === undefined ? {} : {
     method: 'POST',
@@ -1473,7 +1495,8 @@ async function api(path, body) {
     if (!state.errorLog) state.errorLog = [];
     state.errorLog.unshift(info);
     if (state.errorLog.length > 20) state.errorLog.length = 20;
-    return { ok: false, status: 0, data: { error: 'cannot reach the timer (' + code + '): ' + detail + ' — ' + path } };
+    state.apiFailures = (state.apiFailures || 0) + 1;
+    return { ok: false, status: 0, data: { error: 'cannot reach the timer (' + code + '): ' + detail + ' - ' + path } };
   }
   const responsePerf = performance.now();
   // Device wall-clock epoch milliseconds captured with the response body.
@@ -1494,9 +1517,18 @@ async function api(path, body) {
     if (!state.errorLog) state.errorLog = [];
     state.errorLog.unshift({ code, path, status: response.status, time: new Date().toISOString() });
     if (state.errorLog.length > 20) state.errorLog.length = 20;
+    // 401/403 mean the device is reachable and the session expired; don't
+    // count them as an offline failure (the login flow handles them).
+    if (response.status !== 401 && response.status !== 403)
+      state.apiFailures = (state.apiFailures || 0) + 1;
   }
   const data = await response.json().catch(() => ({ error: `unexpected response (${response.status})` }));
   if (response.ok && path !== '/api/setup_status' && path !== '/api/login') authed = true;
+  if (response.ok) {
+    state.apiFailures = 0;
+    state.lastAnyOk = Date.now();
+    updateApiBanner();
+  }
   if (response.status === 401 && path !== '/api/login') {
     authed = false;
     if (!_setupMode) showLogin();
@@ -1506,6 +1538,20 @@ async function api(path, body) {
     if (!_setupMode) showLogin();
   }
   return { ok: response.ok, status: response.status, data, timing };
+}
+
+// Coalesce concurrent GETs for the same path (the 1s status poll and the
+// Diagnostics manual-button poll both call /api/status). Writes always go
+// through apiRequest so they are never duplicated.
+const apiInflight = new Map();
+
+function api(path, body) {
+  if (body !== undefined) return apiRequest(path, body);
+  const pending = apiInflight.get(path);
+  if (pending) return pending;
+  const request = apiRequest(path).finally(() => apiInflight.delete(path));
+  apiInflight.set(path, request);
+  return request;
 }
 
 let _csrfTokenCache = null;
@@ -1613,7 +1659,18 @@ function statusSignature(s) {
   return JSON.stringify({ ...s, now: 0, time_text: 0, date_text: 0, countdown: 0, seconds_until_buzzer: 0, progress_seconds_since_start: 0, current: cur });
 }
 
+let statusInFlight = null;
+
 async function loadStatus() {
+  // Coalesce overlapping status requests (tab switch + polling loop, or the
+  // Diagnostics manual-button poll) so they share one device request and one
+  // DOM render instead of stacking fetches.
+  if (statusInFlight) return statusInFlight;
+  statusInFlight = loadStatusInner().finally(() => { statusInFlight = null; });
+  return statusInFlight;
+}
+
+async function loadStatusInner() {
   const result = await api('/api/status');
   if (!result.ok) {
     if (result.status !== 401) showMessage(result.data.error);
@@ -5459,7 +5516,7 @@ async function renderDiagnostics() {
     el('div', { class: 'section-title' }, 'System health'),
     el('h3', {}, 'Device telemetry'),
     el('p', { class: 'muted small', style: 'margin: 0 0 8px' },
-      'Collected only while this Diagnostics sub-tab is visible. Polling stops when you leave the tab or hide the page, so the device is not sampled in the background. Recommended refresh: 5 s (auto while in focus).'),
+      'Collected only while this Diagnostics sub-tab is visible. Polling stops when you leave the tab or hide the page, so the device is not sampled in the background. Recommended refresh: 2 s (auto while in focus).'),
     el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'Uptime'), el('span', { id: 'sys-uptime', class: 'clock-value' }, '--')),
     el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'Reset reason'), el('span', { id: 'sys-reset', class: 'clock-value' }, '--')),
     el('div', { class: 'clock-row' }, el('span', { class: 'clock-label' }, 'CPU'), el('span', { id: 'sys-cpu', class: 'clock-value' }, '--')),
@@ -5589,7 +5646,6 @@ async function renderDiagnostics() {
   // Only poll when the pushbutton add-on is actually enabled - avoids
   // hammering /api/status when the feature is off (e.g. during disable).
   if (window.__manualBtnPoll) { clearTimeout(window.__manualBtnPoll); window.__manualBtnPoll = null; }
-  if (!mtEnabled) return;
   let manualBtnTimer = null;
   let manualBtnFailures = 0;
   function manualBtnPoll() {
@@ -5618,10 +5674,6 @@ async function renderDiagnostics() {
       }
     }, 1000);
   }
-  manualBtnPoll();
-  window.__manualBtnPoll = manualBtnTimer;
-
-
   // ---- Factory reset (Settings) ----
   const frForm = el('form', { id: 'fr-form', novalidate: true },
     el('input', { id: 'fr-username', type: 'text', name: 'username', value: 'curling', autocomplete: 'username', tabindex: -1, 'aria-hidden': 'true', style: 'position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0' }),
@@ -5675,6 +5727,10 @@ async function renderDiagnostics() {
       el('div', {}, el('div', { class: 'section-title' }, 'Diagnostics'), el('h3', {}, 'Display, time, and logs')),
       el('span', { class: 'pill' }, 'Troubleshooting')),
     el('div', { class: 'stack' }, section0, sectionMT, section1, section2, section3, sectionSystem, sectionFactoryReset, section4));
+  if (mtEnabled) {
+    manualBtnPoll();
+    window.__manualBtnPoll = manualBtnTimer;
+  }
   await refreshBackups();
   if (systemActive()) startSystemPolling();
   else stopSystemPolling();
@@ -5915,6 +5971,8 @@ async function renderLeagues() {
 // is the visible settings sub-tab and the page is not hidden) -----------------
 let systemPollTimer = null;
 let systemPollInFlight = false;
+let systemPollFailures = 0;
+let systemPollBackoff = 2000;
 let systemVisibilityHandler = null;
 const systemFieldIds = ['sys-uptime', 'sys-reset', 'sys-cpu', 'sys-heap',
   'sys-temp', 'sys-storage', 'sys-flash', 'sys-display', 'sys-stale'];
@@ -5993,12 +6051,15 @@ function stopSystemPolling() {
     clearTimeout(systemPollTimer);
     systemPollTimer = null;
   }
-  const note = document.getElementById('system-stale');
-  if (note) note.textContent = 'Paused — open Diagnostics > Diagnostics to resume';
+  systemPollFailures = 0;
+  systemPollBackoff = 2000;
   for (const id of systemFieldIds) {
+    if (id === 'sys-stale') continue;
     const n = document.getElementById(id);
     if (n) n.textContent = '--';
   }
+  const note = document.getElementById('sys-stale');
+  if (note) note.textContent = 'Paused — open Diagnostics > Diagnostics to resume';
 }
 
 async function pollSystem() {
@@ -6015,15 +6076,24 @@ async function pollSystem() {
       stopSystemPolling();
       return;
     }
-    if (r.ok && r.data) updateSystemHealth(r.data);
-    else setSystemText('sys-stale', 'Update failed: ' + ((r.data && r.data.error) || r.status));
+    if (r.ok && r.data) {
+      systemPollFailures = 0;
+      systemPollBackoff = 2000;
+      updateSystemHealth(r.data);
+    } else {
+      systemPollFailures++;
+      systemPollBackoff = Math.min(2000 * Math.pow(2, systemPollFailures), 30000);
+      setSystemText('sys-stale', 'Update failed: ' + ((r.data && r.data.error) || r.status));
+    }
   } catch (e) {
+    systemPollFailures++;
+    systemPollBackoff = Math.min(2000 * Math.pow(2, systemPollFailures), 30000);
     setSystemText('sys-stale', 'Update failed: ' + e);
   } finally {
     systemPollInFlight = false;
   }
   if (systemActive())
-    systemPollTimer = setTimeout(pollSystem, 2000);
+    systemPollTimer = setTimeout(pollSystem, systemPollBackoff);
 }
 
 function startSystemPolling() {
@@ -6053,6 +6123,12 @@ let pollingStarted = false;
 function startPolling() {
   if (pollingStarted) return;
   pollingStarted = true;
+  // Global stale-data watchdog (any tab). The status poll pauses while
+  // editing or hidden; this keeps a "device not responding" banner visible.
+  if (!window.__apiWatchdog) {
+    window.__apiWatchdog = setInterval(updateApiBanner, 5000);
+    updateApiBanner();
+  }
   // 1s tick (clock/countdown local; only refresh from server when authenticated).
   (function loop() {
     if (authed && state.tab === 'status' && !document.hidden) tick();
@@ -6070,7 +6146,12 @@ function startPolling() {
   function schedulePoll(delay) {
     if (pollTimer) clearTimeout(pollTimer);
     pollTimer = setTimeout(async () => {
-      if (!(authed && state.tab === 'status' && !document.hidden && !state.dirty && !state.configDirty)) {
+      if (document.hidden) {
+        // No network traffic while hidden; the visibility handler resumes.
+        schedulePoll(3000);
+        return;
+      }
+      if (!(authed && state.tab === 'status' && !state.dirty && !state.configDirty)) {
         // Still reschedule so polling resumes when conditions become true again
         schedulePoll(3000);
         return;
@@ -6094,19 +6175,20 @@ function startPolling() {
     }, delay);
   }
   schedulePoll(3000);
-  document.addEventListener('visibilitychange', () => {
+  // One visibility/focus handler for status polling + model refresh. The
+  // previous version registered three listeners that re-ran the same work,
+  // causing duplicate /api/status and /api/settings requests.
+  const onVisibleOrFocused = () => {
     if (document.hidden) {
       if (pollTimer) clearTimeout(pollTimer);
-    } else {
-      consecutiveFailures = 0; backoff = 3000;
-      schedulePoll(3000);
-      if (authed && state.tab === 'status') { refreshModelOnFocus(); loadStatus(); }
+      return;
     }
-  });
-  document.addEventListener('visibilitychange', () => { if (authed && !document.hidden && state.tab === 'status') { refreshModelOnFocus(); loadStatus(); } });
-  // Refresh when the window/tab regains focus so the Today's games list is
-  // current the moment it is viewed (page load already calls loadStatus()).
-  window.addEventListener('focus', () => { if (authed && state.tab === 'status') { refreshModelOnFocus(); loadStatus(); } });
+    consecutiveFailures = 0; backoff = 3000;
+    schedulePoll(3000);
+    if (authed && state.tab === 'status') { refreshModelOnFocus(); loadStatus(); }
+  };
+  document.addEventListener('visibilitychange', onVisibleOrFocused);
+  window.addEventListener('focus', onVisibleOrFocused);
 }
 
 async function start() {

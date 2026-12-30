@@ -317,7 +317,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.321-seconds
+      ref: v2026.12.322-reliability
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -1192,18 +1192,13 @@ interval:
           auto *eng = id(engine);
           if (eng == nullptr || !eng->ready())
             return;
-          // Skip the snapshot refresh when the settings file hasn't changed
-          // since the last tick. display_snapshot() does flash I/O + CRC32 +
-          // SHA-256; with the settings-store generation cache, unchanged files
-          // skip all of that. This also skips LVGL label updates below (their
-          // last_* text guards are no-ops when g_snap is unchanged), saving the
-          // whole 1s display pass when idle.
-          const uint64_t gen = eng->settings_generation();
-          static bool first_tick = true;
-          static uint64_t last_gen = 0;
-          if (!first_tick && gen == last_gen) return;
-          first_tick = false;
-          last_gen = gen;
+          // Refresh the snapshot every second. read_parsed() still skips flash I/O and
+          // YAML re-parsing when the settings generation is unchanged, but the
+          // render (clock, countdown, per-second text) and the label updates
+          // below must run every tick. An early return keyed on the settings
+          // generation froze the display after the first tick: the settings
+          // file never changes during a countdown, so the snapshot and every
+          // label were never refreshed again.
           ::esphome::curling_engine::DisplaySnapshot snap;
           eng->display_snapshot(&snap);
           id(g_snap) = snap;

@@ -469,3 +469,29 @@ TEST_CASE("failed backup directory reports an error while settings still save") 
   REQUIRE(store.read(&check_text, &check_version, &err) == StoreStatus::OK);
   CHECK(check_text == changed);
 }
+
+TEST_CASE("restore after a corrupt settings file bumps the settings generation") {
+  TempSettingsCase tc;
+  std::string text, version, err;
+  REQUIRE(tc.read(&text, &version) == StoreStatus::OK);
+  const uint64_t gen_before = tc.store->generation();
+
+  // Saving creates a rolling backup of the previous content.
+  const std::string changed = flip_enabled(text, false);
+  std::string new_version;
+  REQUIRE(tc.save(changed, &version, &new_version) == StoreStatus::OK);
+
+  // Corrupt the settings body but keep the old CRC so the next read detects
+  // the mismatch and restores the last backup (which must bump the generation
+  // so cached readers cannot keep serving the pre-restore settings).
+  std::string raw;
+  REQUIRE(tc.fs->read_bytes(tc.settings_path.string(), &raw));
+  REQUIRE(raw.size() > 16);
+  raw[0] = (raw[0] == '#') ? 'X' : '#';
+  REQUIRE(tc.fs->write_bytes(tc.settings_path.string(), raw));
+
+  std::string restored, restored_version;
+  REQUIRE(tc.read(&restored, &restored_version) == StoreStatus::OK);
+  CHECK(tc.store->generation() > gen_before);
+  CHECK(restored == text);
+}
