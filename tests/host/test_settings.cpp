@@ -651,20 +651,24 @@ TEST_CASE("resolve_game_format builds per-format role layouts") {
   using esphome::curling_engine::resolve_game_format;
   const float skip = 1.4f;
 
-  // Doubles: 2 roles, 5 stones split 2/3, proportional widths.
+  // Doubles: 3 sections (first-last/middle/first-last), 10 stones split 2/6/2.
   auto dbl = resolve_game_format("doubles", "", 2, 5, skip);
   CHECK(dbl.format == esphome::curling_engine::GameFormat::Doubles);
   CHECK(dbl.team_size == 2);
-  CHECK(dbl.stones_per_end == 5);
-  CHECK(dbl.role_count == 2);
+  CHECK(dbl.stones_per_end == 10);
+  CHECK(dbl.role_count == 3);
   CHECK(dbl.stones_per_role[0] == 2);
-  CHECK(dbl.stones_per_role[1] == 3);
+  CHECK(dbl.stones_per_role[1] == 6);
+  CHECK(dbl.stones_per_role[2] == 2);
   CHECK(dbl.layout.weights[0] == 2.0f);
-  CHECK(dbl.layout.weights[1] == 3.0f);
-  CHECK(dbl.layout.slot_widths[0] == 490);
+  CHECK(dbl.layout.weights[1] == 6.0f);
+  CHECK(dbl.layout.weights[2] == 2.0f);
+  CHECK(dbl.layout.slot_widths[0] == 245);
   CHECK(dbl.layout.slot_widths[1] == 734);
+  CHECK(dbl.layout.slot_widths[2] == 245);
   CHECK(dbl.layout.band_indices[0] == 0);
   CHECK(dbl.layout.band_indices[1] == 1);
+  CHECK(dbl.layout.band_indices[2] == 2);
   CHECK_FALSE(dbl.layout.legacy_fill);
 
   // Triples: 3 roles, 6 stones, 2 each, skip stays on the green band (3).

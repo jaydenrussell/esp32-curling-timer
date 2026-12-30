@@ -1243,7 +1243,7 @@ function inferGameFormat(format, formatDetail, teamSize, stonesPerEnd) {
 // use lead/middle/skip; everything else is the traditional four roles.
 function progressRoleNames(format, teamSize, roleCount) {
   const size = teamSize == null ? 0 : teamSize;
-  if (format === 2 || (format === 3 && size === 2)) return ['first-last', 'middle'];
+  if (format === 2 || (format === 3 && size === 2)) return ['first-last', 'middle', 'first-last'];
   if (format === 1 || (format === 3 && size === 3)) return ['lead', 'middle', 'skip'];
   // Older snapshots may not carry format/team_size; fall back to the role count.
   if (roleCount === 3) return ['lead', 'middle', 'skip'];

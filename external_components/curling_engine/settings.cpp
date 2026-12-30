@@ -66,7 +66,7 @@ GameFormatInfo resolve_game_format(const std::string &format_id,
     out.stones_per_end = 6;
   } else if (out.format == GameFormat::Doubles) {
     out.team_size = 2;
-    out.stones_per_end = 5;
+    out.stones_per_end = 10;
   } else {
     out.team_size = (team_size >= 2 && team_size <= 4) ? team_size : 4;
     out.stones_per_end = (stones_per_end >= 1 && stones_per_end <= 10) ? stones_per_end : 8;
@@ -78,7 +78,7 @@ GameFormatInfo resolve_game_format(const std::string &format_id,
   else if (out.format == GameFormat::Triples)
     roles = 3;
   else if (out.format == GameFormat::Doubles)
-    roles = 2;
+    roles = 3;
   else
     roles = (out.team_size >= 2 && out.team_size <= 4) ? out.team_size : 4;
   out.role_count = roles;
@@ -86,6 +86,8 @@ GameFormatInfo resolve_game_format(const std::string &format_id,
   int band_for_role[4] = {0, 1, 2, 3};
   if (roles == 2)
     band_for_role[0] = 0, band_for_role[1] = 1, band_for_role[2] = -1, band_for_role[3] = -1;
+  else if (roles == 3 && out.format == GameFormat::Doubles)
+    band_for_role[0] = 0, band_for_role[1] = 1, band_for_role[2] = 2, band_for_role[3] = -1;
   else if (roles == 3)
     band_for_role[0] = 0, band_for_role[1] = 1, band_for_role[2] = 3, band_for_role[3] = -1;
   for (int i = 0; i < 4; i++)
@@ -95,10 +97,14 @@ GameFormatInfo resolve_game_format(const std::string &format_id,
   // roles, which yields Doubles 5 -> [2, 3] and Triples 6 -> [2, 2, 2].
   int per[4] = {0, 0, 0, 0};
   int stones = out.stones_per_end;
-  int base = stones / roles;
-  int remainder = stones % roles;
-  for (int i = 0; i < roles; i++)
-    per[i] = base + (i >= roles - remainder ? 1 : 0);
+  if (out.format == GameFormat::Doubles) {
+    per[0] = 2; per[1] = 6; per[2] = 2;
+  } else {
+    int base = stones / roles;
+    int remainder = stones % roles;
+    for (int i = 0; i < roles; i++)
+      per[i] = base + (i >= roles - remainder ? 1 : 0);
+  }
   for (int i = 0; i < 4; i++)
     out.stones_per_role[i] = i < roles ? per[i] : 0;
 
