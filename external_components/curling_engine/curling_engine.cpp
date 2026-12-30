@@ -1,6 +1,7 @@
 #include "curling_engine.h"
 #include "store.h"
 #include "config_edit.h"
+#include "model.h"
 
 #include <utility>
 #include <cstdio>
@@ -973,6 +974,40 @@ bool CurlingEngineComponent::local_now(int *weekday_mon0, int *seconds_of_day,
   return false;
 }
 
+std::vector<Issue> CurlingEngineComponent::get_issues() const {
+  std::lock_guard<std::mutex> lock(this->state_mutex_);
+  return this->issues_;
+}
+
+void CurlingEngineComponent::record_issue(Issue issue) {
+#if defined(ESP_PLATFORM)
+  issue.epoch_ms = esp_timer_get_time() / 1000;
+#else
+  issue.epoch_ms = 0;
+#endif
+  // Mirror every watchdog issue into the device log ring (exposed at /api/logs)
+  // so an operator can trace a missfire back to its log line, and set the log
+  // level by severity (error -> LOGE, warning -> LOGW, info -> LOGI).
+  const char *sev_text = issue.severity == Issue::Severity::error   ? "error"
+                         : issue.severity == Issue::Severity::warning ? "warning"
+                                                                      : "info";
+  ESP_LOGW(TAG, "watchdog[%s] %s (code=%s source=%s%s%s)",
+           sev_text, issue.message.c_str(), issue.code.c_str(), issue.source.c_str(),
+           issue.date_iso.has_value() ? " date=" : "",
+           issue.date_iso.has_value() ? issue.date_iso->c_str() : "",
+           issue.start_sec.has_value() ? " start=" : "",
+           issue.start_sec.has_value() ? std::to_string(*issue.start_sec).c_str() : "");
+  std::lock_guard<std::mutex> lock(this->state_mutex_);
+  this->issues_.push_back(std::move(issue));
+  while (this->issues_.size() > MAX_ISSUES)
+    this->issues_.erase(this->issues_.begin());
+}
+
+void CurlingEngineComponent::clear_issues() {
+  std::lock_guard<std::mutex> lock(this->state_mutex_);
+  this->issues_.clear();
+}
+
 bool CurlingEngineComponent::read_parsed(PiTimerSettings *settings, std::string *text,
                                          std::string *version, std::string *err) {
   if (this->store_ == nullptr) {
@@ -1095,8 +1130,19 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
   this->probe_relay_hotplug_(now_ms);
   int weekday_mon0 = 0, seconds_of_day = 0;
   std::string date_iso;
-  if (!this->local_now(&weekday_mon0, &seconds_of_day, &date_iso))
+  if (!this->local_now(&weekday_mon0, &seconds_of_day, &date_iso)) {
+    if (now_ms - this->last_watchdog_ms_ >= 1000) {
+      this->record_issue(Issue{
+          .code = "CLOCK_UNSYNCED",
+          .severity = Issue::Severity::warning,
+          .message = "Clock is not synced — schedule and buzzer times cannot "
+                     "be trusted. Check Ethernet/NTP.",
+          .source = "watchdog",
+      });
+      this->last_watchdog_ms_ = now_ms;
+    }
     return false;
+  }
   // Periodic NTP->RTC sync every 4 hours to correct RTC drift. The PCF8563
   // crystal can drift ~9 s/day; syncing every 4 h keeps the error under ~1.5 s.
   if (this->addon_detected.rtc && this->time_ != nullptr && this->time_->now().is_valid()) {
@@ -1110,12 +1156,48 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
   }
   PiTimerSettings settings;
   std::string err;
-  if (!this->read_parsed(&settings, nullptr, nullptr, &err))
+  if (!this->read_parsed(&settings, nullptr, nullptr, &err)) {
+    if (now_ms - this->last_watchdog_ms_ >= 1000) {
+      this->record_issue(Issue{
+          .code = "SETTINGS_INVALID",
+          .severity = Issue::Severity::error,
+          .message = "Settings file is invalid or unreadable — " + err +
+                     ". Games will not ring until fixed.",
+          .source = "settings",
+      });
+      this->last_watchdog_ms_ = now_ms;
+    }
     return false;
+  }
   // The relay add-on is gated at runtime: if it is off, no bell/relay
   // output ever happens even if the settings file lists relays.
-  if (!settings.addons.relays)
+  if (!settings.addons.relays) {
+    if (now_ms - this->last_watchdog_ms_ >= 1000) {
+      this->record_issue(Issue{
+          .code = "RELAY_ADDON_OFF",
+          .severity = Issue::Severity::warning,
+          .message = "Relay add-on is off — no buzzers will ring even though "
+                     "relays are configured. Enable it on Settings → Add-ons.",
+          .source = "watchdog",
+      });
+      this->last_watchdog_ms_ = now_ms;
+    }
     return false;
+  }
+  // Relay add-on enabled but no relay unit detected on the I2C bus.
+  if (settings.addons.relays && !this->addon_detected.relay_unit) {
+    if (now_ms - this->last_watchdog_ms_ >= 1000) {
+      this->record_issue(Issue{
+          .code = "RELAY_HARDWARE_MISSING",
+          .severity = Issue::Severity::warning,
+          .message = "Relay add-on is enabled but no relay unit was detected "
+                     "on the I2C bus — buzzers will not ring. Check wiring / "
+                     "PaHub channel.",
+          .source = "relay",
+      });
+      this->last_watchdog_ms_ = now_ms;
+    }
+  }
   // Test relay: if a test was requested, fire the configured relays for that event.
   if (this->test_relay_pending()) {
     std::string ev = this->test_relay_event();
@@ -1217,12 +1299,63 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
   }
   // Qualified: the member bell_tick() would otherwise hide the free function.
   bool fired;
+  std::optional<PiTimerGame> game;
   {
     // The free bell_tick() mutates fired_keys_; hold state_mutex_ so the httpd
     // task's get_fired_keys() copy is never taken mid-mutation.
     std::lock_guard<std::mutex> lock(state_mutex_);
-    auto game = settings.find_current_game(weekday_mon0, seconds_of_day, date_iso, &manual_override_);
+    game = settings.find_current_game(weekday_mon0, seconds_of_day, date_iso, &manual_override_);
     fired = ::esphome::curling_engine::bell_tick(settings, game, date_iso, &this->fired_keys_, out);
+  }
+  // ---- Watchdog: explain why a due game did not ring (missfire) ----
+  // record_issue() takes state_mutex_ itself, so the watchdog runs outside the
+  // block above. Dedupes identical (code, date, start) misses so a single
+  // missed buzzer is reported once, not every second.
+  const int until = game.has_value() && game->seconds_until_buzzer.has_value()
+                        ? *game->seconds_until_buzzer
+                        : 0;
+  const bool due_game = game.has_value() && game->seconds_until_buzzer.has_value() &&
+                        until >= -BUZZER_GRACE_SECONDS && until <= 0;
+  auto already_recorded = [&](const std::string &code) {
+    std::lock_guard<std::mutex> lock(this->state_mutex_);
+    for (const auto &iss : this->issues_) {
+      if (iss.code != code) continue;
+      if (iss.date_iso == date_iso && iss.start_sec ==
+          (game.has_value() ? std::optional<int>(game->start) : std::nullopt))
+        return true;
+    }
+    return false;
+  };
+  if (!fired && due_game && !already_recorded("BUZZER_MISSFIRE")) {
+    std::string reason;
+    if (!settings.enabled)
+      reason = "timer is disabled";
+    else if (!settings.addons.relays)
+      reason = "relay add-on is off";
+    else
+      reason = "no buzzer relays configured or relay hardware not responding";
+    this->record_issue(Issue{
+        .code = "BUZZER_MISSFIRE",
+        .severity = Issue::Severity::error,
+        .message = "Game '" + (game->message.has_value() ? *game->message : std::string("Game")) +
+                   "' at " + format_time(game->start) +
+                   " did not ring — " + reason + ".",
+        .source = "bell",
+        .date_iso = date_iso,
+        .start_sec = game->start,
+    });
+  }
+  // Timer disabled: warn once per second while it stays off.
+  if (!settings.enabled && now_ms - this->last_watchdog_ms_ >= 1000 &&
+      !already_recorded("TIMER_DISABLED")) {
+    this->record_issue(Issue{
+        .code = "TIMER_DISABLED",
+        .severity = Issue::Severity::warning,
+        .message = "Timer is disabled — no games will ring. Enable it on the "
+                   "Settings page.",
+        .source = "watchdog",
+    });
+    this->last_watchdog_ms_ = now_ms;
   }
   if (!fired)
     return false;

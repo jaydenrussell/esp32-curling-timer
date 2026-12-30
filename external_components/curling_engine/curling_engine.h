@@ -36,6 +36,21 @@ namespace curling_engine {
 
 static constexpr const char *SETTINGS_BASENAME = "pitimer_settings.yml";
 
+// Standardized operational issue recorded by the watchdog / bell path so the
+// web UI can answer "why didn't my game fire?" with a reason, severity, and a
+// link into the device log ring. Tiny and copyable.
+struct Issue {
+  enum class Severity { info, warning, error };
+  std::string code;            // e.g. BUZZER_MISSFIRE, CLOCK_UNSYNCED, TIMER_DISABLED
+  Severity severity{Severity::warning};
+  std::string message;         // human-readable reason
+  int64_t epoch_ms{0};         // when recorded (monotonic boot ms)
+  std::string source;          // "bell" | "watchdog" | "settings" | "relay"
+  std::optional<std::string> date_iso;
+  std::optional<int> start_sec;
+  std::optional<size_t> log_index;  // index into the get_logs() ring buffer
+};
+
 class CurlingEngineComponent : public Component {
  public:
   float get_setup_priority() const override { return setup_priority::DATA; }
@@ -88,6 +103,15 @@ class CurlingEngineComponent : public Component {
     std::lock_guard<std::mutex> lock(state_mutex_);
     return fired_keys_;
   }
+
+  // Operational issues recorded by the watchdog / bell path (missfires, clock
+  // drift, missing relay hardware, timer disabled, settings errors ...).
+  // Returns a COPY taken under state_mutex_.
+  std::vector<Issue> get_issues() const;
+  // Record an issue; keeps a bounded ring (oldest dropped). Safe from any task.
+  void record_issue(Issue issue);
+  // Drop all recorded issues.
+  void clear_issues();
 
   // Local wall-clock snapshot: weekday Mon=0, seconds since midnight,
   // YYYY-MM-DD. False until the RTC has a sane time (login + quick-start gate).
@@ -241,6 +265,15 @@ class CurlingEngineComponent : public Component {
   int64_t last_bell_check_ms_{0};
   // Last relay hot-plug I2C probe (ms, esp_timer monotonic).
   int64_t last_relay_probe_ms_{0};
+
+  // Operational issue ring buffer (bounded). Mutated on the loop task
+  // (watchdog / bell) and read on the httpd task (get_issues), so access is
+  // serialized by state_mutex_.
+  static constexpr size_t MAX_ISSUES = 200;
+  std::vector<Issue> issues_;
+  // Last watchdog sweep (ms). Keeps the watchdog from re-reporting the same
+  // issue every tick — only new/changed conditions are recorded.
+  int64_t last_watchdog_ms_{0};
 
   // Heap monitoring for idle flicker / LVGL slowdown debug.
   size_t min_free_heap_{SIZE_MAX};

@@ -483,6 +483,27 @@ ApiResponse PiTimerApi::status() {
       fired.add(key);
     }
   }
+  // Operational issues from the watchdog / bell path (missfires, clock drift,
+  // missing relay hardware, timer disabled, settings errors ...). Each carries
+  // a code, severity, message, and optional date/start so the web UI can tell
+  // the operator exactly why a game did not ring.
+  JsonArray issues = doc["issues"].to<JsonArray>();
+  if (engine_ != nullptr) {
+    for (const auto &iss : engine_->get_issues()) {
+      JsonObject o = issues.add<JsonObject>();
+      o["code"] = iss.code;
+      o["severity"] = iss.severity == curling_engine::Issue::Severity::error   ? "error"
+                      : iss.severity == curling_engine::Issue::Severity::warning ? "warning"
+                                                                                 : "info";
+      o["message"] = iss.message;
+      o["source"] = iss.source;
+      o["epoch_ms"] = static_cast<long long>(iss.epoch_ms);
+      if (iss.date_iso.has_value())
+        o["date"] = *iss.date_iso;
+      if (iss.start_sec.has_value())
+        o["start"] = *iss.start_sec;
+    }
+  }
   if (clock_ok && live.valid && live.model_ok) {
     const DisplaySnapshot snap = curling_engine::render_snapshot(live.settings, clock_ok, weekday, sec, date_iso);
     doc["header_text"] = snap.header_text;

@@ -949,7 +949,7 @@ const TABS = [
   ['config', '⚙️', 'Settings']
 ];
 const state = { tab: 'status', subTab: 'schedule', status: null, statusAt: 0, deviceClock: null, lastRenderAt: 0, statusSig: '', mirrorFit: null, clockOffset: 0, model: null, modelVersion: null, dirty: false, showPast: false, openDays: new Set(), openDates: new Set(), raw: null, wakeLock: null, fsMode: false, fsEntryOrientation: null, fsEnteredAt: 0, lastUpdated: 0, stale: false, errorLog: [], apiFailures: 0, lastAnyOk: 0,
-                configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false, fsMode: false, forceRender: false, todayLast: 0 };
+                configOriginal: null, configValues: null, configVersion: null, configDirty: false, configTab: 'general', editingLeagueIdx: null, leagues: null, upcomingOpen: false, fsMode: false, forceRender: false, todayLast: 0, shownIssues: [] };
 
 // HDMI progress geometry: 1224px inner track, fixed band x/width pairs and
 // 4px divider x positions. Shared by the mirror builder and the 1 Hz fill.
@@ -1677,6 +1677,26 @@ async function loadStatusInner() {
     return;
   }
   state.status = result.data;
+  // Watchdog toast: surface newly-appeared error issues (missfire, clock drift,
+  // missing relay hardware, timer disabled, settings errors ...) as a toast so
+  // the operator sees why a game did not ring without digging into logs. Dedupe
+  // by code+date+start so a persistent condition toasts once, not every poll.
+  if (result.data && Array.isArray(result.data.issues)) {
+    const nowSeen = new Set();
+    const newErrors = [];
+    for (const iss of result.data.issues) {
+      if (iss.severity !== 'error') continue;
+      const key = iss.code + '|' + (iss.date || '') + '|' + (iss.start != null ? iss.start : '');
+      nowSeen.add(key);
+      if (!state.shownIssues.includes(key)) newErrors.push(iss);
+    }
+    state.shownIssues = Array.from(nowSeen);
+    for (const iss of newErrors) {
+      const where = iss.date ? ` on ${iss.date}` : '';
+      const when = iss.start != null ? ` at ${iss.start}s` : '';
+      showMessage(`[${iss.code}]${where}${when}: ${iss.message}`, 'bad');
+    }
+  }
   // Anchor elapsed time to the device's second, not to payload arrival.
   // The body's whole-second values (now, countdown, seconds_until_buzzer)
   // describe the device second in X-Device-Now-Ms; tick() steps on the
@@ -2792,6 +2812,27 @@ function renderStatus() {
        el('button', { class: 'btn sm', type: 'button', onclick: () => toggleLiveFullscreen() }, 'Fullscreen')),
     mirror);
   $('status-now').replaceChildren(mirrorWrap, now);
+
+  // Device issues from the watchdog / bell path (missfires, clock drift,
+  // missing relay hardware, timer disabled, settings errors ...). Each shows
+  // the reason and a link into the device log ring so an operator can see
+  // exactly why a game did not ring.
+  if (s.issues && s.issues.length) {
+    const issueRows = s.issues.map((iss) => {
+      const sev = iss.severity || 'warning';
+      const cls = sev === 'error' ? 'bad' : sev === 'warning' ? 'warn' : '';
+      const dotColor = cls === 'bad' ? 'var(--bad)' : cls === 'warn' ? 'var(--warn)' : 'var(--muted)';
+      return el('div', { class: 'banner ' + cls, style: 'margin:6px 0; font-size:13px; padding:8px 10px; display:flex; gap:8px; align-items:flex-start; flex-wrap:wrap' },
+        el('span', { style: 'flex:0 0 14px; font-weight:700; color:' + dotColor }, '⚑'),
+        el('span', { class: 'muted small', style: 'flex:0 0 86px' }, '[' + iss.code + ']'),
+        el('span', {}, iss.message),
+        el('a', { class: 'btn sm', type: 'button', href: '/api/logs', target: '_blank', rel: 'noopener',
+            title: 'Device log ring — the entry above was logged here' }, 'logs'));
+    });
+    $('status-now').append(el('div', { class: 'card', style: 'margin-top:10px' },
+      el('div', { class: 'section-title', style: 'margin-bottom:6px' }, 'Device issues'),
+      ...issueRows));
+  }
 
   if (!s.clock_synced) {
     $('status-today').replaceChildren();
@@ -5596,13 +5637,23 @@ async function renderDiagnostics() {
       } else if (vNow <= buzzer) {
         verdict = `In progress — buzzer at ${time12h(buzzer)}${manual && !firedStart ? ' (start not yet fired)' : ''}`;
         cls = 'warn';
-      } else { verdict = `Missed — ${time12h(buzzer)} buzzer passed without firing`; cls = 'bad'; }
+      } else {
+        const missIssue = (valS.issues || []).find((i) => i.code === 'BUZZER_MISSFIRE' && i.date === vIso && i.start == start);
+        const why = missIssue ? ' — ' + missIssue.message : '';
+        verdict = `Missed — ${time12h(buzzer)} buzzer passed without firing${why}`;
+        cls = 'bad';
+      }
+      const logsLink = cls === 'bad'
+        ? el('a', { class: 'btn sm', type: 'button', href: '/api/logs', target: '_blank', rel: 'noopener',
+            title: 'Device log ring — find the line that explains why this game did not ring' }, 'logs')
+        : null;
       return el('div', { class: 'log-row ' + cls },
         el('span', { class: 'log-time' }, time12h(start)),
         el('span', { class: 'log-name' }, e.name || e.league || 'Game',
           e.quick ? el('span', { class: 'pill quick' }, 'quick') : null,
           manual ? el('span', { class: 'pill' }, 'manual') : null),
-        el('span', { class: 'log-verdict ' + cls }, verdict));
+        el('span', { class: 'log-verdict ' + cls }, verdict),
+        logsLink);
     });
     const emptyNote = (weeklyTotal === 0 && excTotal === 0)
       ? el('p', { class: 'banner bad', style: 'margin:8px 0 0' },
