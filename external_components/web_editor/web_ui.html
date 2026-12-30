@@ -2953,10 +2953,10 @@ function renderStatus() {
   // Scales with mirror_scale / renderScale via px().
   let fcd;
   if (pregame) {
-    const pgSize = pregameFont ? Math.round(pregameFont * 1.1875) : Math.round(baseTimer * 2.671875);
+    const pgSize = pregameFont ? Math.round(pregameFont * 1.0) : Math.round(baseTimer * 2.0);
     fcd = px(pgSize);
   } else {
-    fcd = px(baseTimer);
+    fcd = px(Math.round(baseTimer * 1.2));
   }
   if (pregame) fcd = Math.max(fcd, px(16)); // pregame countdown never smaller than 16px on screen
   const fp = px(basePace);
@@ -3612,10 +3612,10 @@ function toggleLiveFullscreen() {
   const isFs = document.body.classList.toggle('fs-mode');
   state.fsMode = isFs;
   if (isFs) {
-    const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen || document.documentElement.msRequestFullscreen;
-    // Request fullscreen synchronously in the user-gesture context (mobile
-    // browsers require this). Do NOT defer behind a promise chain.
-    if (req) { try { req.call(document.documentElement); } catch (e) {} }
+    const req = mirror.requestFullscreen || mirror.webkitRequestFullscreen || mirror.msRequestFullscreen;
+    // Request fullscreen on the live display mirror only (not the whole page),
+    // so desktop fullscreen shows just the scoreboard.
+    if (req) { try { req.call(mirror); } catch (e) {} }
     // Track entry orientation so we only auto-exit on a landscape->portrait
     // rotation, not when the device was already portrait at entry.
     const wasLandscape = (window.innerWidth >= window.innerHeight);

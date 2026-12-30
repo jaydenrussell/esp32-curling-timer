@@ -869,7 +869,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <body>
 <a href="#main-content" class="skip-link">Skip to main content</a>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.328</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.329</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <input id="username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="password">Password</label>
@@ -880,7 +880,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </form></div>
 
 <form id="setup-form" class="card hidden">
-  <h2>Curling Timer <span class="version">v2026.12.328</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.329</span></h2>
   <p>Factory reset detected — set a new web editor password. The username is fixed as "curling" and is not used for access control.</p>
   <input id="setup-username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" required style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="setup-password">New password (min 6 characters)</label>
@@ -902,7 +902,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version" title="Firmware version">v2026.12.328</span>
+    <span class="header-version" title="Firmware version">v2026.12.329</span>
   </div>
   <div class="header-actions">
     <button class="btn" id="help" title="Help">Help</button>
@@ -2956,10 +2956,10 @@ function renderStatus() {
   // Scales with mirror_scale / renderScale via px().
   let fcd;
   if (pregame) {
-    const pgSize = pregameFont ? Math.round(pregameFont * 1.1875) : Math.round(baseTimer * 2.671875);
+    const pgSize = pregameFont ? Math.round(pregameFont * 1.0) : Math.round(baseTimer * 2.0);
     fcd = px(pgSize);
   } else {
-    fcd = px(baseTimer);
+    fcd = px(Math.round(baseTimer * 1.2));
   }
   if (pregame) fcd = Math.max(fcd, px(16)); // pregame countdown never smaller than 16px on screen
   const fp = px(basePace);
@@ -3615,10 +3615,10 @@ function toggleLiveFullscreen() {
   const isFs = document.body.classList.toggle('fs-mode');
   state.fsMode = isFs;
   if (isFs) {
-    const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen || document.documentElement.msRequestFullscreen;
-    // Request fullscreen synchronously in the user-gesture context (mobile
-    // browsers require this). Do NOT defer behind a promise chain.
-    if (req) { try { req.call(document.documentElement); } catch (e) {} }
+    const req = mirror.requestFullscreen || mirror.webkitRequestFullscreen || mirror.msRequestFullscreen;
+    // Request fullscreen on the live display mirror only (not the whole page),
+    // so desktop fullscreen shows just the scoreboard.
+    if (req) { try { req.call(mirror); } catch (e) {} }
     // Track entry orientation so we only auto-exit on a landscape->portrait
     // rotation, not when the device was already portrait at entry.
     const wasLandscape = (window.innerWidth >= window.innerHeight);
