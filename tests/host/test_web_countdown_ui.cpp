@@ -228,7 +228,7 @@ TEST_CASE("fuzzy-display fixes are applied (audit C1/C3)") {
   // C1: code kept out of PSRAM so instruction fetch never contends with the
   // DPI DMA (the fuzzy-display fix). The LVGL buffer stays at a full frame.
   CHECK(yaml.find("execute_from_psram: false") != std::string::npos);
-  CHECK(yaml.find("buffer_size: 10%") != std::string::npos);
+  CHECK(yaml.find("buffer_size: 100%") != std::string::npos);
 
   const std::string lt = strip_cr(read_file(root + "/external_components/lt8912b/lt8912b.cpp"));
   REQUIRE(!lt.empty());
