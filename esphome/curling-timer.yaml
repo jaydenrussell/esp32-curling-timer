@@ -325,6 +325,11 @@ external_components:
 
 curling_engine:
   id: engine
+  # Wire the engine to the SNTP clock explicitly: display_snapshot() renders
+  # the idle footer clock and every countdown from local_now(), and
+  # bell_tick()/sync_ntp_and_rtc() use it too, so the idle clock and the
+  # countdown step once a second on the network time instead of a stale RTC.
+  time_id: sntp_time
   store_path: /flash
   uart_id: uart_addon
 
