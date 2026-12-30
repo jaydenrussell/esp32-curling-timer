@@ -19,11 +19,11 @@ namespace curling_engine {
 
 std::atomic<bool> g_display_paused{false};
 std::atomic<uint32_t> g_fs_write_ops{0};
-std::atomic<size_t> g_fs_write_bytes{0};
+std::atomic<uint64_t> g_fs_write_bytes{0};
 std::atomic<uint32_t> g_fs_pause_ms_total{0};
 std::atomic<uint32_t> g_fs_last_pause_ms{0};
 std::atomic<uint32_t> g_fs_last_write_ms{0};
-std::atomic<size_t> g_fs_last_write_bytes{0};
+std::atomic<uint64_t> g_fs_last_write_bytes{0};
 
 namespace {
 
