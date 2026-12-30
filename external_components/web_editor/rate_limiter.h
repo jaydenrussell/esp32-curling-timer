@@ -19,6 +19,8 @@ class RateLimiter {
 
   bool allowed(const std::string &address, double now) {
     auto *bucket = find_or_create(address, now);
+    if (bucket == nullptr)
+      return false;  // all slots full and address unknown: deny, don't evict
     prune(*bucket, now);
     if (bucket->count >= MAX_REQUESTS) return false;
     bucket->stamps[bucket->count++] = now;
@@ -54,13 +56,8 @@ class RateLimiter {
         break;
       }
     }
-    if (slot == nullptr) {
-      slot = &buckets_[0];
-      for (auto &bucket : buckets_) {
-        if (bucket.last_used < slot->last_used)
-          slot = &bucket;
-      }
-    }
+    if (slot == nullptr)
+      return nullptr;  // all slots full: deny rather than evict a live bucket
     slot->address = address;
     slot->count = 0;
     slot->last_used = now;

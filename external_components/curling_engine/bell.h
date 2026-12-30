@@ -64,10 +64,6 @@ bool bell_tick(const PiTimerSettings &settings, const std::optional<PiTimerGame>
 // hardware in this build and are ignored by every path, even when enabled.
 bool relay_enabled(const PiTimerSettings &settings, int relay_index);
 
-// Mask of the enabled, physically present relays in `relays` (RELAY1/RELAY2
-// only; RELAY3/RELAY4 are never driven).
-int relays_mask_enabled(const PiTimerSettings &settings, const std::vector<std::string> &relays);
-
 // The subset of `relays` that will actually be driven (RELAY1/RELAY2 and
 // enabled), for APIs that report what a test or event will do.
 std::vector<std::string> enabled_relay_list(const PiTimerSettings &settings, const std::vector<std::string> &relays);

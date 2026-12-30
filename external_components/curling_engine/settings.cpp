@@ -1683,7 +1683,7 @@ void PiTimerSettings::reset() {
   pace_color.clear();
   pace_unit_name.clear();
   pace_unit_duration = 0;
-  date_and_time = false;
+  date_and_time = true;
   game_name = false;
   relays = std::nullopt;
   ring_at_start = std::nullopt;

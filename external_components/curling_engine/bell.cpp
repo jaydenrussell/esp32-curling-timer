@@ -72,10 +72,6 @@ bool relay_enabled(const PiTimerSettings &settings, int relay_index) {
   return false;
 }
 
-int relays_mask_enabled(const PiTimerSettings &settings, const std::vector<std::string> &relays) {
-  return relays_mask(settings, relays);
-}
-
 std::vector<std::string> enabled_relay_list(const PiTimerSettings &settings, const std::vector<std::string> &relays) {
   std::vector<std::string> out;
   for (const std::string &relay : relays) {

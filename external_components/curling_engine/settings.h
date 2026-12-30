@@ -205,7 +205,7 @@ class PiTimerSettings {
   std::string pace_color;
   std::string pace_unit_name;
   int pace_unit_duration{0};
-  bool date_and_time{false};
+  bool date_and_time{true};
   bool game_name{false};
   std::optional<std::vector<std::string>> relays;
   // Optional ring events (config.buzzer): absent/empty lists and a zero

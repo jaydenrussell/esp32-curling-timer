@@ -47,7 +47,7 @@ TEST_CASE ("RateLimiter window expires after WINDOW_SECONDS") {
   CHECK(rl.allowed(client, now + RateLimiter::WINDOW_SECONDS + 0.1));
 }
 
-TEST_CASE ("RateLimiter evicts LRU when address table is full") {
+TEST_CASE ("RateLimiter denies new client when address table is full") {
   RateLimiter rl;
   const double now = 1000.0;
 
@@ -59,12 +59,9 @@ TEST_CASE ("RateLimiter evicts LRU when address table is full") {
     CHECK_FALSE(rl.allowed(ip, now));
   }
 
-  // A 33rd client evicts the LRU (10.0.0.0) and gets its own budget
-  CHECK(rl.allowed("10.0.0.33", now));
-
-  // The evicted client's slot is now reused; old client is no longer tracked
-  // (its bucket was taken over). The new client is blocked after its own budget.
-  for (int i = 0; i < RateLimiter::MAX_REQUESTS - 1; i++)
-    CHECK(rl.allowed("10.0.0.33", now));
+  // A 33rd client is denied: no slot available, no eviction of live buckets.
   CHECK_FALSE(rl.allowed("10.0.0.33", now));
+
+  // Existing tracked clients stay blocked (window not expired).
+  CHECK_FALSE(rl.allowed("10.0.0.0", now));
 }
