@@ -402,11 +402,14 @@ void Lt8912b::draw_pixels_internal(int x_start, int y_start, int w, int h, const
   if (w <= 0 || h <= 0)
     return;
   if (bitness != this->color_depth_ || this->rotation_ != display::DISPLAY_ROTATION_0_DEGREES) {
+    ESP_LOGW(TAG, "draw_pixels_internal: bitness mismatch or rotation != 0, using slow path");
     display::Display::draw_pixels_internal(x_start, y_start, w, h, ptr, bitness, big_endian, x_offset, y_offset,
                                            x_pad);
     this->flush_pending_();
     return;
   }
+  ESP_LOGV(TAG, "draw_pixels_internal: region %d,%d %dx%d bitness=%d color_depth=%d", x_start, y_start, w, h,
+           static_cast<int>(bitness), static_cast<int>(this->color_depth_));
   this->write_to_display_(x_start, y_start, w, h, ptr, x_offset, y_offset, x_pad);
 }
 #else
