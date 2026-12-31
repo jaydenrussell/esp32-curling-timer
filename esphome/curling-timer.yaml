@@ -317,7 +317,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.352
+      ref: v2026.12.353
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -974,19 +974,59 @@ lvgl:
         recolor: true
         text: ""
     - label:
-        id: lbl_cnt4
+        id: cd0
         align: CENTER
         y: 0
         text_font: font_cnt_lato_bold
-        long_mode: CLIP
         recolor: true
         text: ""
     - label:
-        id: lbl_cnt5
+        id: cd1
         align: CENTER
         y: 0
         text_font: font_cnt_lato_bold
-        long_mode: CLIP
+        recolor: true
+        text: ""
+    - label:
+        id: cd2
+        align: CENTER
+        y: 0
+        text_font: font_cnt_lato_bold
+        recolor: true
+        text: ""
+    - label:
+        id: cd3
+        align: CENTER
+        y: 0
+        text_font: font_cnt_lato_bold
+        recolor: true
+        text: ""
+    - label:
+        id: cd4
+        align: CENTER
+        y: 0
+        text_font: font_cnt_lato_bold
+        recolor: true
+        text: ""
+    - label:
+        id: cd5
+        align: CENTER
+        y: 0
+        text_font: font_cnt_lato_bold
+        recolor: true
+        text: ""
+    - label:
+        id: cd6
+        align: CENTER
+        y: 0
+        text_font: font_cnt_lato_bold
+        recolor: true
+        text: ""
+    - label:
+        id: cd7
+        align: CENTER
+        y: 0
+        text_font: font_cnt_lato_bold
         recolor: true
         text: ""
     - label:
@@ -1260,44 +1300,48 @@ interval:
           lv_label_set_text(id(lbl_header), new_text.c_str());
       - lambda: |-
           if (esphome::curling_engine::g_display_paused.load()) return;
-          int y = id(g_snap).show_pace ? -75 : -45;
-          static int last_y4 = INT_MIN;
-          if (y != last_y4) {
-            last_y4 = y;
-            lv_obj_set_y(id(lbl_cnt4), y);
+          auto &s = id(g_snap);
+          int y = s.show_pace ? -75 : -45;
+          static int last_y = INT_MIN;
+          if (y != last_y) {
+            last_y = y;
+            for (int i = 0; i < 8; i++) {
+              lv_obj_t *o = nullptr;
+              switch (i) { case 0: o = id(cd0); break; case 1: o = id(cd1); break; case 2: o = id(cd2); break; case 3: o = id(cd3); break; case 4: o = id(cd4); break; case 5: o = id(cd5); break; case 6: o = id(cd6); break; case 7: o = id(cd7); break; }
+              if (o) lv_obj_set_y(o, y);
+            }
           }
           std::string mode = id(g_display_test_mode);
           std::string new_text;
           if (mode != "normal") new_text = std::string();
           else {
-            auto &s = id(g_snap);
-            if (!s.show_countdown || s.seconds_until_buzzer >= 3600) new_text = std::string();
+            if (!s.show_countdown) new_text = std::string();
             else new_text = s.countdown_recolored;
           }
-          static std::string last_text4;
-          if (new_text == last_text4) return;
-          last_text4 = new_text;
-          lv_label_set_text(id(lbl_cnt4), new_text.c_str());
-      - lambda: |-
-          if (esphome::curling_engine::g_display_paused.load()) return;
-          int y = id(g_snap).show_pace ? -75 : -45;
-          static int last_y5 = INT_MIN;
-          if (y != last_y5) {
-            last_y5 = y;
-            lv_obj_set_y(id(lbl_cnt5), y);
+          for (int i = 0; i < 8; i++) {
+            lv_obj_t *o = nullptr;
+            switch (i) { case 0: o = id(cd0); break; case 1: o = id(cd1); break; case 2: o = id(cd2); break; case 3: o = id(cd3); break; case 4: o = id(cd4); break; case 5: o = id(cd5); break; case 6: o = id(cd6); break; case 7: o = id(cd7); break; }
+            if (o) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
           }
-          std::string mode = id(g_display_test_mode);
-          std::string new_text;
-          if (mode != "normal") new_text = std::string();
-          else {
-            auto &s = id(g_snap);
-            if (!s.show_countdown || s.seconds_until_buzzer < 3600) new_text = std::string();
-            else new_text = s.countdown_recolored;
+          if (new_text.empty()) return;
+          int total_w = 0;
+          for (char c : new_text) total_w += (c == ':' || c == (char)0x02F8) ? 80 : 170;
+          int x = (1280 - total_w) / 2;
+          for (int i = 0; i < (int)new_text.size() && i < 8; i++) {
+            lv_obj_t *o = nullptr;
+            switch (i) { case 0: o = id(cd0); break; case 1: o = id(cd1); break; case 2: o = id(cd2); break; case 3: o = id(cd3); break; case 4: o = id(cd4); break; case 5: o = id(cd5); break; case 6: o = id(cd6); break; case 7: o = id(cd7); break; }
+            if (!o) continue;
+            lv_obj_clear_flag(o, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_x(o, x);
+            char buf[2] = { new_text[i], '\0' };
+            const char *cur = lv_label_get_text(o);
+            if (cur == nullptr || std::string(cur) != std::string(buf)) {
+              lv_label_set_text(o, buf);
+            }
+            x += (new_text[i] == ':' || new_text[i] == (char)0x02F8) ? 80 : 170;
           }
-          static std::string last_text5;
-          if (new_text == last_text5) return;
-          last_text5 = new_text;
-          lv_label_set_text(id(lbl_cnt5), new_text.c_str());
+          static std::string last_text;
+          last_text = new_text;
       - lambda: |-
           std::string mode = id(g_display_test_mode);
           std::string new_text;
@@ -1578,8 +1622,11 @@ interval:
                           : id(font_footer_lato_reg)->get_lv_font());
           lv_obj_set_style_text_font(id(lbl_header), header_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_status), header_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(lbl_cnt4), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(lbl_cnt5), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          for (int i = 0; i < 8; i++) {
+            lv_obj_t *o = nullptr;
+            switch (i) { case 0: o = id(cd0); break; case 1: o = id(cd1); break; case 2: o = id(cd2); break; case 3: o = id(cd3); break; case 4: o = id(cd4); break; case 5: o = id(cd5); break; case 6: o = id(cd6); break; case 7: o = id(cd7); break; }
+            if (o) lv_obj_set_style_text_font(o, cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          }
           lv_obj_set_style_text_font(id(lbl_pace), pace_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           // Footer date / game name / clock all use the SAME footer font and
           // the SAME y offset so they stay vertically aligned on LVGL.
