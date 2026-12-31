@@ -244,7 +244,7 @@ class CurlingEngineComponent : public Component {
   std::vector<std::string> log_buffer_;
   size_t log_write_idx_{0};
   bool log_full_{false};
-  static constexpr size_t LOG_BUFFER_LINES = 250;
+  static constexpr size_t LOG_BUFFER_LINES = 500;
   time::RealTimeClock *time_{nullptr};
   std::unique_ptr<StoreFs> fs_;
   std::unique_ptr<SettingsStore> store_;

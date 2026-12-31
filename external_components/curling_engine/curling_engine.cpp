@@ -1451,9 +1451,25 @@ std::string CurlingEngineComponent::get_logs() const {
   return out;
 }
 
+static const char *log_level_name(uint8_t level) {
+  switch (level) {
+    case 0: return "NONE";
+    case 1: return "ERROR";
+    case 2: return "WARN";
+    case 3: return "INFO";
+    case 4: return "DEBUG";
+    case 5: return "VERBOSE";
+    default: return "UNKNOWN";
+  }
+}
+
 void CurlingEngineComponent::set_log_level(uint8_t level) {
-  if (logger::global_logger != nullptr)
-    logger::global_logger->set_log_level(level);
+  if (logger::global_logger == nullptr)
+    return;
+  // Log before switching so the line is emitted at the current level and an
+  // operator can see who/what changed the verbosity.
+  ESP_LOGI(TAG, "log level -> %d (%s)", static_cast<int>(level), log_level_name(level));
+  logger::global_logger->set_log_level(level);
 }
 
 void CurlingEngineComponent::uart_status() {

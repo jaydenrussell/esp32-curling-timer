@@ -115,9 +115,10 @@ safe_mode:
 logger:
   # USB Serial/JTAG on the U213 USB-C port is the bench console.
   hardware_uart: USB_SERIAL_JTAG
-  # INFO for production; VERBOSE only while bench-debugging (select below can
-  # raise it at runtime without a reflash).
-  level: INFO
+  # Default VERBOSE while diagnosing the display (includes per-flush and DSI
+  # timing). Lower it to INFO/WARN in production from Settings -> Logs; the
+  # saved value in pitimer_settings.yml wins at boot over this default.
+  level: VERBOSE
   task_log_buffer_size: 8192
 
 select:
@@ -317,7 +318,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.365
+      ref: v2026.12.366
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]

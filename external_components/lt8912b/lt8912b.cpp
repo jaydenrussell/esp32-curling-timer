@@ -401,30 +401,49 @@ void Lt8912b::flush_pending_() {
 // color depth while the LT8912B bridge only accepts RGB888, so without this
 // every flush takes draw_pixels_internal()'s per-pixel slow path (pixel loop
 // + dirty-box union), which is both slow and prone to pushing a stale/large
-// region. The LVGL draw buffer is full-frame (buffer_size: 100%), so source
-// rows are width_ pixels apart and ptr points at the region's first pixel.
-// The destination uses the same full-frame stride convention as
-// flush_pending_(); the region is then pushed with matching offsets.
-void Lt8912b::convert_565_to_888_(int x_start, int y_start, int w, int h, const uint8_t *ptr, bool big_endian) {
+// region. The source block layout matches ESPHome's base
+// draw_pixels_internal(): row stride is x_offset + w + x_pad and LVGL passes
+// 0/0/0 (tightly packed w x h). Each source pixel is unpacked with
+// ColorUtil (identical to the slow path), scaled to 8 bits per channel, and
+// written RGB into the full-frame framebuffer at the region offset; the region
+// is then pushed with matching offsets.
+// Timing/log output is intentionally verbose: per-flush conversion and transfer
+// timings are the diagnostics used to find stalls and full-frame dirty flushes.
+void Lt8912b::convert_565_to_888_(int x_start, int y_start, int w, int h, const uint8_t *ptr, bool big_endian,
+                                  int x_offset, int y_offset, int x_pad) {
   if (!this->check_buffer_())
     return;
+  if (w <= 0 || h <= 0)
+    return;
+  const size_t src_stride = static_cast<size_t>(x_offset + w + x_pad);
   uint8_t *dst = this->buffer_ + (static_cast<size_t>(y_start) * this->width_ + x_start) * 3;
+  const uint32_t t0 = millis();
   for (int y = 0; y < h; y++) {
-    const uint16_t *row = reinterpret_cast<const uint16_t *>(ptr + static_cast<size_t>(y) * this->width_ * 2);
+    const uint8_t *src_row = ptr + (static_cast<size_t>(y_offset + y) * src_stride + x_offset);
     uint8_t *d = dst + static_cast<size_t>(y) * this->width_ * 3;
     for (int x = 0; x < w; x++) {
-      uint16_t v = big_endian ? static_cast<uint16_t>((row[x] >> 8) | (row[x] << 8)) : row[x];
-      uint8_t r = static_cast<uint8_t>((v >> 11) & 0x1F);
-      uint8_t g = static_cast<uint8_t>((v >> 5) & 0x3F);
-      uint8_t b = static_cast<uint8_t>(v & 0x1F);
-      d[x * 3 + 0] = static_cast<uint8_t>((r << 3) | (r >> 2));
-      d[x * 3 + 1] = static_cast<uint8_t>((g << 2) | (g >> 4));
-      d[x * 3 + 2] = static_cast<uint8_t>((b << 3) | (b >> 2));
+      const uint32_t code =
+          ColorUtil::read_packed<display::COLOR_BITNESS_565>(src_row, static_cast<size_t>(x), big_endian);
+      const Color color = ColorUtil::to_color(code, display::COLOR_BITNESS_565);
+      d[x * 3 + 0] = color.r;
+      d[x * 3 + 1] = color.g;
+      d[x * 3 + 2] = color.b;
     }
   }
-  this->write_to_display_(x_start, y_start, w, h, this->buffer_, x_start, y_start, this->width_ - w - x_start);
+  const uint32_t conv_ms = millis() - t0;
+  const bool ok =
+      this->write_to_display_(x_start, y_start, w, h, this->buffer_, x_start, y_start, this->width_ - w - x_start);
+  const uint32_t total_ms = millis() - t0;
+  ESP_LOGV(TAG, "converted %dx%d @ %d,%d (%lu B) conv=%lums total=%lums %s", w, h, x_start, y_start,
+           static_cast<unsigned long>(static_cast<size_t>(w) * h * 2), static_cast<unsigned long>(conv_ms),
+           static_cast<unsigned long>(total_ms), ok ? "ok" : "FAILED");
+  if (!ok)
+    return;
+  if (conv_ms > 100)
+    ESP_LOGW(TAG, "slow 565->888 conversion: %dx%d took %lums", w, h, static_cast<unsigned long>(conv_ms));
   if (w >= static_cast<int>(this->width_) && h >= static_cast<int>(this->height_))
-    ESP_LOGI(TAG, "full-frame LVGL flush %dx%d", w, h);
+    ESP_LOGI(TAG, "full-frame LVGL flush %dx%d (%lu B)", w, h,
+             static_cast<unsigned long>(static_cast<size_t>(w) * h * this->bytes_per_pixel_));
 }
 
 #if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 11, 0)
@@ -442,7 +461,7 @@ void Lt8912b::draw_pixels_internal(int x_start, int y_start, int w, int h, const
   }
   if (bitness != this->color_depth_) {
     if (bitness == display::COLOR_BITNESS_565 && this->color_depth_ == display::COLOR_BITNESS_888) {
-      this->convert_565_to_888_(x_start, y_start, w, h, ptr, big_endian);
+      this->convert_565_to_888_(x_start, y_start, w, h, ptr, big_endian, x_offset, y_offset, x_pad);
       return;
     }
     ESP_LOGW(TAG, "draw_pixels_internal: unsupported bitness %d vs %d, using slow path",
@@ -470,7 +489,7 @@ void Lt8912b::draw_pixels_at(int x_start, int y_start, int w, int h, const uint8
   }
   if (bitness != this->color_depth_) {
     if (bitness == display::COLOR_BITNESS_565 && this->color_depth_ == display::COLOR_BITNESS_888) {
-      this->convert_565_to_888_(x_start, y_start, w, h, ptr, big_endian);
+      this->convert_565_to_888_(x_start, y_start, w, h, ptr, big_endian, x_offset, y_offset, x_pad);
       return;
     }
     ESP_LOGW(TAG, "draw_pixels_at: unsupported bitness %d vs %d, using slow path", static_cast<int>(bitness),
@@ -488,6 +507,7 @@ bool Lt8912b::write_to_display_(int x_start, int y_start, int w, int h, const ui
                                 int x_pad) {
   if (this->panel_ == nullptr)
     return false;
+  const uint32_t t0 = millis();
   esp_err_t err = ESP_OK;
   auto stride = (x_offset + w + x_pad) * this->bytes_per_pixel_;
   ptr += y_offset * stride + x_offset * this->bytes_per_pixel_;
@@ -514,6 +534,10 @@ bool Lt8912b::write_to_display_(int x_start, int y_start, int w, int h, const ui
       ptr += stride;
     }
   }
+  const uint32_t transfer_ms = millis() - t0;
+  ESP_LOGV(TAG, "DSI %d,%d %dx%d (%lu B) in %lums", x_start, y_start, w, h,
+           static_cast<unsigned long>(static_cast<size_t>(w) * h * this->bytes_per_pixel_),
+           static_cast<unsigned long>(transfer_ms));
   if (err != ESP_OK) {
     ESP_LOGE(TAG, "lcd_panel_draw_bitmap failed: %s", esp_err_to_name(err));
     if (this->io_lock_ != nullptr)

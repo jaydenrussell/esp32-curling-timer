@@ -5531,12 +5531,20 @@ async function renderDiagnostics() {
     el('p', { class: 'muted small', style: 'margin: 10px 0 0' },
       'Set date/time writes to the RTC — needed only for a standalone setup without NTP.'));
   const cfgRes = await api('/api/config');
-  const savedLevel = (cfgRes.ok && cfgRes.data && cfgRes.data.config && cfgRes.data.config['config.log_level'] != null) ? cfgRes.data.config['config.log_level'] : 3;
+  const savedLevel = (cfgRes.ok && cfgRes.data && cfgRes.data.config && cfgRes.data.config['config.log_level'] != null) ? cfgRes.data.config['config.log_level'] : 5;
+  const levelName = (v) => ({0: 'NONE', 1: 'ERROR', 2: 'WARN', 3: 'INFO', 4: 'DEBUG', 5: 'VERBOSE'}[v] || ('LEVEL ' + v));
   const levelSelect = el('select', { onchange: async () => {
     const level = parseInt(levelSelect.value, 10);
-    const r = await api('/api/log_level', { level: level });
-    await api('/api/config', { version: state.configVersion, config: { 'config.log_level': level } });
-    if (r.ok) showMessage('Log level set', 'ok'); else showMessage('Failed: ' + r.status, 'bad');
+    const runtime = await api('/api/log_level', { level: level });
+    const saved = await api('/api/config', { version: state.configVersion, config: { 'config.log_level': level } });
+    if (!runtime.ok) {
+      showMessage('Failed to set runtime log level: HTTP ' + runtime.status, 'bad');
+      return;
+    }
+    if (saved.ok)
+      showMessage('Log level set to ' + levelName(level) + ' (saved; applies after reboot)', 'ok');
+    else
+      showMessage('Runtime log level set to ' + levelName(level) + ', but config save failed (HTTP ' + saved.status + ') — will not persist after reboot', 'bad');
   } },
     el('option', { value: '0' }, 'NONE'),
     el('option', { value: '1' }, 'ERROR'),
@@ -5551,7 +5559,9 @@ async function renderDiagnostics() {
     el('p', { class: 'muted small', style: 'margin: 0' }, 'Download captured logs (500-line ring buffer) and adjust log verbosity.'),
     el('div', { class: 'row-actions' },
       el('a', { class: 'btn', href: '/api/logs', target: '_blank', rel: 'noopener' }, 'Download logs'),
-      el('label', { style: 'min-width: 180px' }, 'Log level', levelSelect)));
+      el('label', { style: 'min-width: 180px' }, 'Log level', levelSelect)),
+    el('p', { class: 'muted small', style: 'margin: 8px 0 0' },
+      'VERBOSE includes per-flush and DSI timing; it is noisy. Lower it to INFO (or WARN) in production — the choice is saved and re-applied after reboot.'));
 
   const sectionSystem = el('div', { class: 'card' },
     el('div', { class: 'section-title' }, 'System health'),

@@ -262,7 +262,7 @@ class PiTimerSettings {
   std::map<std::string, std::vector<PiTimerGame>> schedules;
   std::map<std::string, std::vector<PiTimerGame>> exceptions;
   std::vector<LeagueProfile> leagues;
-  int log_level{3};
+  int log_level{5};   // 0=NONE 1=ERROR 2=WARN 3=INFO 4=DEBUG 5=VERBOSE; saved/changed via Settings -> Logs
   int font_header{0};      // 0=Lato Regular, 1=Lato Bold
   int font_pace{0};        // 0=Lato Regular, 1=Lato Bold
   int font_countdown{0};   // 0=Lato Regular, 1=Lato Bold, 2=Roboto Mono (monospace, tabular digits)

@@ -869,7 +869,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <body>
 <a href="#main-content" class="skip-link">Skip to main content</a>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2026.12.365</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.366</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <input id="username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="password">Password</label>
@@ -880,7 +880,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </form></div>
 
 <form id="setup-form" class="card hidden">
-  <h2>Curling Timer <span class="version">v2026.12.365</span></h2>
+  <h2>Curling Timer <span class="version">v2026.12.366</span></h2>
   <p>Factory reset detected — set a new web editor password. The username is fixed as "curling" and is not used for access control.</p>
   <input id="setup-username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" required style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="setup-password">New password (min 6 characters)</label>
@@ -902,7 +902,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version" title="Firmware version">v2026.12.365</span>
+    <span class="header-version" title="Firmware version">v2026.12.366</span>
   </div>
   <div class="header-actions">
     <button class="btn" id="help" title="Help">Help</button>
@@ -5534,12 +5534,20 @@ async function renderDiagnostics() {
     el('p', { class: 'muted small', style: 'margin: 10px 0 0' },
       'Set date/time writes to the RTC — needed only for a standalone setup without NTP.'));
   const cfgRes = await api('/api/config');
-  const savedLevel = (cfgRes.ok && cfgRes.data && cfgRes.data.config && cfgRes.data.config['config.log_level'] != null) ? cfgRes.data.config['config.log_level'] : 3;
+  const savedLevel = (cfgRes.ok && cfgRes.data && cfgRes.data.config && cfgRes.data.config['config.log_level'] != null) ? cfgRes.data.config['config.log_level'] : 5;
+  const levelName = (v) => ({0: 'NONE', 1: 'ERROR', 2: 'WARN', 3: 'INFO', 4: 'DEBUG', 5: 'VERBOSE'}[v] || ('LEVEL ' + v));
   const levelSelect = el('select', { onchange: async () => {
     const level = parseInt(levelSelect.value, 10);
-    const r = await api('/api/log_level', { level: level });
-    await api('/api/config', { version: state.configVersion, config: { 'config.log_level': level } });
-    if (r.ok) showMessage('Log level set', 'ok'); else showMessage('Failed: ' + r.status, 'bad');
+    const runtime = await api('/api/log_level', { level: level });
+    const saved = await api('/api/config', { version: state.configVersion, config: { 'config.log_level': level } });
+    if (!runtime.ok) {
+      showMessage('Failed to set runtime log level: HTTP ' + runtime.status, 'bad');
+      return;
+    }
+    if (saved.ok)
+      showMessage('Log level set to ' + levelName(level) + ' (saved; applies after reboot)', 'ok');
+    else
+      showMessage('Runtime log level set to ' + levelName(level) + ', but config save failed (HTTP ' + saved.status + ') — will not persist after reboot', 'bad');
   } },
     el('option', { value: '0' }, 'NONE'),
     el('option', { value: '1' }, 'ERROR'),
@@ -5554,7 +5562,9 @@ async function renderDiagnostics() {
     el('p', { class: 'muted small', style: 'margin: 0' }, 'Download captured logs (500-line ring buffer) and adjust log verbosity.'),
     el('div', { class: 'row-actions' },
       el('a', { class: 'btn', href: '/api/logs', target: '_blank', rel: 'noopener' }, 'Download logs'),
-      el('label', { style: 'min-width: 180px' }, 'Log level', levelSelect)));
+      el('label', { style: 'min-width: 180px' }, 'Log level', levelSelect)),
+    el('p', { class: 'muted small', style: 'margin: 8px 0 0' },
+      'VERBOSE includes per-flush and DSI timing; it is noisy. Lower it to INFO (or WARN) in production — the choice is saved and re-applied after reboot.'));
 
   const sectionSystem = el('div', { class: 'card' },
     el('div', { class: 'section-title' }, 'System health'),

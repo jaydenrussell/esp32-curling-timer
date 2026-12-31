@@ -65,7 +65,8 @@ class Lt8912b : public display::Display {
                          int x_pad);
   bool check_buffer_();
   void flush_pending_();
-  void convert_565_to_888_(int x_start, int y_start, int w, int h, const uint8_t *ptr, bool big_endian);
+  void convert_565_to_888_(int x_start, int y_start, int w, int h, const uint8_t *ptr, bool big_endian,
+                           int x_offset, int y_offset, int x_pad);
   void mark_failed_(const LogString *message, esp_err_t err);
 
   size_t width_;
