@@ -462,7 +462,11 @@ void Lt8912b::draw_pixels_internal(int x_start, int y_start, int w, int h, const
   }
   if (bitness != this->color_depth_) {
     if (bitness == display::COLOR_BITNESS_565 && this->color_depth_ == display::COLOR_BITNESS_888) {
-      this->convert_565_to_888_(x_start, y_start, w, h, ptr, big_endian, x_offset, y_offset, x_pad);
+      // Revert to the proven slow path (per-pixel conversion into buffer_).
+      // The bulk converter produced garbled output; investigate separately.
+      display::Display::draw_pixels_internal(x_start, y_start, w, h, ptr, bitness, big_endian, x_offset, y_offset,
+                                             x_pad);
+      this->flush_pending_();
       return;
     }
     ESP_LOGW(TAG, "draw_pixels_internal: unsupported bitness %d vs %d, using slow path",
