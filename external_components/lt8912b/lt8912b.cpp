@@ -424,8 +424,8 @@ void Lt8912b::convert_565_to_888_(int x_start, int y_start, int w, int h, const 
     uint8_t *d = dst + static_cast<size_t>(y) * this->width_ * 3;
     for (int x = 0; x < w; x++) {
       const uint32_t code =
-          ColorUtil::read_packed<display::COLOR_BITNESS_565>(src_row, static_cast<size_t>(x), big_endian);
-      const Color color = ColorUtil::to_color(code, display::COLOR_BITNESS_565);
+          display::ColorUtil::read_packed<display::COLOR_BITNESS_565>(src_row, static_cast<size_t>(x), big_endian);
+      const Color color = display::ColorUtil::to_color(code, display::COLOR_BITNESS_565);
       d[x * 3 + 0] = color.r;
       d[x * 3 + 1] = color.g;
       d[x * 3 + 2] = color.b;
