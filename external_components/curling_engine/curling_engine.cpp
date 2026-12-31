@@ -1232,8 +1232,11 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
   if (!settings_ok)
     return false;
   // The relay add-on is gated at runtime: if it is off, no bell/relay
-  // output ever happens even if the settings file lists relays.
-  this->set_issue_active("RELAY_ADDON_OFF", !settings.addons.relays,
+  // output ever happens. Only warn when relays are actually configured —
+  // if nothing is configured, there is nothing to miss, so stay quiet.
+  const bool relays_configured = settings.relays.has_value() && !settings.relays->empty();
+  this->set_issue_active("RELAY_ADDON_OFF",
+      !settings.addons.relays && relays_configured,
       Issue::Severity::warning,
       "Relay add-on is off — no buzzers will ring even though "
       "relays are configured. Enable it on Settings → Add-ons.",
@@ -1241,7 +1244,7 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
   if (!settings.addons.relays)
     return false;
   this->set_issue_active("RELAY_HARDWARE_MISSING",
-      settings.addons.relays && !this->addon_detected.relay_unit,
+      settings.addons.relays && !this->addon_detected.relay_unit && relays_configured,
       Issue::Severity::warning,
       "Relay add-on is enabled but no relay unit was detected "
       "on the I2C bus — buzzers will not ring. Check wiring / "
@@ -1366,36 +1369,37 @@ bool CurlingEngineComponent::bell_tick(BellRing *out) {
   const bool due_game = game.has_value() && game->seconds_until_buzzer.has_value() &&
                         until >= -BUZZER_GRACE_SECONDS && until <= 0;
   if (!fired && due_game) {
-    // Dedup: only record BUZZER_MISSFIRE once per (date, start).
-    bool missfire_recorded = false;
-    {
-      std::lock_guard<std::mutex> lock(this->state_mutex_);
-      for (const auto &iss : this->issues_) {
-        if (iss.code != "BUZZER_MISSFIRE") continue;
-        if (iss.date_iso == date_iso && iss.start_sec == game->start) {
-          missfire_recorded = true;
-          break;
+    // Only record a missfire when a buzzer/relay output is actually expected
+    // to fire. If the relay add-on is off or no relays are configured, the
+    // game not ringing is by design — not a failure.
+    const bool relays_configured = settings.relays.has_value() && !settings.relays->empty();
+    const bool buzzer_expected = settings.enabled && settings.addons.relays && relays_configured;
+    if (buzzer_expected) {
+      // Dedup: only record BUZZER_MISSFIRE once per (date, start).
+      bool missfire_recorded = false;
+      {
+        std::lock_guard<std::mutex> lock(this->state_mutex_);
+        for (const auto &iss : this->issues_) {
+          if (iss.code != "BUZZER_MISSFIRE") continue;
+          if (iss.date_iso == date_iso && iss.start_sec == game->start) {
+            missfire_recorded = true;
+            break;
+          }
         }
       }
-    }
-    if (!missfire_recorded) {
-      std::string reason;
-      if (!settings.enabled)
-        reason = "timer is disabled";
-      else if (!settings.addons.relays)
-        reason = "relay add-on is off";
-      else
-        reason = "no buzzer relays configured or relay hardware not responding";
-      this->record_issue(Issue{
-          .code = "BUZZER_MISSFIRE",
-          .severity = Issue::Severity::error,
-          .message = "Game '" + (game->message.has_value() ? *game->message : std::string("Game")) +
-                     " at " + format_time(game->start) +
-                     " did not ring — " + reason + ".",
-          .source = "bell",
-          .date_iso = date_iso,
-          .start_sec = game->start,
-      });
+      if (!missfire_recorded) {
+        std::string reason = "relay hardware not responding";
+        this->record_issue(Issue{
+            .code = "BUZZER_MISSFIRE",
+            .severity = Issue::Severity::error,
+            .message = "Game '" + (game->message.has_value() ? *game->message : std::string("Game")) +
+                       " at " + format_time(game->start) +
+                       " did not ring — " + reason + ".",
+            .source = "bell",
+            .date_iso = date_iso,
+            .start_sec = game->start,
+        });
+      }
     }
   }
   this->set_issue_active("TIMER_DISABLED", !settings.enabled,
