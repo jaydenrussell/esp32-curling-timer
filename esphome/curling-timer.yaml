@@ -317,7 +317,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.354
+      ref: v2026.12.355
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -973,7 +973,22 @@ lvgl:
         long_mode: CLIP
         recolor: true
         text: ""
-    # Countdown display removed for diagnostic - testing if flicker goes away
+    - label:
+        id: lbl_cnt4
+        align: CENTER
+        y: 0
+        text_font: font_cnt_lato_bold
+        long_mode: CLIP
+        recolor: true
+        text: ""
+    - label:
+        id: lbl_cnt5
+        align: CENTER
+        y: 0
+        text_font: font_cnt_lato_bold
+        long_mode: CLIP
+        recolor: true
+        text: ""
     - label:
         id: lbl_pace
         align: CENTER
@@ -1243,6 +1258,46 @@ interval:
           if (new_text == id(last_header_text)) return;
           id(last_header_text) = new_text;
           lv_label_set_text(id(lbl_header), new_text.c_str());
+      - lambda: |-
+          if (esphome::curling_engine::g_display_paused.load()) return;
+          int y = id(g_snap).show_pace ? -75 : -45;
+          static int last_y4 = INT_MIN;
+          if (y != last_y4) {
+            last_y4 = y;
+            lv_obj_set_y(id(lbl_cnt4), y);
+          }
+          std::string mode = id(g_display_test_mode);
+          std::string new_text;
+          if (mode != "normal") new_text = std::string();
+          else {
+            auto &s = id(g_snap);
+            if (!s.show_countdown || s.seconds_until_buzzer >= 3600) new_text = std::string();
+            else new_text = s.countdown_recolored;
+          }
+          static std::string last_text4;
+          if (new_text == last_text4) return;
+          last_text4 = new_text;
+          lv_label_set_text(id(lbl_cnt4), new_text.c_str());
+      - lambda: |-
+          if (esphome::curling_engine::g_display_paused.load()) return;
+          int y = id(g_snap).show_pace ? -75 : -45;
+          static int last_y5 = INT_MIN;
+          if (y != last_y5) {
+            last_y5 = y;
+            lv_obj_set_y(id(lbl_cnt5), y);
+          }
+          std::string mode = id(g_display_test_mode);
+          std::string new_text;
+          if (mode != "normal") new_text = std::string();
+          else {
+            auto &s = id(g_snap);
+            if (!s.show_countdown || s.seconds_until_buzzer < 3600) new_text = std::string();
+            else new_text = s.countdown_recolored;
+          }
+          static std::string last_text5;
+          if (new_text == last_text5) return;
+          last_text5 = new_text;
+          lv_label_set_text(id(lbl_cnt5), new_text.c_str());
       - lambda: |-
           std::string mode = id(g_display_test_mode);
           std::string new_text;
@@ -1523,7 +1578,8 @@ interval:
                           : id(font_footer_lato_reg)->get_lv_font());
           lv_obj_set_style_text_font(id(lbl_header), header_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_status), header_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          // Countdown display removed for diagnostic
+          lv_obj_set_style_text_font(id(lbl_cnt4), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(lbl_cnt5), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_pace), pace_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           // Footer date / game name / clock all use the SAME footer font and
           // the SAME y offset so they stay vertically aligned on LVGL.

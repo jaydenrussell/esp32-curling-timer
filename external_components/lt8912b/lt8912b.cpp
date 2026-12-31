@@ -277,14 +277,13 @@ void Lt8912b::update() {
     (*this->writer_)(*this);
   }
 
-  // Push the whole frame as one atomic transfer instead of dirty regions.
-  // Dirty tracking flushed partial regions that tore on the shared MSPI bus
-  // (flash/PSRAM/DSI), showing up as blue flicker. Whole-frame push matches
-  // the v2026.10.22 driver behaviour that previously eliminated flicker.
-  this->x_low_ = 0;
-  this->y_low_ = 0;
-  this->x_high_ = static_cast<uint16_t>(this->width_ - 1);
-  this->y_high_ = static_cast<uint16_t>(this->height_ - 1);
+  // Do NOT force a full-frame push here. LVGL drives the panel through
+  // draw_pixels_internal() -> write_to_display_(), which pushes only the
+  // dirty region. Forcing x_low_=0/y_low_=0/x_high_=width-1/y_high_=height-1
+  // here caused a full 1280x720 DSI transfer on every update() cycle,
+  // producing the blue flash on every 1 Hz tick (countdown, header, pace).
+  // Dirty tracking (x_low_/y_low_/x_high_/y_high_) is maintained by
+  // draw_pixel_at() for the non-LVGL (test-card/writer) path.
 
   if (this->panel_ != nullptr) {
     bool ready = esp_lcd_panel_lt8912b_is_ready(this->panel_);

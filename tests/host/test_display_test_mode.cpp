@@ -217,7 +217,7 @@ TEST_CASE("display test mode: the lvgl widget list holds nothing unexpected") {
   // never be toggled, so it is painted over the display forever. That is
   // exactly how an orphaned copy of the colour bars survived in the list and
   // showed up at boot no matter what the dropdown did.
-  const std::vector<std::string> normal_labels = {"lbl_header", "lbl_pace",
+  const std::vector<std::string> normal_labels = {"lbl_header", "lbl_cnt4", "lbl_cnt5", "lbl_pace",
                                                   "lbl_status", "lbl_game", "lbl_date", "lbl_time",
                                                   "prog_pill", "prog_band0", "prog_band1", "prog_band2",
                                                   "prog_band3", "prog_div0", "prog_div1", "prog_div2",
@@ -291,7 +291,7 @@ TEST_CASE("display test mode: the normal output is blanked while a pattern is up
 
   // Every normal label must render nothing when a test pattern is selected,
   // so the pattern is the only thing on screen.
-  const std::vector<std::string> labels = {"lbl_header", "lbl_pace",
+  const std::vector<std::string> labels = {"lbl_header", "lbl_cnt4", "lbl_cnt5", "lbl_pace",
                                            "lbl_status", "lbl_game", "lbl_date", "lbl_time"};
   const std::string guard = "if (mode != \"normal\") new_text = std::string();";
   for (const std::string &label : labels) {
