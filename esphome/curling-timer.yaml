@@ -107,7 +107,7 @@ esp32:
 
 psram:
   # ESP32-P4 only supports hex mode in ESPHome (2026.9.1)
-  speed: 100MHz
+  speed: 200MHz
 
 safe_mode:
   disabled: true
@@ -317,7 +317,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.357
+      ref: v2026.12.358
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -379,6 +379,7 @@ lt8912b:
   scl_pin: GPIO1
   auto_clear_enabled: false
   update_interval: never
+  lane_bit_rate: 1200Mbps
 
 # Calendar import component (used by web editor for ICS import)
 calendar_import:
