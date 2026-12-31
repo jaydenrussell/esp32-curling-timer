@@ -6,6 +6,7 @@
 #include "esp_system.h"
 #include "esphome/core/helpers.h"
 #include <freertos/task.h>
+#include <inttypes.h>
 
 namespace esphome {
 namespace lt8912b {
@@ -313,7 +314,7 @@ void Lt8912b::update() {
         // Ignore sub-2-update flicker (would just spam on an oscillating
         // link) but still report anything that lasted at least two updates.
         if (this->blip_updates_ >= 2) {
-          ESP_LOGI(TAG, "HDMI signal blip recovered after %d update(s)/%lu ms "
+          ESP_LOGI(TAG, "HDMI signal blip recovered after " PRId32 " update(s)/%lu ms "
                     "(held last frame, did not reset)",
                    this->blip_updates_, static_cast<unsigned long>(dur_ms));
         }
@@ -346,7 +347,7 @@ void Lt8912b::update() {
         // apply the state change exactly as before.
         uint32_t dur_ms = now_ms - this->blip_start_ms_;
         if (this->blip_active_) {
-          ESP_LOGI(TAG, "HDMI signal blip confirmed as %s after %d update(s)/%lu ms",
+          ESP_LOGI(TAG, "HDMI signal blip confirmed as %s after " PRId32 " update(s)/%lu ms",
                    ready ? "detection" : "loss", this->blip_updates_,
                    static_cast<unsigned long>(dur_ms));
           this->blip_active_ = false;

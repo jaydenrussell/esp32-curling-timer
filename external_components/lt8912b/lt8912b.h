@@ -36,7 +36,6 @@ class Lt8912b : public display::Display {
 
   display::DisplayType get_display_type() override { return display::DisplayType::DISPLAY_TYPE_COLOR; }
   display::ColorOrder get_color_mode() { return display::COLOR_ORDER_RGB; }
-  display::ColorBitness get_color_depth() override { return display::COLOR_BITNESS_888; }
 
   void set_reset_pin(GPIOPin *pin) { this->reset_pin_ = static_cast<InternalGPIOPin *>(pin); }
   void set_enable_pin(GPIOPin *pin) { this->enable_pin_ = static_cast<InternalGPIOPin *>(pin); }
