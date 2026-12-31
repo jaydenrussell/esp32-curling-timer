@@ -96,7 +96,7 @@ class Lt8912b : public display::Display {
   uint32_t last_blip_end_ms_{0};
   int32_t blip_updates_{0};
 
-  display::ColorBitness color_depth_{display::COLOR_BITNESS_888};
+  display::ColorBitness color_depth_{display::COLOR_BITNESS_565};
   uint8_t bytes_per_pixel_{3};
   uint8_t *buffer_{nullptr};
   uint16_t x_low_{1};
