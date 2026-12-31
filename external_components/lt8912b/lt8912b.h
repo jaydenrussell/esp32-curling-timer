@@ -65,6 +65,7 @@ class Lt8912b : public display::Display {
                          int x_pad);
   bool check_buffer_();
   void flush_pending_();
+  void convert_565_to_888_(int x_start, int y_start, int w, int h, const uint8_t *ptr, bool big_endian);
   void mark_failed_(const LogString *message, esp_err_t err);
 
   size_t width_;
@@ -96,7 +97,7 @@ class Lt8912b : public display::Display {
   uint32_t last_blip_end_ms_{0};
   int32_t blip_updates_{0};
 
-  display::ColorBitness color_depth_{display::COLOR_BITNESS_565};
+  display::ColorBitness color_depth_{display::COLOR_BITNESS_888};
   uint8_t bytes_per_pixel_{3};
   uint8_t *buffer_{nullptr};
   uint16_t x_low_{1};

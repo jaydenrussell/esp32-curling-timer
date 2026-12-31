@@ -18,8 +18,9 @@ Landed — display driver enabled in `esphome/curling-timer.yaml`
 - Bridge + DPI panel come from the official IDF component
   `espressif/esp_lcd_lt8912b` (added automatically at codegen), with the
   720p60 ready-made timing.
-- Display buffer is 24-bit RGB888 in PSRAM (the bridge only accepts
-  RGB888); LVGL's 16-bit output is converted on flush.
+- Display buffer is 24-bit RGB888 in PSRAM (the bridge only accepts RGB888).
+  LVGL's 16-bit output is converted to RGB888 in bulk per flush and pushed as
+  a single DSI transfer (not the old per-pixel slow path).
 - Reset GPIO4 (active-low, driven by the driver), backlight GPIO33.
 
 ## Config

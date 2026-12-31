@@ -196,7 +196,7 @@ void Lt8912b::setup() {
   esp_lcd_panel_dev_config_t panel_config{};
   panel_config.reset_gpio_num = this->reset_pin_ != nullptr ? static_cast<gpio_num_t>(this->reset_pin_->get_pin()) : GPIO_NUM_NC;
   panel_config.rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB;
-  panel_config.bits_per_pixel = 16;
+  panel_config.bits_per_pixel = 24;
   panel_config.flags.reset_active_high = false;
   panel_config.vendor_config = &vendor_config;
 
@@ -396,14 +396,57 @@ void Lt8912b::flush_pending_() {
   this->y_high_ = 0;
 }
 
+// Bulk convert an LVGL RGB565 flush region into the component's RGB888
+// framebuffer and push it with one DSI transfer. LVGL is built with 16-bit
+// color depth while the LT8912B bridge only accepts RGB888, so without this
+// every flush takes draw_pixels_internal()'s per-pixel slow path (pixel loop
+// + dirty-box union), which is both slow and prone to pushing a stale/large
+// region. The LVGL draw buffer is full-frame (buffer_size: 100%), so source
+// rows are width_ pixels apart and ptr points at the region's first pixel.
+// The destination uses the same full-frame stride convention as
+// flush_pending_(); the region is then pushed with matching offsets.
+void Lt8912b::convert_565_to_888_(int x_start, int y_start, int w, int h, const uint8_t *ptr, bool big_endian) {
+  if (!this->check_buffer_())
+    return;
+  uint8_t *dst = this->buffer_ + (static_cast<size_t>(y_start) * this->width_ + x_start) * 3;
+  for (int y = 0; y < h; y++) {
+    const uint16_t *row = reinterpret_cast<const uint16_t *>(ptr + static_cast<size_t>(y) * this->width_ * 2);
+    uint8_t *d = dst + static_cast<size_t>(y) * this->width_ * 3;
+    for (int x = 0; x < w; x++) {
+      uint16_t v = big_endian ? static_cast<uint16_t>((row[x] >> 8) | (row[x] << 8)) : row[x];
+      uint8_t r = static_cast<uint8_t>((v >> 11) & 0x1F);
+      uint8_t g = static_cast<uint8_t>((v >> 5) & 0x3F);
+      uint8_t b = static_cast<uint8_t>(v & 0x1F);
+      d[x * 3 + 0] = static_cast<uint8_t>((r << 3) | (r >> 2));
+      d[x * 3 + 1] = static_cast<uint8_t>((g << 2) | (g >> 4));
+      d[x * 3 + 2] = static_cast<uint8_t>((b << 3) | (b >> 2));
+    }
+  }
+  this->write_to_display_(x_start, y_start, w, h, this->buffer_, x_start, y_start, this->width_ - w - x_start);
+  if (w >= static_cast<int>(this->width_) && h >= static_cast<int>(this->height_))
+    ESP_LOGI(TAG, "full-frame LVGL flush %dx%d", w, h);
+}
+
 #if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 11, 0)
 void Lt8912b::draw_pixels_internal(int x_start, int y_start, int w, int h, const uint8_t *ptr,
                                    display::ColorBitness bitness, bool big_endian, int x_offset, int y_offset,
                                    int x_pad) {
   if (w <= 0 || h <= 0)
     return;
-  if (bitness != this->color_depth_ || this->rotation_ != display::DISPLAY_ROTATION_0_DEGREES) {
-    ESP_LOGW(TAG, "draw_pixels_internal: bitness mismatch or rotation != 0, using slow path");
+  if (this->rotation_ != display::DISPLAY_ROTATION_0_DEGREES) {
+    ESP_LOGW(TAG, "draw_pixels_internal: rotation != 0, using slow path");
+    display::Display::draw_pixels_internal(x_start, y_start, w, h, ptr, bitness, big_endian, x_offset, y_offset,
+                                           x_pad);
+    this->flush_pending_();
+    return;
+  }
+  if (bitness != this->color_depth_) {
+    if (bitness == display::COLOR_BITNESS_565 && this->color_depth_ == display::COLOR_BITNESS_888) {
+      this->convert_565_to_888_(x_start, y_start, w, h, ptr, big_endian);
+      return;
+    }
+    ESP_LOGW(TAG, "draw_pixels_internal: unsupported bitness %d vs %d, using slow path",
+             static_cast<int>(bitness), static_cast<int>(this->color_depth_));
     display::Display::draw_pixels_internal(x_start, y_start, w, h, ptr, bitness, big_endian, x_offset, y_offset,
                                            x_pad);
     this->flush_pending_();
@@ -418,7 +461,20 @@ void Lt8912b::draw_pixels_at(int x_start, int y_start, int w, int h, const uint8
                              display::ColorBitness bitness, bool big_endian, int x_offset, int y_offset, int x_pad) {
   if (w <= 0 || h <= 0)
     return;
-  if (bitness != this->color_depth_ || this->rotation_ != display::DISPLAY_ROTATION_0_DEGREES) {
+  if (this->rotation_ != display::DISPLAY_ROTATION_0_DEGREES) {
+    ESP_LOGW(TAG, "draw_pixels_at: rotation != 0, using slow path");
+    display::Display::draw_pixels_at(x_start, y_start, w, h, ptr, order, bitness, big_endian, x_offset, y_offset,
+                                     x_pad);
+    this->flush_pending_();
+    return;
+  }
+  if (bitness != this->color_depth_) {
+    if (bitness == display::COLOR_BITNESS_565 && this->color_depth_ == display::COLOR_BITNESS_888) {
+      this->convert_565_to_888_(x_start, y_start, w, h, ptr, big_endian);
+      return;
+    }
+    ESP_LOGW(TAG, "draw_pixels_at: unsupported bitness %d vs %d, using slow path", static_cast<int>(bitness),
+             static_cast<int>(this->color_depth_));
     display::Display::draw_pixels_at(x_start, y_start, w, h, ptr, order, bitness, big_endian, x_offset, y_offset,
                                      x_pad);
     this->flush_pending_();
