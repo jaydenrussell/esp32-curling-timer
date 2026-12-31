@@ -266,15 +266,29 @@ void Lt8912b::setup() {
 void Lt8912b::update() {
   if (this->is_failed())
     return;
+  bool needs_flush = false;
   if (this->auto_clear_enabled_) {
     this->clear();
+    needs_flush = true;
   }
   if (this->show_test_card_) {
     this->test_card();
+    needs_flush = true;
   } else if (this->page_ != nullptr) {
     this->page_->get_writer()(*this);
+    needs_flush = true;
   } else if (this->writer_.has_value()) {
     (*this->writer_)(*this);
+    needs_flush = true;
+  }
+
+  // Only flush for non-LVGL (test-card/writer) paths. LVGL handles its
+  // own rendering through draw_pixels_internal() -> write_to_display_().
+  if (needs_flush) {
+    if (!this->hdmi_ready_) {
+      return;
+    }
+    this->flush_pending_();
   }
 
   // Do NOT force a full-frame push here. LVGL drives the panel through
@@ -343,13 +357,10 @@ void Lt8912b::update() {
         this->hdmi_ready_ = ready;
         ESP_LOGI(TAG, "HDMI %s", ready ? "signal detected" : "signal lost");
         if (ready) {
-          // HDMI sink (re)connected: do NOT re-init the panel (causes blue
-          // flash). Just mark the whole frame dirty so the next flush repaints
-          // everything once the DSI link is stable.
-          this->x_low_ = 0;
-          this->y_low_ = 0;
-          this->x_high_ = static_cast<uint16_t>(this->width_ - 1);
-          this->y_high_ = static_cast<uint16_t>(this->height_ - 1);
+          // HDMI sink (re)connected: do NOT re-init the panel and do NOT
+          // mark the whole frame dirty. LVGL will repaint naturally as its
+          // timers fire; forcing a full-frame push here causes a blue flash.
+          ESP_LOGI(TAG, "HDMI signal detected — LVGL will repaint as needed");
         }
         // On signal loss we deliberately do NOT reset the panel: keep scanning
         // out the last frame to avoid a blue "no signal" flash during transient
@@ -358,14 +369,12 @@ void Lt8912b::update() {
     }
   }
 
-  // Don't push pixels when the HDMI sink isn't ready — garbage to an
-  // unready panel shows as a brief blue flash. Keep the dirty box (set to
-  // full frame above) so we repaint once signal returns.
-  if (!this->hdmi_ready_) {
-    return;
-  }
-
-  this->flush_pending_();
+  // Do NOT call flush_pending_() here. In LVGL mode, all rendering is
+  // handled by draw_pixels_internal() -> write_to_display_(), which pushes
+  // only the dirty region. flush_pending_() here could push a stale dirty
+  // region (set by draw_pixel_at/fill from a previous non-LVGL operation)
+  // causing an unexpected full-frame or partial-frame push. LVGL manages
+  // its own rendering independently of this update() cycle.
 }
 
 void Lt8912b::flush_pending_() {
