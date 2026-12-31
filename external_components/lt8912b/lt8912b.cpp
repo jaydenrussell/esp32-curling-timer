@@ -166,12 +166,12 @@ void Lt8912b::setup() {
           {
               .h_size = 1280,
               .v_size = 720,
-              .hsync_pulse_width = 32,
-              .hsync_back_porch = 80,
-              .hsync_front_porch = 408,
-              .vsync_pulse_width = 5,
-              .vsync_back_porch = 13,
-              .vsync_front_porch = 3,
+              .hsync_pulse_width = 408,
+              .hsync_back_porch = 32,
+              .hsync_front_porch = 80,
+              .vsync_pulse_width = 3,
+              .vsync_back_porch = 5,
+              .vsync_front_porch = 13,
           },
       .flags =
           {
