@@ -5,6 +5,7 @@
 #include "esp_heap_caps.h"
 #include "esp_system.h"
 #include "esphome/core/helpers.h"
+#include "esphome/components/display/display_color_utils.h"
 #include <freertos/task.h>
 #include <inttypes.h>
 
