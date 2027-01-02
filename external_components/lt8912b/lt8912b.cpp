@@ -55,11 +55,6 @@ void Lt8912b::deinit() {
     free(this->buffer_);
     this->buffer_ = nullptr;
   }
-  if (this->scratch_ != nullptr) {
-    free(this->scratch_);
-    this->scratch_ = nullptr;
-    this->scratch_cap_ = 0;
-  }
   if (this->panel_ != nullptr) {
     esp_lcd_panel_del(this->panel_);
     this->panel_ = nullptr;
@@ -537,36 +532,11 @@ bool Lt8912b::write_to_display_(int x_start, int y_start, int w, int h, const ui
   if (x_offset == 0 && x_pad == 0) {
     err = esp_lcd_panel_draw_bitmap(this->panel_, x_start, y_start, x_start + w, y_start + h, ptr);
   } else {
-    // Atomic path: partial-width dirty regions are packed into a tightly
-    // packed scratch and sent with a single esp_lcd_panel_draw_bitmap for the
-    // whole rect, instead of a per-row loop of separate DSI transactions. The
-    // per-row loop let the panel scan out a mix of old/new rows (tearing /
-    // ghosting) during partial updates. If the scratch cannot be grown to fit,
-    // fall back to the per-row loop.
-    const size_t row_bytes = static_cast<size_t>(w) * this->bytes_per_pixel_;
-    const size_t total = row_bytes * static_cast<size_t>(h);
-    bool sent = false;
-    if (this->scratch_ == nullptr || this->scratch_cap_ < total) {
-      uint8_t *n = static_cast<uint8_t *>(heap_caps_malloc(total, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-      if (n != nullptr) {
-        free(this->scratch_);
-        this->scratch_ = n;
-        this->scratch_cap_ = total;
-      }
-    }
-    if (this->scratch_ != nullptr && this->scratch_cap_ >= total) {
-      for (int y = 0; y < h; y++)
-        memcpy(this->scratch_ + static_cast<size_t>(y) * row_bytes, ptr + static_cast<size_t>(y) * stride, row_bytes);
-      err = esp_lcd_panel_draw_bitmap(this->panel_, x_start, y_start, x_start + w, y_start + h, this->scratch_);
-      sent = (err == ESP_OK);
-    }
-    if (!sent) {
-      for (int y = 0; y != h; y++) {
-        err = esp_lcd_panel_draw_bitmap(this->panel_, x_start, y + y_start, x_start + w, y + y_start + 1, ptr);
-        if (err != ESP_OK)
-          break;
-        ptr += stride;
-      }
+    for (int y = 0; y != h; y++) {
+      err = esp_lcd_panel_draw_bitmap(this->panel_, x_start, y + y_start, x_start + w, y + y_start + 1, ptr);
+      if (err != ESP_OK)
+        break;
+      ptr += stride;
     }
   }
   const uint32_t transfer_ms = millis() - t0;
