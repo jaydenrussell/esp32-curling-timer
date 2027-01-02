@@ -318,7 +318,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2027.01.012
+      ref: v2027.01.013
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -1612,7 +1612,7 @@ interval:
           set_hidden_c(id(cntA_c1), !showA, last_hidden_cntA, 2);
           set_hidden_c(id(cntA_s1), !showA, last_hidden_cntA, 3);
           set_hidden_c(id(cntA_s2), !showA, last_hidden_cntA, 4);
-          set_hidden_c(id(cntB_h1), over_hour && digits.size() >= 6, last_hidden_cntB, 0);
+          set_hidden_c(id(cntB_h1), !(over_hour && digits.size() >= 6), last_hidden_cntB, 0);
           set_hidden_c(id(cntB_h2), !over_hour, last_hidden_cntB, 1);
           set_hidden_c(id(cntB_c1), !over_hour, last_hidden_cntB, 2);
           set_hidden_c(id(cntB_m1), !over_hour, last_hidden_cntB, 3);
