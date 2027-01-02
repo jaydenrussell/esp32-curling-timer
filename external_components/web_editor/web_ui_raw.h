@@ -869,7 +869,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <body>
 <a href="#main-content" class="skip-link">Skip to main content</a>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2027.01.008</span></h2>
+  <h2>Curling Timer <span class="version">v2027.01.009</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <input id="username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="password">Password</label>
@@ -880,7 +880,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </form></div>
 
 <form id="setup-form" class="card hidden">
-  <h2>Curling Timer <span class="version">v2027.01.008</span></h2>
+  <h2>Curling Timer <span class="version">v2027.01.009</span></h2>
   <p>Factory reset detected — set a new web editor password. The username is fixed as "curling" and is not used for access control.</p>
   <input id="setup-username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" required style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="setup-password">New password (min 6 characters)</label>
@@ -902,7 +902,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version" title="Firmware version">v2027.01.008</span>
+    <span class="header-version" title="Firmware version">v2027.01.009</span>
   </div>
   <div class="header-actions">
     <button class="btn" id="help" title="Help">Help</button>
@@ -2372,7 +2372,7 @@ function buildQuickForm(spec = {}) {
     toggles.forEach((button, index) => {
       // Stored presets may use relay IDs (older picks) or function labels; match
       // either so a pick survives relay reassignment.
-      const on = names.some((n) => relayMatchesIndex(n, relayIndexFromName(relayNames[index])));
+      const on = names.some((n) => relayMatchesIndex(n, index + 1));
       setToggleState(button, on);
       button._durWrap.style.display = on ? '' : 'none';
       durations[index].value = on && duration != null ? formatSeconds(duration) : '';
@@ -3812,9 +3812,10 @@ function openScheduleGameEditor(dayKey, entries, rerender, editIndex) {
   function syncRelayGroup(groupIdx, selected, duration) {
     const { btns, durs } = qf.relayGroups[groupIdx];
     const selectedArr = Array.isArray(selected) ? selected : [];
-    const allNames = RELAY_NAMES();
+    const infos = enabledOutputInfos();
     btns.forEach((btn, i) => {
-      const on = selectedArr.some((n) => relayMatchesIndex(n, relayIndexFromName(allNames[i])));
+      const info = infos[i];
+      const on = !!info && selectedArr.some((n) => relayMatchesIndex(n, i + 1));
       btn.className = 'check-toggle ' + (on ? 'on' : 'off');
       btn.setAttribute('aria-pressed', String(on));
       btn._durWrap.style.display = on ? '' : 'none';
@@ -4533,6 +4534,12 @@ function enabledOutputInfos() {
   }
   return infos;
 }
+// Enabled output refs in relay order (function label when assigned, else
+// RELAY{i}). Used by callers that index outputs by position; save paths use
+// relayRefForIndex so entries/leagues follow a renamed relay function.
+function RELAY_NAMES() {
+  return enabledOutputInfos().map((info) => info.ref);
+}
 const RELAYS_PATHS = new Set(['config.buzzer.relays', 'config.buzzer.ring_at_start',
   'config.buzzer.countdown.relays']);
 const PYGAME_COLORS = ['black', 'white', 'red', 'green', 'blue', 'yellow', 'cyan', 'magenta', 'gray', 'grey', 'orange', 'purple', 'pink', 'brown', 'navy', 'teal', 'lime', 'indigo', 'violet', 'gold', 'silver', 'maroon', 'olive', 'aqua', 'fuchsia', 'silver', 'darkred', 'darkgreen', 'darkblue', 'lightgray', 'lightgrey',
@@ -4637,18 +4644,21 @@ function configField(field) {
     const relaysPath = event === 'countdown' ? 'config.buzzer.countdown.relays' :
       event === 'start' ? 'config.buzzer.ring_at_start' : 'config.buzzer.relays';
     const selected = Array.isArray(state.configValues[relaysPath]) ? state.configValues[relaysPath] : [];
+    const infos = enabledOutputInfos();
+    const infoFor = (name) => infos.find((i) => relayMatchesIndex(name, i.index))
+      || (() => { const i = relayIndexFromName(name); return i > 0 ? { id: `RELAY${i}`, ref: name, label: name, index: i } : null; })();
     const inputs = selected.map((name) => {
-      const i = Number(name.replace('RELAY', ''));
-      const display = relayDisplayName(i) || name;
-      const path = `config.buzzer.${event}_duration_${i}`;
+      const info = infoFor(name);
+      if (!info) return null;
+      const path = `config.buzzer.${event}_duration_${info.index}`;
       const id = 'cfg-' + String(path).replace(/[^a-z0-9]+/gi, '-');
       const val = state.configValues[path];
       return el('div', { class: 'field' },
-        el('label', { for: id }, `${display} duration (seconds)`,
-          secondInput({ id, name: path, max: 100000, placeholder: '0', 'aria-label': `${display} duration in seconds`,
+        el('label', { for: id }, `${info.label} duration (seconds)`,
+          secondInput({ id, name: path, max: 100000, placeholder: '0', 'aria-label': `${info.label} duration in seconds`,
             value: val == null ? '' : formatSeconds(val),
             oninput: (event) => { state.configValues[path] = secondsValue(event.target.value); configTouched(); } })));
-    });
+    }).filter(Boolean);
     if (selected.length === 0) inputs.push(el('p', { class: 'muted small' }, 'No outputs selected.'));
     return el('div', {}, inputs);
   }
@@ -4698,30 +4708,30 @@ function configField(field) {
       value: value == null ? '' : formatMinutes(value),
       oninput: (event) => set(minutesToSeconds(event.target.value)) }));
   }
-   if (type === 'relays') {
-     const selected = Array.isArray(value) ? value : [];
-     return el('div', { class: 'field' }, label, el('div', { class: 'row-actions', style: 'margin-top: 2px' },
-       RELAY_NAMES().map((name) => {
-         const i = Number(name.replace('RELAY', ''));
-         const display = relayDisplayName(i) || name;
-         const checked = selected.includes(name);
-          const btn = toggleBtn(checked, display);
-          btn.onclick = () => {
-            const list = Array.isArray(state.configValues[path]) ? [...state.configValues[path]] : [];
-            const at = list.indexOf(name);
-            if (at < 0) list.push(name);
-            else list.splice(at, 1);
-            // Keep per-event duration values when a relay is unchecked:
-            // deleting them makes configDiff emit `undefined`, which fails
-            // numeric validation and blocks the whole save. Unused durations
-            // are ignored by the engine and restored if the relay is selected
-            // again.
-            set(list);
-            btn.className = 'check-toggle ' + (list.includes(name) ? 'on' : 'off');
-          };
-          return btn;
-       })));
-   }
+  if (type === 'relays') {
+    const selected = Array.isArray(value) ? value : [];
+    const infos = enabledOutputInfos();
+    return el('div', { class: 'field' }, label, el('div', { class: 'row-actions', style: 'margin-top: 2px' },
+      infos.map((info) => {
+        const checked = selected.some((x) => relayMatchesIndex(x, info.index));
+        const btn = toggleBtn(checked, info.label);
+        btn.onclick = () => {
+          const list = Array.isArray(state.configValues[path]) ? [...state.configValues[path]] : [];
+          const at = list.findIndex((x) => relayMatchesIndex(x, info.index));
+          if (at < 0) list.push(info.ref);
+          else list.splice(at, 1);
+          // Keep per-event duration values when a relay is unchecked:
+          // deleting them makes configDiff emit `undefined`, which fails
+          // numeric validation and blocks the whole save. Unused durations
+          // are ignored by the engine and restored if the relay is selected
+          // again.
+          set(list);
+          btn.className = 'check-toggle ' + (at < 0 ? 'on' : 'off');
+          btn.setAttribute('aria-pressed', String(at < 0));
+        };
+        return btn;
+      })));
+  }
   return el('div', {}, label);
 }
 
@@ -4830,12 +4840,12 @@ async function renderConfig() {
         const event = durField ? durField[3] : null;
         const rows = [];
         for (const info of enabledOutputInfos()) {
-          const checked = selected.includes(info.id);
+          const checked = selected.some((x) => relayMatchesIndex(x, info.index));
           const btn = toggleBtn(checked, info.label);
           btn.onclick = () => {
             const list = Array.isArray(state.configValues[f[0]]) ? [...state.configValues[f[0]]] : [];
-            const at = list.indexOf(info.id);
-            if (at < 0) list.push(info.id);
+            const at = list.findIndex((x) => relayMatchesIndex(x, info.index));
+            if (at < 0) list.push(info.ref);
             else list.splice(at, 1);
             // Keep per-event duration values when a relay is unchecked:
             // deleting them would make configDiff emit `undefined`, which
@@ -4844,7 +4854,8 @@ async function renderConfig() {
             // relay is selected again.
             state.configValues[f[0]] = list;
             configTouched();
-            btn.className = 'check-toggle ' + (list.includes(info.id) ? 'on' : 'off');
+            btn.className = 'check-toggle ' + (at < 0 ? 'on' : 'off');
+            btn.setAttribute('aria-pressed', String(at < 0));
           };
           // Duration input for this specific relay (same row as the pillbox)
           let dur = null;
@@ -5934,13 +5945,14 @@ function openLeagueModal(league, leagues, onSaved) {
   const pregameOn = !!(editLeague.pregame_countdown_seconds || 0);
   qf.setPregame(pregameOn);
   // Relay on/off + duration per output group.
-  const allNames = RELAY_NAMES();
+  const infos = enabledOutputInfos();
   [[0, 'start_relays', 'start_duration'], [1, 'middle_relays', 'middle_duration'], [2, 'end_relays', 'end_duration']].forEach(([g, relayKey, durKey]) => {
     const { btns, durs } = qf.relayGroups[g];
     const names = Array.isArray(editLeague[relayKey]) ? editLeague[relayKey] : [];
     const duration = editLeague[durKey] || 0;
     btns.forEach((btn, i) => {
-      const on = names.some((n) => relayMatchesIndex(n, relayIndexFromName(allNames[i])));
+      const info = infos[i];
+      const on = !!info && names.some((n) => relayMatchesIndex(n, i + 1));
       btn.className = 'check-toggle ' + (on ? 'on' : 'off');
       btn.setAttribute('aria-pressed', String(on));
       btn._durWrap.style.display = on ? '' : 'none';
