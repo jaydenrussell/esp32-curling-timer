@@ -318,7 +318,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2027.01.009
+      ref: v2027.01.010
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -1173,11 +1173,18 @@ lvgl:
         text_font: font_footer_lato_bold
         recolor: true
         text: ""
+    # Footer clock/date are content-width by default, so the per-second clock
+    # (proportional Lato) changes pixel width every second and auto-resizes the
+    # label -> full-width dirty region -> blue flash. Fixed width + alignment +
+    # CLIP keeps the box stable after creation (same pattern as lbl_cnt4/5).
     - label:
         id: lbl_date
         align: BOTTOM_LEFT
         x: 10
         y: -12
+        width: 320
+        text_align: LEFT
+        long_mode: CLIP
         text_font: font_footer_lato_bold
         recolor: true
         text: ""
@@ -1186,6 +1193,9 @@ lvgl:
         align: BOTTOM_RIGHT
         x: -10
         y: -12
+        width: 420
+        text_align: RIGHT
+        long_mode: CLIP
         text_font: font_footer_lato_bold
         recolor: true
         text: ""
