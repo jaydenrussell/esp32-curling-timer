@@ -869,7 +869,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <body>
 <a href="#main-content" class="skip-link">Skip to main content</a>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2027.01.001</span></h2>
+  <h2>Curling Timer <span class="version">v2027.01.002</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <input id="username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="password">Password</label>
@@ -880,7 +880,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </form></div>
 
 <form id="setup-form" class="card hidden">
-  <h2>Curling Timer <span class="version">v2027.01.001</span></h2>
+  <h2>Curling Timer <span class="version">v2027.01.002</span></h2>
   <p>Factory reset detected — set a new web editor password. The username is fixed as "curling" and is not used for access control.</p>
   <input id="setup-username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" required style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="setup-password">New password (min 6 characters)</label>
@@ -902,7 +902,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version" title="Firmware version">v2027.01.001</span>
+    <span class="header-version" title="Firmware version">v2027.01.002</span>
   </div>
   <div class="header-actions">
     <button class="btn" id="help" title="Help">Help</button>
@@ -3206,7 +3206,7 @@ function elapsedSinceStatus() {
 // baked at build time in curling-timer.yaml and selected at runtime via
 // /api/font. These dropdowns change both the device HDMI/LVGL font and the
 // browser mirror CSS font so live display and device match.
-// idx: value sent to /api/font (0=Lato Regular, 1=Lato Bold, 2=Roboto Mono)
+// idx: value sent to /api/font (0=Lato Regular, 1=Lato Bold, 2=Roboto Mono, 4=Montserrat)
 // css: font-family / font-weight applied to the browser mirror so it matches LVGL.
 const FONT_OPTS = {
   'lato-reg': { idx: 0, label: 'Lato Regular', css: { family: "'Lato', system-ui, sans-serif", weight: 400 } },
@@ -3218,10 +3218,10 @@ const FONT_OPTS = {
 // Which options each dropdown offers. Header/pace are proportional only;
 // countdown/footer also allow monospace so digits never shift.
 const FONT_CHOICES = {
-  header: ['lato-reg', 'lato-bold'],
-  pace: ['lato-reg', 'lato-bold'],
+  header: ['lato-reg', 'lato-bold', 'montserrat'],
+  pace: ['lato-reg', 'lato-bold', 'montserrat'],
   countdown: ['lato-reg', 'lato-bold', 'mono', 'source-code-pro', 'montserrat'],
-  footer: ['lato-reg', 'lato-bold', 'mono'],
+  footer: ['lato-reg', 'lato-bold', 'mono', 'montserrat'],
 };
 // idx -> key lookup for reflecting device state back to the dropdowns.
 const idxToKey = ['lato-reg', 'lato-bold', 'mono', 'source-code-pro', 'montserrat'];
@@ -4914,7 +4914,7 @@ async function renderConfig() {
         for (const area of Object.keys(state)) {
           // Footer no longer ships Source Code Pro (idx 3); map legacy 3 to mono.
           const raw = Number(state[area]) || 0;
-          const idx = area === 'footer' ? Math.min(2, raw) : raw;
+          const idx = area === 'footer' ? (raw === 3 ? 2 : raw) : raw;
           const key = idxToKey[idx] || 'lato-reg';
           if (fontSelects[area]) fontSelects[area].value = key;
           applyMirrorFont(area, key);

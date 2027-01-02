@@ -1181,7 +1181,7 @@ ApiResponse PiTimerApi::get_font() {
 }
 
 // Validate a single font index per area:
-//   header/pace: 0=Lato Regular, 1=Lato Bold
+//   header/pace: 0=Lato Regular, 1=Lato Bold, 4=Montserrat
 //   countdown:   0=Lato Regular, 1=Lato Bold, 2=Roboto Mono, 3=Source Code Pro, 4=Montserrat
 //   footer:      0=Lato Regular, 1=Lato Bold, 2=Roboto Mono
 
@@ -1193,16 +1193,16 @@ ApiResponse PiTimerApi::set_font(JsonObjectConst data) {
   bool any = false;
   if (data["font_header"].is<int>()) {
     int v = data["font_header"].as<int>();
-    if (v < 0 || v > 1)
-      return error_json(400, "'font_header' must be 0 (Lato Regular) or 1 (Lato Bold)");
+    if (v < 0 || v > 4)
+      return error_json(400, "'font_header' must be 0 (Lato Regular), 1 (Lato Bold) or 4 (Montserrat)");
     engine_->set_font_header(v);
     values.push_back({"config.font_header", curling_engine::yaml_int(v)});
     any = true;
   }
   if (data["font_pace"].is<int>()) {
     int v = data["font_pace"].as<int>();
-    if (v < 0 || v > 1)
-      return error_json(400, "'font_pace' must be 0 (Lato Regular) or 1 (Lato Bold)");
+    if (v < 0 || v > 4)
+      return error_json(400, "'font_pace' must be 0 (Lato Regular), 1 (Lato Bold) or 4 (Montserrat)");
     engine_->set_font_pace(v);
     values.push_back({"config.font_pace", curling_engine::yaml_int(v)});
     any = true;
@@ -1217,8 +1217,8 @@ ApiResponse PiTimerApi::set_font(JsonObjectConst data) {
   }
   if (data["font_footer"].is<int>()) {
     int v = data["font_footer"].as<int>();
-    if (v < 0 || v > 2)
-      return error_json(400, "'font_footer' must be 0 (Lato Regular), 1 (Lato Bold) or 2 (Roboto Mono)");
+    if (v < 0 || v > 4)
+      return error_json(400, "'font_footer' must be 0 (Lato Regular), 1 (Lato Bold), 2 (Roboto Mono) or 4 (Montserrat)");
     engine_->set_font_footer(v);
     values.push_back({"config.font_footer", curling_engine::yaml_int(v)});
     any = true;

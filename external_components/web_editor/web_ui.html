@@ -3203,7 +3203,7 @@ function elapsedSinceStatus() {
 // baked at build time in curling-timer.yaml and selected at runtime via
 // /api/font. These dropdowns change both the device HDMI/LVGL font and the
 // browser mirror CSS font so live display and device match.
-// idx: value sent to /api/font (0=Lato Regular, 1=Lato Bold, 2=Roboto Mono)
+// idx: value sent to /api/font (0=Lato Regular, 1=Lato Bold, 2=Roboto Mono, 4=Montserrat)
 // css: font-family / font-weight applied to the browser mirror so it matches LVGL.
 const FONT_OPTS = {
   'lato-reg': { idx: 0, label: 'Lato Regular', css: { family: "'Lato', system-ui, sans-serif", weight: 400 } },
@@ -3215,10 +3215,10 @@ const FONT_OPTS = {
 // Which options each dropdown offers. Header/pace are proportional only;
 // countdown/footer also allow monospace so digits never shift.
 const FONT_CHOICES = {
-  header: ['lato-reg', 'lato-bold'],
-  pace: ['lato-reg', 'lato-bold'],
+  header: ['lato-reg', 'lato-bold', 'montserrat'],
+  pace: ['lato-reg', 'lato-bold', 'montserrat'],
   countdown: ['lato-reg', 'lato-bold', 'mono', 'source-code-pro', 'montserrat'],
-  footer: ['lato-reg', 'lato-bold', 'mono'],
+  footer: ['lato-reg', 'lato-bold', 'mono', 'montserrat'],
 };
 // idx -> key lookup for reflecting device state back to the dropdowns.
 const idxToKey = ['lato-reg', 'lato-bold', 'mono', 'source-code-pro', 'montserrat'];
@@ -4911,7 +4911,7 @@ async function renderConfig() {
         for (const area of Object.keys(state)) {
           // Footer no longer ships Source Code Pro (idx 3); map legacy 3 to mono.
           const raw = Number(state[area]) || 0;
-          const idx = area === 'footer' ? Math.min(2, raw) : raw;
+          const idx = area === 'footer' ? (raw === 3 ? 2 : raw) : raw;
           const key = idxToKey[idx] || 'lato-reg';
           if (fontSelects[area]) fontSelects[area].value = key;
           applyMirrorFont(area, key);

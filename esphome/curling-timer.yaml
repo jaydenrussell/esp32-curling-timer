@@ -318,7 +318,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2027.01.001
+      ref: v2027.01.002
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -457,6 +457,22 @@ font:
     glyphsets: [GF_Latin_Kernel]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf"
     id: font_footer_mono
+    size: 52
+    bpp: 8
+    glyphsets: [GF_Latin_Kernel]
+  # Montserrat — geometric sans, same family as the countdown option, available for all text.
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf"
+    id: font_header_montserrat
+    size: 96
+    bpp: 8
+    glyphsets: [GF_Latin_Kernel]
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf"
+    id: font_pace_montserrat
+    size: 85
+    bpp: 8
+    glyphsets: [GF_Latin_Kernel]
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf"
+    id: font_footer_montserrat
     size: 52
     bpp: 8
     glyphsets: [GF_Latin_Kernel]
@@ -1578,14 +1594,15 @@ interval:
           int fp = id(engine)->get_font_pace();
           int fc = id(engine)->get_font_countdown();
           int ff = id(engine)->get_font_footer();
-          const lv_font_t *header_f = (fh == 1) ? id(font_header_lato_bold)->get_lv_font() : id(font_header_lato_reg)->get_lv_font();
-          const lv_font_t *pace_f   = (fp == 1) ? id(font_pace_lato_bold)->get_lv_font() : id(font_pace_lato_reg)->get_lv_font();
+          const lv_font_t *header_f = (fh == 1) ? id(font_header_lato_bold)->get_lv_font() : (fh == 4 ? id(font_header_montserrat)->get_lv_font() : id(font_header_lato_reg)->get_lv_font());
+          const lv_font_t *pace_f   = (fp == 1) ? id(font_pace_lato_bold)->get_lv_font() : (fp == 4 ? id(font_pace_montserrat)->get_lv_font() : id(font_pace_lato_reg)->get_lv_font());
           const lv_font_t *cnt_f   = (fc == 1) ? id(font_cnt_lato_bold)->get_lv_font()
                           : (fc == 2 ? id(font_cnt_mono)->get_lv_font()
                           : (fc == 3 ? id(font_cnt_source_code_pro)->get_lv_font() : (fc == 4 ? id(font_cnt_montserrat)->get_lv_font() : id(font_cnt_lato_reg)->get_lv_font())));
           const lv_font_t *footer_f = (ff == 1) ? id(font_footer_lato_bold)->get_lv_font()
                           : (ff == 2 || ff == 3 ? id(font_footer_mono)->get_lv_font()
-                          : id(font_footer_lato_reg)->get_lv_font());
+                          : (ff == 4 ? id(font_footer_montserrat)->get_lv_font()
+                          : id(font_footer_lato_reg)->get_lv_font()));
           lv_obj_set_style_text_font(id(lbl_header), header_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_status), header_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_cnt4), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
