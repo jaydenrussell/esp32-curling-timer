@@ -318,7 +318,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2027.01.022
+      ref: v2027.01.023
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -1858,7 +1858,7 @@ interval:
           // Cache clock visibility the same way as the countdown: re-setting
           // hidden/visible every tick repaints the whole footer clock group
           // (including the seconds and minutes digits) on every 1 Hz tick.
-          static bool last_clk_visible = false;
+          static bool last_clk_visible = true;
           auto set_hidden_clk = [&set_hidden](lv_obj_t *obj, bool hidden) {
             if (obj == nullptr) return;
             if (last_clk_visible == hidden) return;
