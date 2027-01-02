@@ -318,7 +318,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2027.01.011
+      ref: v2027.01.012
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -1568,41 +1568,58 @@ interval:
             std::string txt(1, c);
             lv_label_set_text(lbl, txt.c_str());
           };
+          // Visibility is derived from the countdown layout, not re-asserted
+          // every tick. lv_obj_set_hidden() on an already-hidden/shown label
+          // invalidates it and repaints the whole countdown area every second,
+          // which is what produced the blue flash (same trap the progress bars
+          // already avoid with last_hidden4/last_hidden3 caches).
+          static uint8_t last_hidden_cntA[5] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+          static uint8_t last_hidden_cntB[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+          auto set_hidden_c = [&set_hidden](lv_obj_t *obj, bool hidden, uint8_t *cache, int idx) {
+            if (obj == nullptr) return;
+            uint8_t want = hidden ? 1 : 0;
+            if (cache[idx] == want) return;
+            cache[idx] = want;
+            set_hidden(obj, hidden);
+          };
           std::string mode = id(g_display_test_mode);
           auto &s = id(g_snap);
           bool show = (mode == "normal") && s.show_countdown;
           bool over_hour = show && s.seconds_until_buzzer >= 3600;
-          if (!show) {
-            set_hidden(id(cntA_m1), true); set_hidden(id(cntA_m2), true);
-            set_hidden(id(cntA_c1), true); set_hidden(id(cntA_s1), true);
-            set_hidden(id(cntA_s2), true);
-            set_hidden(id(cntB_h1), true); set_hidden(id(cntB_h2), true);
-            set_hidden(id(cntB_c1), true); set_hidden(id(cntB_m1), true);
-            set_hidden(id(cntB_m2), true); set_hidden(id(cntB_c2), true);
-            set_hidden(id(cntB_s1), true); set_hidden(id(cntB_s2), true);
-            return;
-          }
-          bool showA = !over_hour;
-          set_hidden(id(cntA_m1), !showA); set_hidden(id(cntA_m2), !showA);
-          set_hidden(id(cntA_c1), !showA); set_hidden(id(cntA_s1), !showA);
-          set_hidden(id(cntA_s2), !showA);
-          set_hidden(id(cntB_h2), !over_hour); set_hidden(id(cntB_c1), !over_hour);
-          set_hidden(id(cntB_m1), !over_hour); set_hidden(id(cntB_m2), !over_hour);
-          set_hidden(id(cntB_c2), !over_hour); set_hidden(id(cntB_s1), !over_hour);
-          set_hidden(id(cntB_s2), !over_hour);
           std::string digits;
           for (char ch : s.countdown)
             if (ch >= '0' && ch <= '9') digits += ch;
-          if (digits.size() < 4 || (over_hour && digits.size() < 5)) {
-            set_hidden(id(cntA_m1), true); set_hidden(id(cntA_m2), true);
-            set_hidden(id(cntA_c1), true); set_hidden(id(cntA_s1), true);
-            set_hidden(id(cntA_s2), true);
-            set_hidden(id(cntB_h1), true); set_hidden(id(cntB_h2), true);
-            set_hidden(id(cntB_c1), true); set_hidden(id(cntB_m1), true);
-            set_hidden(id(cntB_m2), true); set_hidden(id(cntB_c2), true);
-            set_hidden(id(cntB_s1), true); set_hidden(id(cntB_s2), true);
+          const bool valid = digits.size() >= 4 && (!over_hour || digits.size() >= 5);
+          if (!show || !valid) {
+            set_hidden_c(id(cntA_m1), true, last_hidden_cntA, 0);
+            set_hidden_c(id(cntA_m2), true, last_hidden_cntA, 1);
+            set_hidden_c(id(cntA_c1), true, last_hidden_cntA, 2);
+            set_hidden_c(id(cntA_s1), true, last_hidden_cntA, 3);
+            set_hidden_c(id(cntA_s2), true, last_hidden_cntA, 4);
+            set_hidden_c(id(cntB_h1), true, last_hidden_cntB, 0);
+            set_hidden_c(id(cntB_h2), true, last_hidden_cntB, 1);
+            set_hidden_c(id(cntB_c1), true, last_hidden_cntB, 2);
+            set_hidden_c(id(cntB_m1), true, last_hidden_cntB, 3);
+            set_hidden_c(id(cntB_m2), true, last_hidden_cntB, 4);
+            set_hidden_c(id(cntB_c2), true, last_hidden_cntB, 5);
+            set_hidden_c(id(cntB_s1), true, last_hidden_cntB, 6);
+            set_hidden_c(id(cntB_s2), true, last_hidden_cntB, 7);
             return;
           }
+          bool showA = !over_hour;
+          set_hidden_c(id(cntA_m1), !showA, last_hidden_cntA, 0);
+          set_hidden_c(id(cntA_m2), !showA, last_hidden_cntA, 1);
+          set_hidden_c(id(cntA_c1), !showA, last_hidden_cntA, 2);
+          set_hidden_c(id(cntA_s1), !showA, last_hidden_cntA, 3);
+          set_hidden_c(id(cntA_s2), !showA, last_hidden_cntA, 4);
+          set_hidden_c(id(cntB_h1), over_hour && digits.size() >= 6, last_hidden_cntB, 0);
+          set_hidden_c(id(cntB_h2), !over_hour, last_hidden_cntB, 1);
+          set_hidden_c(id(cntB_c1), !over_hour, last_hidden_cntB, 2);
+          set_hidden_c(id(cntB_m1), !over_hour, last_hidden_cntB, 3);
+          set_hidden_c(id(cntB_m2), !over_hour, last_hidden_cntB, 4);
+          set_hidden_c(id(cntB_c2), !over_hour, last_hidden_cntB, 5);
+          set_hidden_c(id(cntB_s1), !over_hour, last_hidden_cntB, 6);
+          set_hidden_c(id(cntB_s2), !over_hour, last_hidden_cntB, 7);
           static char lastA[4] = {0, 0, 0, 0};  // m1, m2, s1, s2
           static char lastB[6] = {0, 0, 0, 0, 0, 0};  // h1, h2, m1, m2, s1, s2
           uint32_t color = parse_hex(s.countdown_color);
@@ -1624,13 +1641,11 @@ interval:
             lv_obj_set_style_text_color(id(cntB_s2), lv_color_hex(color), 0);
           }
           if (!over_hour) {
-            set_hidden(id(cntB_h1), true);
             set_digit(id(cntA_m1), digits[0], lastA[0]);
             set_digit(id(cntA_m2), digits[1], lastA[1]);
             set_digit(id(cntA_s1), digits[2], lastA[2]);
             set_digit(id(cntA_s2), digits[3], lastA[3]);
           } else if (digits.size() >= 6) {
-            set_hidden(id(cntB_h1), false);
             set_digit(id(cntB_h1), digits[0], lastB[0]);
             set_digit(id(cntB_h2), digits[1], lastB[1]);
             set_digit(id(cntB_m1), digits[2], lastB[2]);
@@ -1638,7 +1653,6 @@ interval:
             set_digit(id(cntB_s1), digits[4], lastB[4]);
             set_digit(id(cntB_s2), digits[5], lastB[5]);
           } else {
-            set_hidden(id(cntB_h1), true);
             set_digit(id(cntB_h2), digits[0], lastB[1]);
             set_digit(id(cntB_m1), digits[1], lastB[2]);
             set_digit(id(cntB_m2), digits[2], lastB[3]);
@@ -1921,30 +1935,43 @@ interval:
             std::string txt(1, c);
             lv_label_set_text(lbl, txt.c_str());
           };
+          // Cache clock visibility the same way as the countdown: re-setting
+          // hidden/visible every tick repaints the whole footer clock group
+          // (including the seconds and minutes digits) on every 1 Hz tick.
+          static uint8_t last_hidden_clk[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+          auto set_hidden_clk = [&set_hidden](lv_obj_t *obj, bool hidden, uint8_t *cache, int idx) {
+            if (obj == nullptr) return;
+            uint8_t want = hidden ? 1 : 0;
+            if (cache[idx] == want) return;
+            cache[idx] = want;
+            set_hidden(obj, hidden);
+          };
           std::string mode = id(g_display_test_mode);
           auto &s = id(g_snap);
           bool show = (mode == "normal") && s.show_date_time;
-          if (!show) {
-            set_hidden(id(clk_h1), true); set_hidden(id(clk_h2), true);
-            set_hidden(id(clk_c1), true); set_hidden(id(clk_m1), true);
-            set_hidden(id(clk_m2), true); set_hidden(id(clk_c2), true);
-            set_hidden(id(clk_s1), true); set_hidden(id(clk_s2), true);
-            return;
-          }
-          set_hidden(id(clk_h1), false); set_hidden(id(clk_h2), false);
-          set_hidden(id(clk_c1), false); set_hidden(id(clk_m1), false);
-          set_hidden(id(clk_m2), false); set_hidden(id(clk_c2), false);
-          set_hidden(id(clk_s1), false); set_hidden(id(clk_s2), false);
           std::string digits;
           for (char ch : s.time_text)
             if (ch >= '0' && ch <= '9') digits += ch;
-          if (digits.size() < 6) {
-            set_hidden(id(clk_h1), true); set_hidden(id(clk_h2), true);
-            set_hidden(id(clk_c1), true); set_hidden(id(clk_m1), true);
-            set_hidden(id(clk_m2), true); set_hidden(id(clk_c2), true);
-            set_hidden(id(clk_s1), true); set_hidden(id(clk_s2), true);
+          const bool valid = digits.size() >= 6;
+          if (!show || !valid) {
+            set_hidden_clk(id(clk_h1), true, last_hidden_clk, 0);
+            set_hidden_clk(id(clk_h2), true, last_hidden_clk, 1);
+            set_hidden_clk(id(clk_c1), true, last_hidden_clk, 2);
+            set_hidden_clk(id(clk_m1), true, last_hidden_clk, 3);
+            set_hidden_clk(id(clk_m2), true, last_hidden_clk, 4);
+            set_hidden_clk(id(clk_c2), true, last_hidden_clk, 5);
+            set_hidden_clk(id(clk_s1), true, last_hidden_clk, 6);
+            set_hidden_clk(id(clk_s2), true, last_hidden_clk, 7);
             return;
           }
+          set_hidden_clk(id(clk_h1), false, last_hidden_clk, 0);
+          set_hidden_clk(id(clk_h2), false, last_hidden_clk, 1);
+          set_hidden_clk(id(clk_c1), false, last_hidden_clk, 2);
+          set_hidden_clk(id(clk_m1), false, last_hidden_clk, 3);
+          set_hidden_clk(id(clk_m2), false, last_hidden_clk, 4);
+          set_hidden_clk(id(clk_c2), false, last_hidden_clk, 5);
+          set_hidden_clk(id(clk_s1), false, last_hidden_clk, 6);
+          set_hidden_clk(id(clk_s2), false, last_hidden_clk, 7);
           static char last[6] = {0, 0, 0, 0, 0, 0};  // h1, h2, m1, m2, s1, s2
           set_digit(id(clk_h1), digits[0], last[0]);
           set_digit(id(clk_h2), digits[1], last[1]);
