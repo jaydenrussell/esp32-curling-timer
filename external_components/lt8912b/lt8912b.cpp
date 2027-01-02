@@ -55,11 +55,6 @@ void Lt8912b::deinit() {
     free(this->buffer_);
     this->buffer_ = nullptr;
   }
-  if (this->scratch_ != nullptr) {
-    free(this->scratch_);
-    this->scratch_ = nullptr;
-    this->scratch_cap_ = 0;
-  }
   if (this->panel_ != nullptr) {
     esp_lcd_panel_del(this->panel_);
     this->panel_ = nullptr;
@@ -537,54 +532,11 @@ bool Lt8912b::write_to_display_(int x_start, int y_start, int w, int h, const ui
   if (x_offset == 0 && x_pad == 0) {
     err = esp_lcd_panel_draw_bitmap(this->panel_, x_start, y_start, x_start + w, y_start + h, ptr);
   } else {
-    // Chunked-atomic partial flush. A single per-row loop (the old path) put a
-    // tear boundary on every row; a single whole-region transfer (the 003
-    // experiment) was atomic but one uninterruptible DSI block that starved the
-    // lower-priority web-UI task. So: pack the region into a bounded PSRAM
-    // scratch and send it as a few large ATOMIC chunks, yielding between chunks
-    // so the web-UI task gets a turn. Small regions (clock, progress bands) go
-    // out as ONE atomic chunk with no seam; large ones (the countdown) are split
-    // into a handful of chunks with seams only at the chunk boundaries. If the
-    // scratch cannot be allocated, fall back to the per-row loop.
-    static const size_t kChunk = 512 * 1024;  // bytes per atomic DSI chunk
-    const size_t row_bytes = static_cast<size_t>(w) * this->bytes_per_pixel_;
-    const size_t total = row_bytes * static_cast<size_t>(h);
-    const size_t need = total < kChunk ? total : kChunk;
-    bool sent = false;
-    if (this->scratch_ == nullptr || this->scratch_cap_ < need) {
-      uint8_t *n = static_cast<uint8_t *>(heap_caps_malloc(need, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-      if (n != nullptr) {
-        free(this->scratch_);
-        this->scratch_ = n;
-        this->scratch_cap_ = need;
-      }
-    }
-    if (this->scratch_ != nullptr && this->scratch_cap_ >= need) {
-      int y = 0;
-      while (y < h) {
-        int rows = static_cast<int>((kChunk + row_bytes - 1) / row_bytes);
-        if (rows < 1) rows = 1;
-        if (y + rows > h) rows = h - y;
-        for (int r = 0; r < rows; r++)
-          memcpy(this->scratch_ + static_cast<size_t>(r) * row_bytes,
-                 ptr + static_cast<size_t>(y + r) * stride, row_bytes);
-        err = esp_lcd_panel_draw_bitmap(this->panel_, x_start, y_start + y, x_start + w, y_start + y + rows,
-                                       this->scratch_);
-        if (err != ESP_OK)
-          break;
-        y += rows;
-        if (y < h)
-          vTaskDelay(1);  // yield to lower-priority tasks (web UI) between chunks
-      }
-      sent = (err == ESP_OK);
-    }
-    if (!sent) {
-      for (int y = 0; y != h; y++) {
-        err = esp_lcd_panel_draw_bitmap(this->panel_, x_start, y + y_start, x_start + w, y + y_start + 1, ptr);
-        if (err != ESP_OK)
-          break;
-        ptr += stride;
-      }
+    for (int y = 0; y != h; y++) {
+      err = esp_lcd_panel_draw_bitmap(this->panel_, x_start, y + y_start, x_start + w, y + y_start + 1, ptr);
+      if (err != ESP_OK)
+        break;
+      ptr += stride;
     }
   }
   const uint32_t transfer_ms = millis() - t0;
