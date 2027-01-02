@@ -318,7 +318,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2027.01.023
+      ref: v2027.01.024
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -1331,7 +1331,7 @@ lvgl:
         y: -12
         width: 422
         text_font: font_footer_lato_bold
-        text_align: LEFT
+        text_align: RIGHT
         long_mode: CLIP
         text: ""
         hidden: true
