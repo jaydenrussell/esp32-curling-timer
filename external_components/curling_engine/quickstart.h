@@ -27,6 +27,8 @@ struct QuickStartOptions {
   // per-event output override for this quick-start game only
   std::optional<std::vector<std::string>> start_relays;
   std::optional<int> start_duration;
+  std::optional<std::vector<std::string>> middle_relays;
+  std::optional<int> middle_duration;
   std::optional<std::vector<std::string>> end_relays;
   std::optional<int> end_duration;
   // quick-start game details

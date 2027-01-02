@@ -68,6 +68,25 @@ bool relay_enabled(const PiTimerSettings &settings, int relay_index);
 // enabled), for APIs that report what a test or event will do.
 std::vector<std::string> enabled_relay_list(const PiTimerSettings &settings, const std::vector<std::string> &relays);
 
+// Relay references accept both hardware IDs ("RELAY1".."RELAY4") and display
+// labels — the buzzer/bell/light names shown in the UI — that match a relay's
+// configured function. Labels are resolved against the *current* settings, so a
+// schedule or league keeps following the output when functions are reassigned.
+// Returns the enabled, hardware-present indices in ascending order; unknown or
+// disabled references are skipped here (validation is separate).
+std::vector<int> resolve_relay_indices(const PiTimerSettings &settings, const std::vector<std::string> &relays);
+
+// Validate that every reference is an ID or a label assigned to at least one
+// enabled, hardware-present relay. Returns false with a human-readable *err
+// (naming the output and the relay) otherwise. Used when saving schedules and
+// leagues so a stale/disabled output fails loudly instead of ringing nothing.
+bool validate_relay_refs(const PiTimerSettings &settings, const std::vector<std::string> &relays,
+                        std::string *err);
+
+// Validate every output list in the parsed settings (globals, schedules and
+// leagues). Returns false with the first offending output named.
+bool validate_outputs(const PiTimerSettings &settings, std::string *err);
+
 // Ring for an explicit test (Game Start / Countdown Warning / Game End),
 // applying the same enabled-relay filtering as bell_tick().
 BellRing test_relay_ring(const PiTimerSettings &settings, const std::string &event);

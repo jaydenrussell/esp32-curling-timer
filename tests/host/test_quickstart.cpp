@@ -199,6 +199,53 @@ TEST_CASE("header overrides on the new timer") {
                  "pace_of_play: False}  # quick start") != std::string::npos);
 }
 
+TEST_CASE("quick start middle relays survive YAML round-trip") {
+  auto m = load(TEXT_SETTINGS_TEXT);
+  REQUIRE(m.ok);
+  auto opts = mon(15, 0, 0, 5 * 60);
+  opts.name = "MIDDLE TEST";
+  opts.start_relays = std::vector<std::string>{"Buzzer"};
+  opts.start_duration = 3;
+  opts.middle_relays = std::vector<std::string>{"Bell"};
+  opts.middle_duration = 7;
+  opts.end_relays = std::vector<std::string>{"RELAY2"};
+  opts.end_duration = 9;
+  Entry entry;
+  std::string err;
+  REQUIRE(quick_start(&m.model, opts, &entry, &err));
+  REQUIRE(entry.start_relays.has_value());
+  CHECK(*entry.start_relays == std::vector<std::string>{"Buzzer"});
+  CHECK(entry.start_duration == 3);
+  REQUIRE(entry.middle_relays.has_value());
+  CHECK(*entry.middle_relays == std::vector<std::string>{"Bell"});
+  CHECK(entry.middle_duration == 7);
+  REQUIRE(entry.end_relays.has_value());
+  CHECK(*entry.end_relays == std::vector<std::string>{"RELAY2"});
+  CHECK(entry.end_duration == 9);
+  // Rendered YAML carries middle_relays/middle_duration and reloads identically.
+  std::string out;
+  REQUIRE(splice(TEXT_SETTINGS_TEXT, m.model, &out, &err));
+  REQUIRE(out.find("middle_relays: ['Bell']") != std::string::npos);
+  REQUIRE(out.find("middle_duration: 7") != std::string::npos);
+  auto model = load(out);
+  REQUIRE(model.ok);
+  bool found = false;
+  for (const Entry &e : model.model.entries_for(MONDAY_ISO)) {
+    if (e.name != "MIDDLE TEST") continue;
+    found = true;
+    REQUIRE(e.middle_relays.has_value());
+    CHECK(*e.middle_relays == std::vector<std::string>{"Bell"});
+    CHECK(e.middle_duration == 7);
+    REQUIRE(e.start_relays.has_value());
+    CHECK(*e.start_relays == std::vector<std::string>{"Buzzer"});
+    CHECK(e.start_duration == 3);
+    REQUIRE(e.end_relays.has_value());
+    CHECK(*e.end_relays == std::vector<std::string>{"RELAY2"});
+    CHECK(e.end_duration == 9);
+  }
+  REQUIRE(found);
+}
+
 TEST_CASE("multi line game_completed rejected") {
   auto m = load(TEXT_SETTINGS_TEXT);
   REQUIRE(m.ok);

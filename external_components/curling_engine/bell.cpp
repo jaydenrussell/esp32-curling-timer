@@ -1,26 +1,50 @@
 #include "bell.h"
 
+#include <cctype>
+
 namespace esphome {
 namespace curling_engine {
 
 namespace {
 
-// Mask of the enabled, physically present relays in `relays`. RELAY3/RELAY4
+std::string trim_copy(const std::string &s) {
+  size_t b = s.find_first_not_of(" \t\r\n");
+  if (b == std::string::npos) return "";
+  size_t e = s.find_last_not_of(" \t\r\n");
+  return s.substr(b, e - b + 1);
+}
+
+std::string lower_copy(const std::string &s) {
+  std::string out = s;
+  for (char &c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return out;
+}
+
+int relay_id_from_ref(const std::string &ref) {
+  if (ref == "RELAY1") return 1;
+  if (ref == "RELAY2") return 2;
+  if (ref == "RELAY3") return 3;
+  if (ref == "RELAY4") return 4;
+  return 0;
+}
+
+const std::string &relay_function_ref(const PiTimerSettings &settings, int index) {
+  switch (index) {
+    case 1: return settings.relay1_function;
+    case 2: return settings.relay2_function;
+    case 3: return settings.relay3_function;
+    case 4: return settings.relay4_function;
+    default: static const std::string none{"None"}; return none;
+  }
+}
+
+// Mask of the enabled, physically present relays in `relays`. References may be
+// hardware IDs (RELAY1..RELAY4) or display labels (Buzzer/Bell/...) matching a
+// relay's configured function; labels follow the current mapping. RELAY3/RELAY4
 // have no hardware in this build and are never driven, even if enabled.
 int relays_mask(const PiTimerSettings &settings, const std::vector<std::string> &relays) {
   int mask = 0;
-  for (const std::string &relay : relays) {
-    int i = 0;
-    if (relay == "RELAY1")
-      i = 1;
-    else if (relay == "RELAY2")
-      i = 2;
-    else
-      continue;
-    if (!relay_enabled(settings, i))
-      continue;
-    mask |= 1 << (i - 1);
-  }
+  for (int i : resolve_relay_indices(settings, relays)) mask |= 1 << (i - 1);
   return mask;
 }
 
@@ -72,19 +96,66 @@ bool relay_enabled(const PiTimerSettings &settings, int relay_index) {
   return false;
 }
 
+std::vector<int> resolve_relay_indices(const PiTimerSettings &settings, const std::vector<std::string> &relays) {
+  std::vector<int> out;
+  std::set<int> seen;
+  for (const std::string &raw : relays) {
+    const std::string ref = trim_copy(raw);
+    if (ref.empty()) continue;
+    const int id = relay_id_from_ref(ref);
+    if (id == 0) {
+      // Display label: follow whichever enabled hardware relay currently has
+      // this function. Tolerate a case difference; "None" never matches.
+      const std::string needle = lower_copy(ref);
+      for (int i = 1; i <= 4; i++) {
+        if (!relay_enabled(settings, i) || i > 2) continue;
+        if (lower_copy(relay_function_ref(settings, i)) != needle) continue;
+        if (seen.insert(i).second) out.push_back(i);
+      }
+      continue;
+    }
+    if (!relay_enabled(settings, id) || id > 2) continue;
+    if (seen.insert(id).second) out.push_back(id);
+  }
+  return out;
+}
+
+bool validate_relay_refs(const PiTimerSettings &settings, const std::vector<std::string> &relays,
+                        std::string *err) {
+  for (const std::string &raw : relays) {
+    const std::string ref = trim_copy(raw);
+    if (ref.empty()) continue;
+    const int id = relay_id_from_ref(ref);
+    if (id != 0) {
+      if (id > 2 || !relay_enabled(settings, id)) {
+        *err = "relay output " + ref + " is disabled or has no hardware";
+        return false;
+      }
+      continue;
+    }
+    bool configured = false;
+    bool available = false;
+    const std::string needle = lower_copy(ref);
+    for (int i = 1; i <= 4; i++) {
+      if (lower_copy(relay_function_ref(settings, i)) != needle) continue;
+      configured = true;
+      if (i <= 2 && relay_enabled(settings, i)) {
+        available = true;
+        break;
+      }
+    }
+    if (!available) {
+      *err = configured ? "output '" + raw + "' is disabled (no enabled relay has that function)"
+                        : "output '" + raw + "' is not an available relay output (use RELAY1..RELAY4 or a configured output label such as Buzzer/Bell/Light)";
+      return false;
+    }
+  }
+  return true;
+}
+
 std::vector<std::string> enabled_relay_list(const PiTimerSettings &settings, const std::vector<std::string> &relays) {
   std::vector<std::string> out;
-  for (const std::string &relay : relays) {
-    int i = 0;
-    if (relay == "RELAY1")
-      i = 1;
-    else if (relay == "RELAY2")
-      i = 2;
-    else
-      continue;
-    if (relay_enabled(settings, i))
-      out.push_back(relay);
-  }
+  for (int i : resolve_relay_indices(settings, relays)) out.push_back("RELAY" + std::to_string(i));
   return out;
 }
 
@@ -104,11 +175,7 @@ int relay_event_duration(const PiTimerSettings &settings, const char *event, int
 int event_duration(const PiTimerSettings &settings, const char *event,
                    const std::vector<std::string> &relays) {
   int best = 0;
-  for (const std::string &r : relays) {
-    int i = 0;
-    if (r == "RELAY1") i = 1;
-    else if (r == "RELAY2") i = 2;
-    else continue;
+  for (int i : resolve_relay_indices(settings, relays)) {
     int d = relay_event_duration(settings, event, i);
     if (d > best) best = d;
   }
@@ -118,12 +185,7 @@ int event_duration(const PiTimerSettings &settings, const char *event,
 static void apply_relay_durations(const PiTimerSettings &settings, const char *event,
                                   const std::vector<std::string> &relays, BellRing *out,
                                   int override_duration = 0) {
-  for (const std::string &r : relays) {
-    int i = 0;
-    if (r == "RELAY1") i = 1;
-    else if (r == "RELAY2") i = 2;
-    else continue;
-    if (!relay_enabled(settings, i)) continue;
+  for (int i : resolve_relay_indices(settings, relays)) {
     int dur = override_duration > 0 ? override_duration : relay_event_duration(settings, event, i);
     uint32_t ms = static_cast<uint32_t>(dur) * 1000U;
     if (i == 1 && ms > out->duration_ms_1) out->duration_ms_1 = ms;

@@ -7,6 +7,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "bell.h"
+
 namespace esphome {
 namespace curling_engine {
 
@@ -1313,21 +1315,103 @@ static const YamlValue *require_(const YamlValue *section, const char *key, YTyp
   return v;
 }
 
+namespace {
+
+std::string lower_copy(const std::string &s) {
+  std::string out = s;
+  for (char &c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return out;
+}
+
+const std::string &relay_function_ref(const PiTimerSettings &settings, int index) {
+  switch (index) {
+    case 1: return settings.relay1_function;
+    case 2: return settings.relay2_function;
+    case 3: return settings.relay3_function;
+    case 4: return settings.relay4_function;
+    default: static const std::string none{"None"}; return none;
+  }
+}
+
+}  // namespace
+
 // Port of the buzzer-section relay list validation (settings.py: relays must
-// be a list of RELAY1..RELAY4). Also used for the optional ring_at_start and
-// countdown.relays lists.
-static bool parse_relay_seq(const YamlValue &seq, const char *what, const char *where,
-                            std::vector<std::string> *out, std::string *err) {
+// be a list of RELAY1..RELAY4 or a display label such as Buzzer/Bell/Light
+// that matches a relay's configured function). Also used for the optional
+// ring_at_start and countdown.relays lists. Labels are stored verbatim and
+// resolved against the current settings when the event fires, so a schedule or
+// league follows the output if functions are reassigned later.
+static bool parse_relay_seq(const PiTimerSettings &settings, const YamlValue &seq, const char *what,
+                            const char *where, std::vector<std::string> *out, std::string *err) {
   out->clear();
   for (const YamlValue &relay : seq.seq) {
-    bool ok = relay.type == YType::Str && (relay.s == "RELAY1" || relay.s == "RELAY2" ||
-                                           relay.s == "RELAY3" || relay.s == "RELAY4");
-    if (!ok) {
+    if (relay.type != YType::Str) {
       *err = std::string("entry ") + yaml_repr(relay) + " in " + where + " " + what +
-             " not one of " + VALID_RELAYS_REPR;
+             " must be a relay name";
       return false;
     }
-    out->push_back(relay.s);
+    const std::string ref = trim_copy(relay.s);
+    if (ref.empty()) {
+      *err = std::string("empty entry in ") + where + " " + what;
+      return false;
+    }
+    if (ref == "RELAY1" || ref == "RELAY2" || ref == "RELAY3" || ref == "RELAY4") {
+      out->push_back(ref);
+      continue;
+    }
+    bool known = false;
+    for (int i = 1; i <= 4; i++) {
+      const std::string &fn = relay_function_ref(settings, i);
+      if (lower_copy(fn) != "none" && lower_copy(fn) == lower_copy(ref)) {
+        known = true;
+        break;
+      }
+    }
+    if (!known) {
+      *err = std::string("entry ") + yaml_repr(relay) + " in " + where + " " + what +
+             " is not a relay output (expected RELAY1..RELAY4 or an output label such as Buzzer/Bell/Light)";
+      return false;
+    }
+    out->push_back(ref);
+  }
+  return true;
+}
+
+bool validate_outputs(const PiTimerSettings &settings, std::string *err) {
+  const auto check = [&](const char *where, const std::vector<std::string> &refs) {
+    std::string ref_err;
+    if (!validate_relay_refs(settings, refs, &ref_err)) {
+      *err = std::string(where) + ": " + ref_err;
+      return false;
+    }
+    return true;
+  };
+  if (settings.relays.has_value() && !check("config.buzzer.relays", *settings.relays)) return false;
+  if (settings.ring_at_start.has_value() && !check("config.buzzer.ring_at_start", *settings.ring_at_start))
+    return false;
+  if (!check("config.buzzer.countdown.relays", settings.countdown_relays)) return false;
+  for (const auto &day_kv : settings.schedules) {
+    const std::string &day = day_kv.first;
+    for (const PiTimerGame &g : day_kv.second) {
+      std::string base = "schedule " + day;
+      if (g.message.has_value()) base += " (" + *g.message + ")";
+      if (g.start_relays_override.has_value() &&
+          !check((base + " start_relays").c_str(), *g.start_relays_override))
+        return false;
+      if (g.middle_relays_override.has_value() &&
+          !check((base + " middle_relays").c_str(), *g.middle_relays_override))
+        return false;
+      if (g.end_relays_override.has_value() &&
+          !check((base + " end_relays").c_str(), *g.end_relays_override))
+        return false;
+    }
+  }
+  for (const LeagueProfile &lp : settings.leagues) {
+    const std::string base = std::string("league '") + lp.name + "'";
+    if (!check((base + " start_relays").c_str(), lp.start_relays)) return false;
+    if (!check((base + " middle_relays").c_str(), lp.middle_relays)) return false;
+    if (!check((base + " end_relays").c_str(), lp.end_relays)) return false;
+    if (!check((base + " relays").c_str(), lp.buzzer_relays)) return false;
   }
   return true;
 }
@@ -1948,11 +2032,14 @@ bool PiTimerSettings::parse_settings_text(const std::string &text, const std::st
   if (buzzer == nullptr)
     return false;
   where = "config buzzer section";
+  // Parse relay functions before the relay lists so labels in those lists can
+  // be checked against the current output mapping.
+  for (int i=1;i<=4;i++){ std::string key="relay"+std::to_string(i)+"_function"; if((v=buzzer->find(key.c_str()))!=nullptr && v->type==YType::Str){ if(i==1)relay1_function=v->s; if(i==2)relay2_function=v->s; if(i==3)relay3_function=v->s; if(i==4)relay4_function=v->s;} }
   const YamlValue *rl = require_(buzzer, "relays", YType::Seq, where, err);
   if (rl == nullptr)
     return false;
   relays = std::vector<std::string>{};
-  if (!parse_relay_seq(*rl, "relays", where, &*relays, err))
+  if (!parse_relay_seq(*this, *rl, "relays", where, &*relays, err))
     return false;
   // Optional ring events (absent = feature off; see default_settings.h).
   ring_at_start = std::nullopt;
@@ -1963,7 +2050,7 @@ bool PiTimerSettings::parse_settings_text(const std::string &text, const std::st
       return false;
     }
     ring_at_start = std::vector<std::string>{};
-    if (!parse_relay_seq(*v, "ring_at_start", where, &*ring_at_start, err))
+    if (!parse_relay_seq(*this, *v, "ring_at_start", where, &*ring_at_start, err))
       return false;
   }
   countdown_seconds_before = 5700;
@@ -2000,7 +2087,7 @@ bool PiTimerSettings::parse_settings_text(const std::string &text, const std::st
     const YamlValue *cd_relays = require_(cd, "relays", YType::Seq, cd_where, err);
     if (cd_relays == nullptr)
       return false;
-    if (!parse_relay_seq(*cd_relays, "relays", cd_where, &countdown_relays, err))
+    if (!parse_relay_seq(*this, *cd_relays, "relays", cd_where, &countdown_relays, err))
       return false;
     const YamlValue *mode = cd->find("mode");
     if (mode != nullptr) {
@@ -2049,8 +2136,7 @@ bool PiTimerSettings::parse_settings_text(const std::string &text, const std::st
   }
   if ((v = buzzer->find("relays_enabled")) != nullptr && v->type == YType::Bool) relays_enabled = v->b;
   if ((v = buzzer->find("relay_count")) != nullptr && v->type == YType::Int) relay_count = static_cast<int>(v->i);
-  for (int i=1;i<=4;i++){ std::string key="relay"+std::to_string(i)+"_function"; if((v=buzzer->find(key))!=nullptr && v->type==YType::Str){ if(i==1)relay1_function=v->s; if(i==2)relay2_function=v->s; if(i==3)relay3_function=v->s; if(i==4)relay4_function=v->s;} }
-  for (int i=1;i<=4;i++){ std::string key="relay"+std::to_string(i)+"_enabled"; if((v=buzzer->find(key))!=nullptr && v->type==YType::Bool){ if(i==1)relay1_enabled=v->b; if(i==2)relay2_enabled=v->b; if(i==3)relay3_enabled=v->b; if(i==4)relay4_enabled=v->b;} }
+  for (int i=1;i<=4;i++){ std::string key="relay"+std::to_string(i)+"_enabled"; if((v=buzzer->find(key.c_str()))!=nullptr && v->type==YType::Bool){ if(i==1)relay1_enabled=v->b; if(i==2)relay2_enabled=v->b; if(i==3)relay3_enabled=v->b; if(i==4)relay4_enabled=v->b;} }
 
   const YamlValue *schedule = require_(&raw, "schedule", YType::Map, "settings file", err);
   if (schedule == nullptr)
@@ -2113,15 +2199,15 @@ bool PiTimerSettings::parse_settings_text(const std::string &text, const std::st
         if (const YamlValue *rc = lv.find("replace_conflicts"); rc && rc->type == YType::Bool)
           lp.replace_conflicts = rc->b;
         if (const YamlValue *sr = lv.find("start_relays"); sr && sr->type == YType::Seq)
-          parse_relay_seq(*sr, "start_relays", "league", &lp.start_relays, err);
+          parse_relay_seq(*this, *sr, "start_relays", "league", &lp.start_relays, err);
         if (const YamlValue *sd = lv.find("start_duration"); sd && sd->type == YType::Int)
           lp.start_duration = static_cast<int>(sd->i);
         if (const YamlValue *er = lv.find("end_relays"); er && er->type == YType::Seq)
-          parse_relay_seq(*er, "end_relays", "league", &lp.end_relays, err);
+          parse_relay_seq(*this, *er, "end_relays", "league", &lp.end_relays, err);
         if (const YamlValue *ed = lv.find("end_duration"); ed && ed->type == YType::Int)
           lp.end_duration = static_cast<int>(ed->i);
         if (const YamlValue *mr = lv.find("middle_relays"); mr && mr->type == YType::Seq)
-          parse_relay_seq(*mr, "middle_relays", "league", &lp.middle_relays, err);
+          parse_relay_seq(*this, *mr, "middle_relays", "league", &lp.middle_relays, err);
         if (const YamlValue *md = lv.find("middle_duration"); md && md->type == YType::Int)
           lp.middle_duration = static_cast<int>(md->i);
         if (const YamlValue *mt = lv.find("manual_trigger"); mt && mt->type == YType::Bool)
@@ -2131,7 +2217,7 @@ bool PiTimerSettings::parse_settings_text(const std::string &text, const std::st
            *err = std::string("'relays' in league is not a valid list (" + yaml_repr(*rl) + ")");
            return false;
          }
-         if (!parse_relay_seq(*rl, "relays", "league", &lp.buzzer_relays, err))
+         if (!parse_relay_seq(*this, *rl, "relays", "league", &lp.buzzer_relays, err))
            return false;
        }
        leagues.push_back(lp);

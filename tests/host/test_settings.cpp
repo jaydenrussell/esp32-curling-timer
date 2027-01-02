@@ -562,7 +562,7 @@ TEST_CASE("invalid ring event relays are rejected like buzzer.relays") {
                           .c_str());
   CHECK_FALSE(r.ok);
   CHECK(r.err.find("ring_at_start") != std::string::npos);
-  CHECK(r.err.find("not one of") != std::string::npos);
+  CHECK(r.err.find("not a relay output") != std::string::npos);
 }
 
 TEST_CASE("legacy countdown minutes_before converts to seconds") {

@@ -297,6 +297,28 @@ bool PiTimerApi::parsed_live(ParsedLive *out) {
   return true;
 }
 
+// -- relay reference validation ---------------------------------------------
+
+// Validate every relay reference in a settings document (global buzzer
+// outputs, schedules and leagues) against the outputs that are actually
+// available: RELAY1/RELAY2 when enabled, or the label of a configured relay
+// function. Returns a 400 response (not the generic 422 from the settings
+// parser) so the web editor can show why a save was rejected. A document that
+// does not parse at all is reported by the caller's normal path, so a parse
+// failure here only means the relay check cannot run and is skipped.
+static bool validate_outputs_text(const std::string &text, ApiResponse *bad) {
+  curling_engine::PiTimerSettings settings;
+  std::string err;
+  if (!settings.parse_settings_text(text, curling_engine::SETTINGS_BASENAME, &err))
+    return true;
+  std::string out_err;
+  if (!curling_engine::validate_outputs(settings, &out_err)) {
+    *bad = error_json(400, out_err);
+    return false;
+  }
+  return true;
+}
+
 bool PiTimerApi::valid_settings(ParsedLive *live, ApiResponse *resp) {
   if (!parsed_live(live) || !live->valid) {
     *resp = error_json(422, std::string(INVALID_SETTINGS_PREFIX) + live->error);
@@ -653,6 +675,19 @@ ApiResponse PiTimerApi::put_settings(JsonObjectConst data) {
   if (!version_arg(data, &version, &bad))
     return bad;
   SettingsStore *store = engine_->get_store();
+  // Validate the spliced document before writing: every relay reference (global
+  // outputs, schedules, leagues) must resolve to an enabled relay output. This
+  // runs before the save so the device keeps a known-good config and the editor
+  // gets a specific 400 instead of a generic 422 on reload.
+  std::string current_text, current_version, read_err;
+  if (store == nullptr || store->read(&current_text, &current_version, &read_err) != StoreStatus::OK)
+    return error_json(500, first_line(read_err));
+  std::string spliced, splice_err;
+  if (!curling_engine::splice(current_text, model, &spliced, &splice_err))
+    return error_json(400, splice_err);
+  ApiResponse text_bad;
+  if (!validate_outputs_text(spliced, &text_bad))
+    return text_bad;
   std::string new_version;
   const StoreStatus status = store->update(
       [&model](const std::string &text, std::string *changed, std::string *cerr) {
@@ -922,6 +957,21 @@ ApiResponse PiTimerApi::quick_start(JsonObjectConst data) {
       return error_json(400, "'end_duration' must be a whole number of seconds (0 or more)");
     opts.end_duration = static_cast<int>(value);
   }
+  if (data["middle_relays"].is<JsonArrayConst>()) {
+    std::vector<std::string> relays;
+    for (auto item : data["middle_relays"].as<JsonArrayConst>()) {
+      if (item.is<const char *>())
+        relays.push_back(trim_spaces(item.as<const char *>()));
+    }
+    if (!relays.empty())
+      opts.middle_relays = std::move(relays);
+  }
+  if (!data["middle_duration"].isNull()) {
+    long long value;
+    if (!json_strict_int(data["middle_duration"], &value) || value < 0)
+      return error_json(400, "'middle_duration' must be a whole number of seconds (0 or more)");
+    opts.middle_duration = static_cast<int>(value);
+  }
   if (!data["end_count"].isNull()) {
     long long value;
     if (!json_strict_int(data["end_count"], &value) || value < 1 || value > 12)
@@ -979,6 +1029,23 @@ ApiResponse PiTimerApi::quick_start(JsonObjectConst data) {
       return error_json(400, "'manual_trigger' must be true or false");
     opts.manual_trigger = data["manual_trigger"].as<bool>();
   }
+  // Per-game output overrides must resolve to an enabled relay output now;
+  // labels follow the current global outputs, so a schedule/league that names
+  // "Buzzer" keeps working if the function moves to another relay.
+  const auto check_override = [&](const char *which,
+                                 const std::optional<std::vector<std::string>> &relays,
+                                 std::string *err) -> bool {
+    if (!relays.has_value())
+      return true;
+    return curling_engine::validate_relay_refs(live.settings, *relays, err);
+  };
+  std::string ref_err;
+  if (!check_override("start_relays", opts.start_relays, &ref_err))
+    return error_json(400, std::string("quick start start_relays: ") + ref_err);
+  if (!check_override("middle_relays", opts.middle_relays, &ref_err))
+    return error_json(400, std::string("quick start middle_relays: ") + ref_err);
+  if (!check_override("end_relays", opts.end_relays, &ref_err))
+    return error_json(400, std::string("quick start end_relays: ") + ref_err);
   Entry added;
   std::string new_version, err;
   SettingsStore *store = engine_->get_store();
@@ -1573,17 +1640,10 @@ ApiResponse PiTimerApi::post_config(JsonObjectConst data) {
       std::vector<std::string> relays;
       for (JsonVariantConst relay : v.as<JsonArrayConst>()) {
         if (!relay.is<const char *>())
-          return error_json(422, path + " must be a list of RELAY1, RELAY2, RELAY3 and/or RELAY4");
+          return error_json(422, path + " must be a list of relay output names");
         const std::string name = relay.as<const char *>();
-        bool known = false;
-        for (const char *valid : VALID_RELAY_NAMES) {
-          if (name == valid) {
-            known = true;
-            break;
-          }
-        }
-        if (!known)
-          return error_json(422, path + " must be a list of RELAY1, RELAY2, RELAY3 and/or RELAY4");
+        if (trim_spaces(name).empty())
+          return error_json(422, path + " must not contain an empty relay name");
         relays.push_back(name);
       }
       yaml = curling_engine::yaml_relays(relays);
@@ -1628,6 +1688,21 @@ ApiResponse PiTimerApi::post_config(JsonObjectConst data) {
     values.push_back(ConfigValue{path, yaml});
   }
   std::string new_version, err;
+  // Validate the resulting document before writing: relay references must
+  // resolve to an enabled output so a changed function mapping (or a disabled
+  // relay) cannot leave a schedule/league referring to a dead output.
+  {
+    SettingsStore *store = engine_->get_store();
+    std::string current_text, current_version, read_err;
+    if (store == nullptr || store->read(&current_text, &current_version, &read_err) != StoreStatus::OK)
+      return error_json(500, first_line(read_err));
+    std::string spliced, splice_err;
+    if (!curling_engine::apply_config_values(current_text, values, &spliced, &splice_err))
+      return error_json(400, splice_err);
+    ApiResponse text_bad;
+    if (!validate_outputs_text(spliced, &text_bad))
+      return text_bad;
+  }
   const StoreStatus status = engine_->get_store()->update(
       [&values](const std::string &text, std::string *changed, std::string *cerr) {
         return curling_engine::apply_config_values(text, values, changed, cerr);
@@ -1794,6 +1869,12 @@ ApiResponse PiTimerApi::post_leagues(JsonObjectConst data) {
   if (pos != std::string::npos)
     text.erase(pos);
   text += yaml;
+  // Validate the combined document (existing settings + new leagues) so an
+  // output that no longer exists or is disabled is rejected before the save,
+  // with a specific 400 instead of a device-side 422.
+  ApiResponse text_bad;
+  if (!validate_outputs_text(text, &text_bad))
+    return text_bad;
   std::string new_version;
   const StoreStatus status = store->save(text, &version, &new_version, &err);
   if (status != StoreStatus::OK)

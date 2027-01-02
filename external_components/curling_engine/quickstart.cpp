@@ -96,10 +96,14 @@ bool quick_entry(const QuickStartOptions &opts, Entry *out, std::string *err) {
     entry.start_relays = opts.start_relays;
   if (opts.end_relays.has_value())
     entry.end_relays = opts.end_relays;
+  if (opts.middle_relays.has_value())
+    entry.middle_relays = opts.middle_relays;
   if (opts.start_duration.has_value())
     entry.start_duration = opts.start_duration;
   if (opts.end_duration.has_value())
     entry.end_duration = opts.end_duration;
+  if (opts.middle_duration.has_value())
+    entry.middle_duration = opts.middle_duration;
   if (opts.end_count.has_value())
     entry.end_count = opts.end_count;
   if (opts.stones_per_end.has_value())

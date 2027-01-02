@@ -296,6 +296,23 @@ bool entry_from_map(const YamlValue &data, const std::string &where, Entry *out,
     }
     out->end_relays = std::move(relays);
   }
+  v = data.find("middle_relays");
+  out->middle_relays = std::nullopt;
+  if (v != nullptr && v->type != YType::Null) {
+    if (v->type != YType::Seq) {
+      *err = where + ": middle_relays must be a list of relay names";
+      return false;
+    }
+    std::vector<std::string> relays;
+    for (const auto &item : v->seq) {
+      if (item.type != YType::Str) {
+        *err = where + ": middle_relays entries must be relay names";
+        return false;
+      }
+      relays.push_back(item.s);
+    }
+    out->middle_relays = std::move(relays);
+  }
   v = data.find("start_duration");
   out->start_duration = std::nullopt;
   if (v != nullptr && v->type != YType::Null) {
@@ -313,6 +330,15 @@ bool entry_from_map(const YamlValue &data, const std::string &where, Entry *out,
       return false;
     }
     out->end_duration = static_cast<int>(v->i);
+  }
+  v = data.find("middle_duration");
+  out->middle_duration = std::nullopt;
+  if (v != nullptr && v->type != YType::Null) {
+    if (v->type != YType::Int || v->i < 0) {
+      *err = where + ": middle_duration must be a whole number of seconds (0 or more)";
+      return false;
+    }
+    out->middle_duration = static_cast<int>(v->i);
   }
   v = data.find("end_count");
   out->end_count = std::nullopt;
@@ -429,8 +455,8 @@ bool entries_from_yaml(const YamlValue *raw, const std::string &where, std::vect
     static const char *kKnown[] = {"start",       "buzzer",            "name", "during_buzzer",
                                    "game_completed", "header_hold",      "pace_of_play",
                                    "pace_unit_duration", "manual_trigger",
-                                   "start_relays", "end_relays", "start_duration", "end_duration",
-                                   "end_count", "stones_per_end", "format", "format_detail", "team_size", "untimed_ends", "show_progress_through_end",
+                                   "start_relays", "end_relays", "start_duration", "end_duration", "middle_relays",
+                                   "middle_duration", "end_count", "stones_per_end", "format", "format_detail", "team_size", "untimed_ends", "show_progress_through_end",
                                    "total_time_includes_untimed_ends", "pregame_countdown", "countdown_seconds_before"};
     std::set<std::string> unknown;
     for (const auto &kv : item->map) {
@@ -731,10 +757,20 @@ std::string render_entry(const Entry &entry) {
     }
     line += "]";
   }
+  if (entry.middle_relays.has_value() && !entry.middle_relays->empty()) {
+    line += ", middle_relays: [";
+    for (size_t i = 0; i < entry.middle_relays->size(); i++) {
+      if (i != 0) line += ", ";
+      line += quote((*entry.middle_relays)[i]);
+    }
+    line += "]";
+  }
   if (entry.start_duration.has_value())
     line += ", start_duration: " + std::to_string(*entry.start_duration);
   if (entry.end_duration.has_value())
     line += ", end_duration: " + std::to_string(*entry.end_duration);
+  if (entry.middle_duration.has_value())
+    line += ", middle_duration: " + std::to_string(*entry.middle_duration);
   if (entry.end_count.has_value())
     line += ", end_count: " + std::to_string(*entry.end_count);
   if (entry.stones_per_end.has_value())

@@ -345,5 +345,10 @@ bool settings_filename_ok(const std::string &path, std::string *err);
 // Uses the same per-end unit pace already uses: (buzzer - start) / end_count.
 int untimed_end_seconds(const PiTimerGame &game);
 
+// Validate every output list in the parsed settings (globals, schedules and
+// leagues): each reference must be a relay ID or a display label assigned to an
+// enabled, hardware-present relay. False with the first offending output named.
+bool validate_outputs(const PiTimerSettings &settings, std::string *err);
+
 }  // namespace curling_engine
 }  // namespace esphome

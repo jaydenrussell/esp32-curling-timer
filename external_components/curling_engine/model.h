@@ -33,8 +33,10 @@ struct Entry {
   // per-entry output override: which relays ring at game start / buzzer, and
   // for how many seconds (absent = use the settings file's buzzer config)
   std::optional<std::vector<std::string>> start_relays;
+  std::optional<std::vector<std::string>> middle_relays;
   std::optional<std::vector<std::string>> end_relays;
   std::optional<int> start_duration;
+  std::optional<int> middle_duration;
   std::optional<int> end_duration;
   // quick-start game details (populated by the web UI quick start form)
   std::optional<int> end_count;

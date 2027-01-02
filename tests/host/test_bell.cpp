@@ -3,6 +3,7 @@
 // window (bell_check = buzz_if_due core).
 #include "doctest.h"
 
+#include <initializer_list>
 #include <optional>
 #include <set>
 #include <string>
@@ -17,6 +18,9 @@ using esphome::curling_engine::BELL_RELAY_2;
 using esphome::curling_engine::BUZZER_GRACE_SECONDS;
 using esphome::curling_engine::PiTimerGame;
 using esphome::curling_engine::PiTimerSettings;
+using esphome::curling_engine::LeagueProfile;
+using esphome::curling_engine::validate_outputs;
+using esphome::curling_engine::validate_relay_refs;
 
 namespace {
 
@@ -35,6 +39,11 @@ PiTimerSettings make_settings(bool enabled = true,
   return s;
 }
 
+PiTimerSettings make_settings(bool enabled, std::initializer_list<std::string> relays,
+                             int relay_duration) {
+  return make_settings(enabled, std::vector<std::string>(relays), relay_duration);
+}
+
 // pitimer make_game(): live game state as find_current_game would fill it.
 PiTimerGame make_game(int seconds_until_buzzer, int start = 36000) {
   PiTimerGame g;
@@ -45,6 +54,134 @@ PiTimerGame make_game(int seconds_until_buzzer, int start = 36000) {
 }
 
 }  // namespace
+
+TEST_CASE("bell maps display labels to the current relay functions") {
+  PiTimerSettings s = make_settings(true, {"Buzzer", "Bell"}, 2);
+  s.relay1_function = "Buzzer";
+  s.relay2_function = "Bell";
+  std::string last;
+  uint32_t ms = 0;
+  CHECK(bell_check(s, make_game(0), TODAY, &last, &ms) == (BELL_RELAY_1 | BELL_RELAY_2));
+  CHECK(ms == 2000);
+}
+
+TEST_CASE("bell follows a label when the function moves to another relay") {
+  PiTimerSettings s = make_settings(true, {"Buzzer"}, 2);
+  s.relay1_function = "Bell";
+  s.relay2_function = "Buzzer";
+  std::string last;
+  uint32_t ms = 0;
+  // The schedule asks for "Buzzer"; it must now ring RELAY2, not RELAY1.
+  CHECK(bell_check(s, make_game(0), TODAY, &last, &ms) == BELL_RELAY_2);
+}
+
+TEST_CASE("bell skips label outputs whose relay is disabled") {
+  PiTimerSettings s = make_settings(true, {"Buzzer", "Bell"}, 2);
+  s.relay1_function = "Buzzer";
+  s.relay2_function = "Bell";
+  s.relay1_enabled = false;
+  std::string last;
+  uint32_t ms = 0;
+  CHECK(bell_check(s, make_game(0), TODAY, &last, &ms) == BELL_RELAY_2);
+}
+
+TEST_CASE("bell ignores unknown output labels instead of ringing anything") {
+  PiTimerSettings s = make_settings(true, {"Buzzer", "DoesNotExist"}, 2);
+  s.relay1_function = "Buzzer";
+  std::string last;
+  uint32_t ms = 0;
+  CHECK(bell_check(s, make_game(0), TODAY, &last, &ms) == BELL_RELAY_1);
+}
+
+TEST_CASE("validate_relay_refs rejects unknown and disabled outputs") {
+  PiTimerSettings s = make_settings(true, {"Buzzer", "Bell"}, 2);
+  s.relay1_function = "Buzzer";
+  s.relay2_function = "Bell";
+  std::string err;
+  CHECK(validate_relay_refs(s, {"Buzzer", "RELAY2"}, &err));
+  CHECK(validate_relay_refs(s, {"buzzer"}, &err));  // case-insensitive label
+  CHECK_FALSE(validate_relay_refs(s, {"DoesNotExist"}, &err));
+  CHECK(err.find("not an available relay output") != std::string::npos);
+  s.relay2_enabled = false;
+  CHECK_FALSE(validate_relay_refs(s, {"Bell"}, &err));
+  CHECK(err.find("disabled") != std::string::npos);
+  CHECK_FALSE(validate_relay_refs(s, {"RELAY3"}, &err));
+  CHECK(err.find("no hardware") != std::string::npos);
+}
+
+TEST_CASE("validate_outputs checks schedule and league output lists") {
+  PiTimerSettings s = make_settings(true, {"Buzzer"}, 2);
+  s.relay1_function = "Buzzer";
+
+  // Unknown label in a schedule is rejected and named.
+  PiTimerGame g;
+  g.start = 0;
+  g.buzzer = 3600;
+  g.message = "Game";
+  g.start_relays_override = {"Ghost"};
+  s.schedules["Monday"] = {g};
+  std::string err;
+  CHECK_FALSE(validate_outputs(s, &err));
+  CHECK(err.find("schedule Monday (Game)") != std::string::npos);
+  CHECK(err.find("not an available relay output") != std::string::npos);
+
+  // Valid global config, but the buzzer relay is disabled: the schedule must
+  // fail loudly rather than ring nothing. Use RELAY2 for the global config so
+  // the failure is attributable to the schedule override.
+  PiTimerSettings s2 = make_settings(true, {"RELAY2"}, 2);
+  s2.relay1_function = "Buzzer";
+  s2.relay2_function = "None";
+  s2.relay1_enabled = false;
+  PiTimerGame g2;
+  g2.start = 0;
+  g2.buzzer = 3600;
+  g2.message = "Game";
+  g2.start_relays_override = {"Buzzer"};
+  s2.schedules["Monday"] = {g2};
+  CHECK_FALSE(validate_outputs(s2, &err));
+  CHECK(err.find("schedule Monday (Game)") != std::string::npos);
+  CHECK(err.find("disabled") != std::string::npos);
+
+  // Leagues are validated too (mutate the copy stored in settings, not a local).
+  s2.relay1_enabled = true;
+  LeagueProfile lp;
+  lp.name = "League";
+  lp.start_relays = {"Buzzer"};
+  s2.leagues = {lp};
+  CHECK(validate_outputs(s2, &err));
+  s2.leagues[0].start_relays = {"Ghost"};
+  CHECK_FALSE(validate_outputs(s2, &err));
+  CHECK(err.find("league 'League'") != std::string::npos);
+  CHECK(err.find("not an available relay output") != std::string::npos);
+
+  // Middle (warning) relays are validated the same way as start/end.
+  PiTimerSettings s3 = make_settings(true, {"Buzzer"}, 2);
+  s3.relay1_function = "Buzzer";
+  s3.relay1_enabled = true;
+  PiTimerGame g3;
+  g3.start = 0;
+  g3.buzzer = 3600;
+  g3.message = "Game";
+  g3.middle_relays_override = {"Buzzer"};
+  s3.schedules["Monday"] = {g3};
+  CHECK(validate_outputs(s3, &err));
+  s3.schedules["Monday"][0].middle_relays_override = {"DoesNotExist"};
+  CHECK_FALSE(validate_outputs(s3, &err));
+  CHECK(err.find("middle_relays") != std::string::npos);
+  // Reset the schedule so the league validation is exercised in isolation.
+  s3.schedules["Monday"][0].middle_relays_override = {"Buzzer"};
+  LeagueProfile lp3;
+  lp3.name = "Middle League";
+  lp3.start_relays = {};
+  lp3.end_relays = {};
+  lp3.middle_relays = {"Buzzer"};
+  s3.leagues = {lp3};
+  CHECK(validate_outputs(s3, &err));
+  s3.leagues[0].middle_relays = {"Ghost"};
+  CHECK_FALSE(validate_outputs(s3, &err));
+  CHECK(err.find("league 'Middle League'") != std::string::npos);
+  CHECK(err.find("middle_relays") != std::string::npos);
+}
 
 TEST_CASE("bell rings every defined relay at the zero second") {
   std::string last;

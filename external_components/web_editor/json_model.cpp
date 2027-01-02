@@ -136,6 +136,12 @@ static void entry_into(JsonObject obj, const Entry &entry) {
   } else {
     obj["end_relays"] = nullptr;
   }
+  if (entry.middle_relays.has_value()) {
+    JsonArray arr = obj["middle_relays"].to<JsonArray>();
+    for (const auto &r : *entry.middle_relays) arr.add(r.c_str());
+  } else {
+    obj["middle_relays"] = nullptr;
+  }
   if (entry.start_duration.has_value())
     obj["start_duration"] = *entry.start_duration;
   else
@@ -144,6 +150,10 @@ static void entry_into(JsonObject obj, const Entry &entry) {
     obj["end_duration"] = *entry.end_duration;
   else
     obj["end_duration"] = nullptr;
+  if (entry.middle_duration.has_value())
+    obj["middle_duration"] = *entry.middle_duration;
+  else
+    obj["middle_duration"] = nullptr;
   if (entry.end_count.has_value())
     obj["end_count"] = *entry.end_count;
   else
@@ -262,10 +272,20 @@ static bool entry_from_json(JsonObjectConst data, const std::string &where, Entr
       if (!relays.empty()) entry->end_relays = std::move(relays);
     }
   }
+  if (!data["middle_relays"].isNull()) {
+    JsonArrayConst arr = data["middle_relays"].as<JsonArrayConst>();
+    if (!arr.isNull()) {
+      std::vector<std::string> relays;
+      for (JsonVariantConst v : arr) if (v.is<const char*>()) relays.push_back(v.as<const char*>());
+      if (!relays.empty()) entry->middle_relays = std::move(relays);
+    }
+  }
   if (!data["start_duration"].isNull())
     entry->start_duration = static_cast<int>(data["start_duration"].as<long long>());
   if (!data["end_duration"].isNull())
     entry->end_duration = static_cast<int>(data["end_duration"].as<long long>());
+  if (!data["middle_duration"].isNull())
+    entry->middle_duration = static_cast<int>(data["middle_duration"].as<long long>());
   if (!data["end_count"].isNull())
     entry->end_count = static_cast<int>(data["end_count"].as<long long>());
   if (!data["stones_per_end"].isNull())
