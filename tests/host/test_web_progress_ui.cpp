@@ -361,10 +361,10 @@ TEST_CASE("1s tick avoids unconditional full-screen background refresh") {
   CHECK(yaml.find("if (hex == last_bg_hex) return;") != std::string::npos);
   CHECK(yaml.find("screen background -> %s") != std::string::npos);
 
-  // The clock label has no reason to be re-set when the text is identical
-  // (e.g. footer clock hidden); guard it too.
-  CHECK(yaml.find("static std::string last_time_text") != std::string::npos);
-  CHECK(yaml.find("if (new_text == last_time_text) return;") != std::string::npos);
+  // The clock is split into per-digit labels; each digit skips identical
+  // writes instead of re-setting the whole clock string.
+  CHECK(yaml.find("static char last[6]") != std::string::npos);
+  CHECK(yaml.find("if (last == c) return;") != std::string::npos);
 }
 
 TEST_CASE("web format inference preserves free text and Custom team size") {

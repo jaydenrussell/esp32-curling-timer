@@ -65,7 +65,9 @@ TEST_CASE("1s display tick refreshes the snapshot every second") {
   // The label guards still skip identical text/background writes, but they
   // must not gate the snapshot fetch itself.
   CHECK(yaml.find("static std::string last_bg_hex") != std::string::npos);
-  CHECK(yaml.find("static std::string last_time_text") != std::string::npos);
+  // Per-digit guards replace the old whole-string last_time_text guard: the
+  // clock updates one label per changed digit.
+  CHECK(yaml.find("static char last[6]") != std::string::npos);
   CHECK(yaml.find("if (hex == last_bg_hex) return;") != std::string::npos);
 }
 

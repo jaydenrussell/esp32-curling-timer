@@ -318,7 +318,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2027.01.010
+      ref: v2027.01.011
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -999,33 +999,168 @@ lvgl:
         long_mode: CLIP
         recolor: true
         text: ""
+    # Countdowns are split into one label per digit plus static colon labels.
+    # LVGL dirties a label's TEXT bounds, not its box: a single wide label
+    # re-dirties a ~1048x506 region every second (the blue flash), and a fixed
+    # width box does not prevent that. Per-digit labels make each second's
+    # dirty region one small digit; only the changed digit is written. The
+    # colon labels are static and are never updated per second.
     - label:
-        id: lbl_cnt4
+        id: cntA_m1
         align: CENTER
-        y: 0
+        x: -312
+        y: -45
+        width: 184
+        height: 506
         text_font: font_cnt_lato_bold
-        long_mode: CLIP
-        # Fixed width + centered text: a content-width label can auto-resize when
-        # the digits change (proportional fonts), which re-centers the widget
-        # and marks a huge region dirty each second -> full-frame HDMI push and
-        # the blue flash. The footer clock updates every second but sits
-        # BOTTOM_RIGHT and never re-centers, which is why it doesn't flash.
-        # 880/1280 are the widest countdown strings the selectable fonts produce
-        # within the screen; the box never resizes after creation.
-        width: 880
         text_align: CENTER
-        recolor: true
+        long_mode: CLIP
         text: ""
+        hidden: true
     - label:
-        id: lbl_cnt5
+        id: cntA_m2
         align: CENTER
-        y: 0
+        x: -128
+        y: -45
+        width: 184
+        height: 506
         text_font: font_cnt_lato_bold
-        long_mode: CLIP
-        width: 1280
         text_align: CENTER
-        recolor: true
+        long_mode: CLIP
         text: ""
+        hidden: true
+    - label:
+        id: cntA_c1
+        align: CENTER
+        x: 0
+        y: -45
+        width: 72
+        height: 506
+        text_font: font_cnt_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ":"
+        hidden: true
+    - label:
+        id: cntA_s1
+        align: CENTER
+        x: 128
+        y: -45
+        width: 184
+        height: 506
+        text_font: font_cnt_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: cntA_s2
+        align: CENTER
+        x: 312
+        y: -45
+        width: 184
+        height: 506
+        text_font: font_cnt_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: cntB_h1
+        align: CENTER
+        x: -532
+        y: -45
+        width: 184
+        height: 506
+        text_font: font_cnt_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: cntB_h2
+        align: CENTER
+        x: -348
+        y: -45
+        width: 184
+        height: 506
+        text_font: font_cnt_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: cntB_c1
+        align: CENTER
+        x: -220
+        y: -45
+        width: 72
+        height: 506
+        text_font: font_cnt_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ":"
+        hidden: true
+    - label:
+        id: cntB_m1
+        align: CENTER
+        x: -92
+        y: -45
+        width: 184
+        height: 506
+        text_font: font_cnt_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: cntB_m2
+        align: CENTER
+        x: 92
+        y: -45
+        width: 184
+        height: 506
+        text_font: font_cnt_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: cntB_c2
+        align: CENTER
+        x: 220
+        y: -45
+        width: 72
+        height: 506
+        text_font: font_cnt_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ":"
+        hidden: true
+    - label:
+        id: cntB_s1
+        align: CENTER
+        x: 348
+        y: -45
+        width: 184
+        height: 506
+        text_font: font_cnt_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: cntB_s2
+        align: CENTER
+        x: 532
+        y: -45
+        width: 184
+        height: 506
+        text_font: font_cnt_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
     - label:
         id: lbl_pace
         align: CENTER
@@ -1173,10 +1308,11 @@ lvgl:
         text_font: font_footer_lato_bold
         recolor: true
         text: ""
-    # Footer clock/date are content-width by default, so the per-second clock
-    # (proportional Lato) changes pixel width every second and auto-resizes the
-    # label -> full-width dirty region -> blue flash. Fixed width + alignment +
-    # CLIP keeps the box stable after creation (same pattern as lbl_cnt4/5).
+    # The footer clock is split into one label per digit plus static colon
+    # labels, for the same reason as the countdown: LVGL dirties text bounds,
+    # so a single wide clock label re-dirties a ~446x90 region every second.
+    # The date is a single fixed-width label and changes only when the date
+    # changes (midnight), so it is left as one label.
     - label:
         id: lbl_date
         align: BOTTOM_LEFT
@@ -1189,16 +1325,101 @@ lvgl:
         recolor: true
         text: ""
     - label:
-        id: lbl_time
+        id: clk_h1
+        align: BOTTOM_RIGHT
+        x: -432
+        y: -12
+        width: 70
+        height: 90
+        text_font: font_footer_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: clk_h2
+        align: BOTTOM_RIGHT
+        x: -362
+        y: -12
+        width: 70
+        height: 90
+        text_font: font_footer_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: clk_c1
+        align: BOTTOM_RIGHT
+        x: -326
+        y: -12
+        width: 36
+        height: 90
+        text_font: font_footer_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ":"
+        hidden: true
+    - label:
+        id: clk_m1
+        align: BOTTOM_RIGHT
+        x: -256
+        y: -12
+        width: 70
+        height: 90
+        text_font: font_footer_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: clk_m2
+        align: BOTTOM_RIGHT
+        x: -186
+        y: -12
+        width: 70
+        height: 90
+        text_font: font_footer_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: clk_c2
+        align: BOTTOM_RIGHT
+        x: -150
+        y: -12
+        width: 36
+        height: 90
+        text_font: font_footer_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ":"
+        hidden: true
+    - label:
+        id: clk_s1
+        align: BOTTOM_RIGHT
+        x: -80
+        y: -12
+        width: 70
+        height: 90
+        text_font: font_footer_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: clk_s2
         align: BOTTOM_RIGHT
         x: -10
         y: -12
-        width: 420
-        text_align: RIGHT
-        long_mode: CLIP
+        width: 70
+        height: 90
         text_font: font_footer_lato_bold
-        recolor: true
+        text_align: CENTER
+        long_mode: CLIP
         text: ""
+        hidden: true
 
 # Non-blocking relay pulse used by the bell tick below (engine runs in
 # the same 1 Hz display interval; scripts keep the delay off that path).
@@ -1308,43 +1529,122 @@ interval:
       - lambda: |-
           if (esphome::curling_engine::g_display_paused.load()) return;
           int y = id(g_snap).show_pace ? -75 : -45;
-          static int last_y4 = INT_MIN;
-          if (y != last_y4) {
-            last_y4 = y;
-            lv_obj_set_y(id(lbl_cnt4), y);
+          static int last_y = INT_MIN;
+          if (y != last_y) {
+            last_y = y;
+            lv_obj_set_y(id(cntA_m1), y); lv_obj_set_y(id(cntA_m2), y);
+            lv_obj_set_y(id(cntA_c1), y); lv_obj_set_y(id(cntA_s1), y);
+            lv_obj_set_y(id(cntA_s2), y);
+            lv_obj_set_y(id(cntB_h1), y); lv_obj_set_y(id(cntB_h2), y);
+            lv_obj_set_y(id(cntB_c1), y); lv_obj_set_y(id(cntB_m1), y);
+            lv_obj_set_y(id(cntB_m2), y); lv_obj_set_y(id(cntB_c2), y);
+            lv_obj_set_y(id(cntB_s1), y); lv_obj_set_y(id(cntB_s2), y);
           }
+          auto set_hidden = [](lv_obj_t *obj, bool hidden) {
+          #if LVGL_VERSION_MAJOR > 9 || (LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR >= 6)
+            lv_obj_set_hidden(obj, hidden);
+          #else
+            if (hidden)
+              lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+            else
+              lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
+          #endif
+          };
+          auto parse_hex = [](const std::string &hex) -> uint32_t {
+            uint32_t c = 0;
+            for (size_t i = 1; i < 7 && i < hex.size(); i++) {
+              char ch = hex[i];
+              c <<= 4;
+              if (ch >= '0' && ch <= '9') c += ch - '0';
+              else if (ch >= 'a' && ch <= 'f') c += ch - 'a' + 10;
+              else if (ch >= 'A' && ch <= 'F') c += ch - 'A' + 10;
+            }
+            return c;
+          };
+          auto set_digit = [](lv_obj_t *lbl, char c, char &last) {
+            if (lbl == nullptr) return;
+            if (last == c) return;
+            last = c;
+            std::string txt(1, c);
+            lv_label_set_text(lbl, txt.c_str());
+          };
           std::string mode = id(g_display_test_mode);
-          std::string new_text;
-          if (mode != "normal") new_text = std::string();
-          else {
-            auto &s = id(g_snap);
-            if (!s.show_countdown || s.seconds_until_buzzer >= 3600) new_text = std::string();
-            else new_text = s.countdown_recolored;
+          auto &s = id(g_snap);
+          bool show = (mode == "normal") && s.show_countdown;
+          bool over_hour = show && s.seconds_until_buzzer >= 3600;
+          if (!show) {
+            set_hidden(id(cntA_m1), true); set_hidden(id(cntA_m2), true);
+            set_hidden(id(cntA_c1), true); set_hidden(id(cntA_s1), true);
+            set_hidden(id(cntA_s2), true);
+            set_hidden(id(cntB_h1), true); set_hidden(id(cntB_h2), true);
+            set_hidden(id(cntB_c1), true); set_hidden(id(cntB_m1), true);
+            set_hidden(id(cntB_m2), true); set_hidden(id(cntB_c2), true);
+            set_hidden(id(cntB_s1), true); set_hidden(id(cntB_s2), true);
+            return;
           }
-          static std::string last_text4;
-          if (new_text == last_text4) return;
-          last_text4 = new_text;
-          lv_label_set_text(id(lbl_cnt4), new_text.c_str());
-      - lambda: |-
-          if (esphome::curling_engine::g_display_paused.load()) return;
-          int y = id(g_snap).show_pace ? -75 : -45;
-          static int last_y5 = INT_MIN;
-          if (y != last_y5) {
-            last_y5 = y;
-            lv_obj_set_y(id(lbl_cnt5), y);
+          bool showA = !over_hour;
+          set_hidden(id(cntA_m1), !showA); set_hidden(id(cntA_m2), !showA);
+          set_hidden(id(cntA_c1), !showA); set_hidden(id(cntA_s1), !showA);
+          set_hidden(id(cntA_s2), !showA);
+          set_hidden(id(cntB_h2), !over_hour); set_hidden(id(cntB_c1), !over_hour);
+          set_hidden(id(cntB_m1), !over_hour); set_hidden(id(cntB_m2), !over_hour);
+          set_hidden(id(cntB_c2), !over_hour); set_hidden(id(cntB_s1), !over_hour);
+          set_hidden(id(cntB_s2), !over_hour);
+          std::string digits;
+          for (char ch : s.countdown)
+            if (ch >= '0' && ch <= '9') digits += ch;
+          if (digits.size() < 4 || (over_hour && digits.size() < 5)) {
+            set_hidden(id(cntA_m1), true); set_hidden(id(cntA_m2), true);
+            set_hidden(id(cntA_c1), true); set_hidden(id(cntA_s1), true);
+            set_hidden(id(cntA_s2), true);
+            set_hidden(id(cntB_h1), true); set_hidden(id(cntB_h2), true);
+            set_hidden(id(cntB_c1), true); set_hidden(id(cntB_m1), true);
+            set_hidden(id(cntB_m2), true); set_hidden(id(cntB_c2), true);
+            set_hidden(id(cntB_s1), true); set_hidden(id(cntB_s2), true);
+            return;
           }
-          std::string mode = id(g_display_test_mode);
-          std::string new_text;
-          if (mode != "normal") new_text = std::string();
-          else {
-            auto &s = id(g_snap);
-            if (!s.show_countdown || s.seconds_until_buzzer < 3600) new_text = std::string();
-            else new_text = s.countdown_recolored;
+          static char lastA[4] = {0, 0, 0, 0};  // m1, m2, s1, s2
+          static char lastB[6] = {0, 0, 0, 0, 0, 0};  // h1, h2, m1, m2, s1, s2
+          uint32_t color = parse_hex(s.countdown_color);
+          static uint32_t last_color = 0xFFFFFFFF;
+          if (color != last_color) {
+            last_color = color;
+            lv_obj_set_style_text_color(id(cntA_m1), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(cntA_m2), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(cntA_c1), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(cntA_s1), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(cntA_s2), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(cntB_h1), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(cntB_h2), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(cntB_c1), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(cntB_m1), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(cntB_m2), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(cntB_c2), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(cntB_s1), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(cntB_s2), lv_color_hex(color), 0);
           }
-          static std::string last_text5;
-          if (new_text == last_text5) return;
-          last_text5 = new_text;
-          lv_label_set_text(id(lbl_cnt5), new_text.c_str());
+          if (!over_hour) {
+            set_hidden(id(cntB_h1), true);
+            set_digit(id(cntA_m1), digits[0], lastA[0]);
+            set_digit(id(cntA_m2), digits[1], lastA[1]);
+            set_digit(id(cntA_s1), digits[2], lastA[2]);
+            set_digit(id(cntA_s2), digits[3], lastA[3]);
+          } else if (digits.size() >= 6) {
+            set_hidden(id(cntB_h1), false);
+            set_digit(id(cntB_h1), digits[0], lastB[0]);
+            set_digit(id(cntB_h2), digits[1], lastB[1]);
+            set_digit(id(cntB_m1), digits[2], lastB[2]);
+            set_digit(id(cntB_m2), digits[3], lastB[3]);
+            set_digit(id(cntB_s1), digits[4], lastB[4]);
+            set_digit(id(cntB_s2), digits[5], lastB[5]);
+          } else {
+            set_hidden(id(cntB_h1), true);
+            set_digit(id(cntB_h2), digits[0], lastB[1]);
+            set_digit(id(cntB_m1), digits[1], lastB[2]);
+            set_digit(id(cntB_m2), digits[2], lastB[3]);
+            set_digit(id(cntB_s1), digits[3], lastB[4]);
+            set_digit(id(cntB_s2), digits[4], lastB[5]);
+          }
       - lambda: |-
           std::string mode = id(g_display_test_mode);
           std::string new_text;
@@ -1593,18 +1893,78 @@ interval:
           lv_label_set_text(id(lbl_date), new_text.c_str());
       - lambda: |-
           if (esphome::curling_engine::g_display_paused.load()) return;
+          auto set_hidden = [](lv_obj_t *obj, bool hidden) {
+          #if LVGL_VERSION_MAJOR > 9 || (LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR >= 6)
+            lv_obj_set_hidden(obj, hidden);
+          #else
+            if (hidden)
+              lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+            else
+              lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
+          #endif
+          };
+          auto parse_hex = [](const std::string &hex) -> uint32_t {
+            uint32_t c = 0;
+            for (size_t i = 1; i < 7 && i < hex.size(); i++) {
+              char ch = hex[i];
+              c <<= 4;
+              if (ch >= '0' && ch <= '9') c += ch - '0';
+              else if (ch >= 'a' && ch <= 'f') c += ch - 'a' + 10;
+              else if (ch >= 'A' && ch <= 'F') c += ch - 'A' + 10;
+            }
+            return c;
+          };
+          auto set_digit = [](lv_obj_t *lbl, char c, char &last) {
+            if (lbl == nullptr) return;
+            if (last == c) return;
+            last = c;
+            std::string txt(1, c);
+            lv_label_set_text(lbl, txt.c_str());
+          };
           std::string mode = id(g_display_test_mode);
-          std::string new_text;
-          if (mode != "normal") new_text = std::string();
-          else {
-            auto &s = id(g_snap);
-            if (!s.show_date_time) new_text = std::string();
-            else new_text = s.time_recolored;
+          auto &s = id(g_snap);
+          bool show = (mode == "normal") && s.show_date_time;
+          if (!show) {
+            set_hidden(id(clk_h1), true); set_hidden(id(clk_h2), true);
+            set_hidden(id(clk_c1), true); set_hidden(id(clk_m1), true);
+            set_hidden(id(clk_m2), true); set_hidden(id(clk_c2), true);
+            set_hidden(id(clk_s1), true); set_hidden(id(clk_s2), true);
+            return;
           }
-          static std::string last_time_text;
-          if (new_text == last_time_text) return;
-          last_time_text = new_text;
-          lv_label_set_text(id(lbl_time), new_text.c_str());
+          set_hidden(id(clk_h1), false); set_hidden(id(clk_h2), false);
+          set_hidden(id(clk_c1), false); set_hidden(id(clk_m1), false);
+          set_hidden(id(clk_m2), false); set_hidden(id(clk_c2), false);
+          set_hidden(id(clk_s1), false); set_hidden(id(clk_s2), false);
+          std::string digits;
+          for (char ch : s.time_text)
+            if (ch >= '0' && ch <= '9') digits += ch;
+          if (digits.size() < 6) {
+            set_hidden(id(clk_h1), true); set_hidden(id(clk_h2), true);
+            set_hidden(id(clk_c1), true); set_hidden(id(clk_m1), true);
+            set_hidden(id(clk_m2), true); set_hidden(id(clk_c2), true);
+            set_hidden(id(clk_s1), true); set_hidden(id(clk_s2), true);
+            return;
+          }
+          static char last[6] = {0, 0, 0, 0, 0, 0};  // h1, h2, m1, m2, s1, s2
+          set_digit(id(clk_h1), digits[0], last[0]);
+          set_digit(id(clk_h2), digits[1], last[1]);
+          set_digit(id(clk_m1), digits[2], last[2]);
+          set_digit(id(clk_m2), digits[3], last[3]);
+          set_digit(id(clk_s1), digits[4], last[4]);
+          set_digit(id(clk_s2), digits[5], last[5]);
+          uint32_t color = parse_hex(s.footer_color);
+          static uint32_t last_color = 0xFFFFFFFF;
+          if (color != last_color) {
+            last_color = color;
+            lv_obj_set_style_text_color(id(clk_h1), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(clk_h2), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(clk_c1), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(clk_m1), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(clk_m2), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(clk_c2), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(clk_s1), lv_color_hex(color), 0);
+            lv_obj_set_style_text_color(id(clk_s2), lv_color_hex(color), 0);
+          }
       - lambda: |-
           // Only re-apply fonts when the web UI changed one (dirty flag).
           // Avoids touching LVGL/MSPI every tick when fonts are unchanged.
@@ -1626,14 +1986,34 @@ interval:
                           : id(font_footer_lato_reg)->get_lv_font()));
           lv_obj_set_style_text_font(id(lbl_header), header_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_status), header_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(lbl_cnt4), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(lbl_cnt5), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_pace), pace_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          // Footer date / game name / clock all use the SAME footer font and
-          // the SAME y offset so they stay vertically aligned on LVGL.
+          // Countdown digits + footer clock digits use the same fonts as the
+          // single labels they replaced (kept in sync by the web UI font setter).
+          lv_obj_set_style_text_font(id(cntA_m1), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(cntA_m2), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(cntA_c1), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(cntA_s1), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(cntA_s2), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(cntB_h1), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(cntB_h2), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(cntB_c1), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(cntB_m1), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(cntB_m2), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(cntB_c2), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(cntB_s1), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(cntB_s2), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          // Footer date / game name / clock digits all use the SAME footer font
+          // and the SAME y offset so they stay vertically aligned on LVGL.
           lv_obj_set_style_text_font(id(lbl_game), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_date), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(lbl_time), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(clk_h1), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(clk_h2), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(clk_c1), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(clk_m1), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(clk_m2), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(clk_c2), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(clk_s1), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(clk_s2), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
 
   - interval: 5s
     then:

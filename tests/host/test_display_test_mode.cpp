@@ -217,8 +217,13 @@ TEST_CASE("display test mode: the lvgl widget list holds nothing unexpected") {
   // never be toggled, so it is painted over the display forever. That is
   // exactly how an orphaned copy of the colour bars survived in the list and
   // showed up at boot no matter what the dropdown did.
-  const std::vector<std::string> normal_labels = {"lbl_header", "lbl_cnt4", "lbl_cnt5", "lbl_pace",
-                                                  "lbl_status", "lbl_game", "lbl_date", "lbl_time",
+  const std::vector<std::string> normal_labels = {"lbl_header", "lbl_pace",
+                                                  "lbl_status", "lbl_game", "lbl_date",
+                                                  "cntA_m1", "cntA_m2", "cntA_c1", "cntA_s1", "cntA_s2",
+                                                  "cntB_h1", "cntB_h2", "cntB_c1", "cntB_m1", "cntB_m2",
+                                                  "cntB_c2", "cntB_s1", "cntB_s2",
+                                                  "clk_h1", "clk_h2", "clk_c1", "clk_m1", "clk_m2",
+                                                  "clk_c2", "clk_s1", "clk_s2",
                                                   "prog_pill", "prog_band0", "prog_band1", "prog_band2",
                                                   "prog_band3", "prog_div0", "prog_div1", "prog_div2",
                                                   "prog_border"};
@@ -289,12 +294,11 @@ TEST_CASE("display test mode: the normal output is blanked while a pattern is up
   const std::string yaml = read_file(repo_file("esphome/curling-timer.yaml"));
   REQUIRE(!yaml.empty());
 
-  // Every normal label must render nothing when a test pattern is selected,
-  // so the pattern is the only thing on screen.
-  const std::vector<std::string> labels = {"lbl_header", "lbl_cnt4", "lbl_cnt5", "lbl_pace",
-                                           "lbl_status", "lbl_game", "lbl_date", "lbl_time"};
+  // Text-based labels blank their text when a test pattern is selected.
+  const std::vector<std::string> text_labels = {"lbl_header", "lbl_pace",
+                                               "lbl_status", "lbl_game", "lbl_date"};
   const std::string guard = "if (mode != \"normal\") new_text = std::string();";
-  for (const std::string &label : labels) {
+  for (const std::string &label : text_labels) {
     INFO("label " << label);
     const size_t at = yaml.find("id: " + label);
     REQUIRE(at != std::string::npos);
@@ -303,6 +307,29 @@ TEST_CASE("display test mode: the normal output is blanked while a pattern is up
     const size_t guard_at = yaml.find(guard, at);
     REQUIRE(guard_at != std::string::npos);
   }
+
+  // The countdown and clock are split into per-digit labels. They are hidden
+  // at creation and their update lambdas hide the whole group when a test
+  // pattern is active, so no digit can leak onto the pattern screen.
+  const std::vector<std::string> digit_labels = {
+      "cntA_m1", "cntA_m2", "cntA_c1", "cntA_s1", "cntA_s2",
+      "cntB_h1", "cntB_h2", "cntB_c1", "cntB_m1", "cntB_m2",
+      "cntB_c2", "cntB_s1", "cntB_s2",
+      "clk_h1", "clk_h2", "clk_c1", "clk_m1", "clk_m2",
+      "clk_c2", "clk_s1", "clk_s2"};
+  for (const std::string &label : digit_labels) {
+    INFO("label " << label);
+    const size_t at = yaml.find("id: " + label);
+    REQUIRE(at != std::string::npos);
+    const size_t block_end = yaml.find("\n    - ", at);
+    const std::string block = yaml.substr(at, block_end == std::string::npos
+                                                 ? std::string::npos
+                                                 : block_end - at);
+    CHECK(block.find("hidden: true") != std::string::npos);
+  }
+  // Both digit groups gate on normal mode before they can be shown.
+  CHECK(yaml.find("bool show = (mode == \"normal\") && s.show_countdown;") != std::string::npos);
+  CHECK(yaml.find("bool show = (mode == \"normal\") && s.show_date_time;") != std::string::npos);
 }
 
 TEST_CASE("display test mode: each pattern group keys off a real dropdown mode") {
