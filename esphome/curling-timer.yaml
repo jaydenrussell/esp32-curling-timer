@@ -318,7 +318,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2027.01.007
+      ref: v2027.01.008
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -1005,6 +1005,15 @@ lvgl:
         y: 0
         text_font: font_cnt_lato_bold
         long_mode: CLIP
+        # Fixed width + centered text: a content-width label can auto-resize when
+        # the digits change (proportional fonts), which re-centers the widget
+        # and marks a huge region dirty each second -> full-frame HDMI push and
+        # the blue flash. The footer clock updates every second but sits
+        # BOTTOM_RIGHT and never re-centers, which is why it doesn't flash.
+        # 880/1280 are the widest countdown strings the selectable fonts produce
+        # within the screen; the box never resizes after creation.
+        width: 880
+        text_align: CENTER
         recolor: true
         text: ""
     - label:
@@ -1013,6 +1022,8 @@ lvgl:
         y: 0
         text_font: font_cnt_lato_bold
         long_mode: CLIP
+        width: 1280
+        text_align: CENTER
         recolor: true
         text: ""
     - label:
