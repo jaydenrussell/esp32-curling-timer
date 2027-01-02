@@ -318,7 +318,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2026.12.370
+      ref: v2027.01.001
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -436,6 +436,12 @@ font:
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcecodepro/SourceCodePro%5Bwght%5D.ttf"
     id: font_cnt_source_code_pro
     size: 280
+    bpp: 8
+    glyphs: ["0123456789", ":"]
+  # Montserrat — geometric sans, larger display size (~305px), added as a selectable countdown font.
+  - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf"
+    id: font_cnt_montserrat
+    size: 305
     bpp: 8
     glyphs: ["0123456789", ":"]
   # ── Footer (proportional or monospace) ──
@@ -1576,7 +1582,7 @@ interval:
           const lv_font_t *pace_f   = (fp == 1) ? id(font_pace_lato_bold)->get_lv_font() : id(font_pace_lato_reg)->get_lv_font();
           const lv_font_t *cnt_f   = (fc == 1) ? id(font_cnt_lato_bold)->get_lv_font()
                           : (fc == 2 ? id(font_cnt_mono)->get_lv_font()
-                          : (fc == 3 ? id(font_cnt_source_code_pro)->get_lv_font() : id(font_cnt_lato_reg)->get_lv_font()));
+                          : (fc == 3 ? id(font_cnt_source_code_pro)->get_lv_font() : (fc == 4 ? id(font_cnt_montserrat)->get_lv_font() : id(font_cnt_lato_reg)->get_lv_font())));
           const lv_font_t *footer_f = (ff == 1) ? id(font_footer_lato_bold)->get_lv_font()
                           : (ff == 2 || ff == 3 ? id(font_footer_mono)->get_lv_font()
                           : id(font_footer_lato_reg)->get_lv_font());
