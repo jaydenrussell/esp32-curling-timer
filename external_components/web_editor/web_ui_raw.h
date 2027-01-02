@@ -869,7 +869,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <body>
 <a href="#main-content" class="skip-link">Skip to main content</a>
 <div id="login"><form class="card" id="login-form">
-  <h2>Curling Timer <span class="version">v2027.01.013</span></h2>
+  <h2>Curling Timer <span class="version">v2027.01.014</span></h2>
   <p>ESP32-P4 curling timer — live countdown, schedule, and relay control for your club.</p>
   <input id="username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="password">Password</label>
@@ -880,7 +880,7 @@ button.addon-redetect[hidden] { display: none !important; }
 </form></div>
 
 <form id="setup-form" class="card hidden">
-  <h2>Curling Timer <span class="version">v2027.01.013</span></h2>
+  <h2>Curling Timer <span class="version">v2027.01.014</span></h2>
   <p>Factory reset detected — set a new web editor password. The username is fixed as "curling" and is not used for access control.</p>
   <input id="setup-username" type="text" name="username" value="curling" autocomplete="username" tabindex="-1" aria-hidden="true" required style="position:absolute;opacity:0;height:0;width:0;pointer-events:none;border:0;padding:0;margin:0">
   <label for="setup-password">New password (min 6 characters)</label>
@@ -902,7 +902,7 @@ button.addon-redetect[hidden] { display: none !important; }
 <header>
   <div class="header-brand">
     <h1>⏱️ Curling Timer</h1>
-    <span class="header-version" title="Firmware version">v2027.01.013</span>
+    <span class="header-version" title="Firmware version">v2027.01.014</span>
   </div>
   <div class="header-actions">
     <button class="btn" id="help" title="Help">Help</button>
@@ -3107,7 +3107,7 @@ function renderStatus() {
       bar.append(el('div', {
         class: 'progress-divider',
         'data-div': String(i),
-        style: `left:${pct(starts[i] + widths[i] - 4)}%; width:${pct(4)}%;${visible ? '' : ' display:none;'}`,
+        style: `left:${pct(starts[i] + widths[i] - 4)}%; width:${pct(4)}%; display:none;`,
       }));
     }
     progWrap.append(bar);
@@ -3286,7 +3286,9 @@ function tick() {
   if (!_tickBar) _tickBar = document.getElementById('mirror-progress-bar');
   const bar = _tickBar;
   if (document.hidden) return;
+  const progWrapEl = document.getElementById('mirror-progress');
   if (bar && s && s.show_progress && s.progress_end_count && s.progress_game_duration) {
+    if (progWrapEl) progWrapEl.style.display = '';
     // Mirror the HDMI lambda: integer end duration, reset per end, skip
     // multiplier applied to the fill rate. Role weights/slot widths come from
     // the snapshot so doubles/triples/custom layouts match the device; the
@@ -3345,10 +3347,20 @@ function tick() {
       if (!_tickBands[b]) continue;
       if (bandOf.slice(0, roleCount).indexOf(b) < 0) _tickBands[b].style.display = 'none';
     }
+    // A divider is the 4px black edge of a completed band. It must follow the
+    // fill level, not just the role layout: hiding the extra dividers for a
+    // 2-role layout must not reveal the dividers of a 4-role layout that has
+    // not been reached yet (and vice versa).
+    let divBoundary = 0;
     for (let d = 0; d < 3; d++) {
       if (!_tickDivs[d]) continue;
-      _tickDivs[d].style.display = d < roleCount - 1 ? '' : 'none';
+      divBoundary += weights[d];
+      _tickDivs[d].style.display = (d < roleCount - 1 && scaled >= divBoundary) ? '' : 'none';
     }
+  } else if (progWrapEl) {
+    // Progress not active (pregame / idle / stale status): hide the whole
+    // mirror pill, including any dividers left visible from a previous game.
+    progWrapEl.style.display = 'none';
   }
   const mc2 = $('mirror-countdown');
   if (mc2 && s) {

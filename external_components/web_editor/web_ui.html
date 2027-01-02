@@ -3104,7 +3104,7 @@ function renderStatus() {
       bar.append(el('div', {
         class: 'progress-divider',
         'data-div': String(i),
-        style: `left:${pct(starts[i] + widths[i] - 4)}%; width:${pct(4)}%;${visible ? '' : ' display:none;'}`,
+        style: `left:${pct(starts[i] + widths[i] - 4)}%; width:${pct(4)}%; display:none;`,
       }));
     }
     progWrap.append(bar);
@@ -3283,7 +3283,9 @@ function tick() {
   if (!_tickBar) _tickBar = document.getElementById('mirror-progress-bar');
   const bar = _tickBar;
   if (document.hidden) return;
+  const progWrapEl = document.getElementById('mirror-progress');
   if (bar && s && s.show_progress && s.progress_end_count && s.progress_game_duration) {
+    if (progWrapEl) progWrapEl.style.display = '';
     // Mirror the HDMI lambda: integer end duration, reset per end, skip
     // multiplier applied to the fill rate. Role weights/slot widths come from
     // the snapshot so doubles/triples/custom layouts match the device; the
@@ -3342,10 +3344,20 @@ function tick() {
       if (!_tickBands[b]) continue;
       if (bandOf.slice(0, roleCount).indexOf(b) < 0) _tickBands[b].style.display = 'none';
     }
+    // A divider is the 4px black edge of a completed band. It must follow the
+    // fill level, not just the role layout: hiding the extra dividers for a
+    // 2-role layout must not reveal the dividers of a 4-role layout that has
+    // not been reached yet (and vice versa).
+    let divBoundary = 0;
     for (let d = 0; d < 3; d++) {
       if (!_tickDivs[d]) continue;
-      _tickDivs[d].style.display = d < roleCount - 1 ? '' : 'none';
+      divBoundary += weights[d];
+      _tickDivs[d].style.display = (d < roleCount - 1 && scaled >= divBoundary) ? '' : 'none';
     }
+  } else if (progWrapEl) {
+    // Progress not active (pregame / idle / stale status): hide the whole
+    // mirror pill, including any dividers left visible from a previous game.
+    progWrapEl.style.display = 'none';
   }
   const mc2 = $('mirror-countdown');
   if (mc2 && s) {

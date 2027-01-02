@@ -318,7 +318,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2027.01.013
+      ref: v2027.01.014
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -1585,11 +1585,16 @@ interval:
           std::string mode = id(g_display_test_mode);
           auto &s = id(g_snap);
           bool show = (mode == "normal") && s.show_countdown;
-          bool over_hour = show && s.seconds_until_buzzer >= 3600;
           std::string digits;
           for (char ch : s.countdown)
             if (ch >= '0' && ch <= '9') digits += ch;
-          const bool valid = digits.size() >= 4 && (!over_hour || digits.size() >= 5);
+          // The countdown string is authoritative for the layout. During pregame
+          // it is the pregame remaining time (usually MM:SS, 4 digits) while
+          // seconds_until_buzzer includes the whole game and can already be
+          // over an hour. Keying the layout off the clock hid every label
+          // during a short pregame of a long game; use the digit count instead.
+          bool over_hour = show && digits.size() >= 5;
+          const bool valid = digits.size() >= 4 && digits.size() <= 6;
           if (!show || !valid) {
             set_hidden_c(id(cntA_m1), true, last_hidden_cntA, 0);
             set_hidden_c(id(cntA_m2), true, last_hidden_cntA, 1);

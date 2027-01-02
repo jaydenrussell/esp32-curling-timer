@@ -55,11 +55,6 @@ void Lt8912b::deinit() {
     free(this->buffer_);
     this->buffer_ = nullptr;
   }
-  if (this->scratch_ != nullptr) {
-    free(this->scratch_);
-    this->scratch_ = nullptr;
-    this->scratch_cap_ = 0;
-  }
   if (this->panel_ != nullptr) {
     esp_lcd_panel_del(this->panel_);
     this->panel_ = nullptr;
@@ -534,38 +529,9 @@ bool Lt8912b::write_to_display_(int x_start, int y_start, int w, int h, const ui
     }
   }
   ESP_LOGD(TAG, "DSI transfer %d,%d %dx%d", x_start, y_start, w, h);
-  bool sent = false;
   if (x_offset == 0 && x_pad == 0) {
     err = esp_lcd_panel_draw_bitmap(this->panel_, x_start, y_start, x_start + w, y_start + h, ptr);
-    sent = (err == ESP_OK);
-  } else if (static_cast<size_t>(w) * static_cast<size_t>(h) >= 80000 &&
-             !(w >= static_cast<int>(this->width_) && h >= static_cast<int>(this->height_))) {
-    // Large partial regions: pack into a scratch buffer and send one DSI
-    // transaction. The per-row loop issues h separate transactions and lets
-    // the panel scan out a mix of old/new rows (tearing/ghosting); the large
-    // per-tick countdown region is what produced the blue flash. Small regions
-    // (clock/footer) stay on the per-row path to keep the common case cheap.
-    // Falls back to per-row if the scratch cannot be allocated/grown.
-    const size_t row_bytes = static_cast<size_t>(w) * this->bytes_per_pixel_;
-    const size_t total = row_bytes * static_cast<size_t>(h);
-    if (total <= 1500000) {
-      if (this->scratch_ == nullptr || this->scratch_cap_ < total) {
-        uint8_t *n = static_cast<uint8_t *>(heap_caps_malloc(total, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-        if (n != nullptr) {
-          free(this->scratch_);
-          this->scratch_ = n;
-          this->scratch_cap_ = total;
-        }
-      }
-      if (this->scratch_ != nullptr && this->scratch_cap_ >= total) {
-        for (int y = 0; y != h; y++)
-          memcpy(this->scratch_ + static_cast<size_t>(y) * row_bytes, ptr + static_cast<size_t>(y) * stride, row_bytes);
-        err = esp_lcd_panel_draw_bitmap(this->panel_, x_start, y_start, x_start + w, y_start + h, this->scratch_);
-        sent = (err == ESP_OK);
-      }
-    }
-  }
-  if (!sent) {
+  } else {
     for (int y = 0; y != h; y++) {
       err = esp_lcd_panel_draw_bitmap(this->panel_, x_start, y + y_start, x_start + w, y + y_start + 1, ptr);
       if (err != ESP_OK)
