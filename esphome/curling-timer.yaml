@@ -318,7 +318,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2027.01.019
+      ref: v2027.01.020
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -1325,90 +1325,13 @@ lvgl:
         recolor: true
         text: ""
     - label:
-        id: clk_h1
+        id: lbl_clk
         align: BOTTOM_RIGHT
         x: -432
         y: -12
-        width: 70
+        width: 422
         text_font: font_footer_lato_bold
-        text_align: CENTER
-        long_mode: CLIP
-        text: ""
-        hidden: true
-    - label:
-        id: clk_h2
-        align: BOTTOM_RIGHT
-        x: -362
-        y: -12
-        width: 70
-        text_font: font_footer_lato_bold
-        text_align: CENTER
-        long_mode: CLIP
-        text: ""
-        hidden: true
-    - label:
-        id: clk_c1
-        align: BOTTOM_RIGHT
-        x: -326
-        y: -12
-        width: 36
-        text_font: font_footer_lato_bold
-        text_align: CENTER
-        long_mode: CLIP
-        text: ":"
-        hidden: true
-    - label:
-        id: clk_m1
-        align: BOTTOM_RIGHT
-        x: -256
-        y: -12
-        width: 70
-        text_font: font_footer_lato_bold
-        text_align: CENTER
-        long_mode: CLIP
-        text: ""
-        hidden: true
-    - label:
-        id: clk_m2
-        align: BOTTOM_RIGHT
-        x: -186
-        y: -12
-        width: 70
-        text_font: font_footer_lato_bold
-        text_align: CENTER
-        long_mode: CLIP
-        text: ""
-        hidden: true
-    - label:
-        id: clk_c2
-        align: BOTTOM_RIGHT
-        x: -150
-        y: -12
-        width: 36
-        text_font: font_footer_lato_bold
-        text_align: CENTER
-        long_mode: CLIP
-        text: ":"
-        hidden: true
-    - label:
-        id: clk_s1
-        align: BOTTOM_RIGHT
-        x: -80
-        y: -12
-        width: 70
-        text_font: font_footer_lato_bold
-        text_align: CENTER
-        long_mode: CLIP
-        text: ""
-        hidden: true
-    - label:
-        id: clk_s2
-        align: BOTTOM_RIGHT
-        x: -10
-        y: -12
-        width: 70
-        text_font: font_footer_lato_bold
-        text_align: CENTER
+        text_align: LEFT
         long_mode: CLIP
         text: ""
         hidden: true
@@ -1935,60 +1858,27 @@ interval:
           // Cache clock visibility the same way as the countdown: re-setting
           // hidden/visible every tick repaints the whole footer clock group
           // (including the seconds and minutes digits) on every 1 Hz tick.
-          static uint8_t last_hidden_clk[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-          auto set_hidden_clk = [&set_hidden](lv_obj_t *obj, bool hidden, uint8_t *cache, int idx) {
+          static bool last_clk_visible = false;
+          auto set_hidden_clk = [&set_hidden](lv_obj_t *obj, bool hidden) {
             if (obj == nullptr) return;
-            uint8_t want = hidden ? 1 : 0;
-            if (cache[idx] == want) return;
-            cache[idx] = want;
+            if (last_clk_visible == hidden) return;
+            last_clk_visible = hidden;
             set_hidden(obj, hidden);
           };
           std::string mode = id(g_display_test_mode);
           auto &s = id(g_snap);
           bool show = (mode == "normal") && s.show_date_time;
-          std::string digits;
+          std::string clock;
           for (char ch : s.time_text)
-            if (ch >= '0' && ch <= '9') digits += ch;
-          const bool valid = digits.size() >= 6;
+            if (ch >= '0' && ch <= '9' || ch == ':') clock += ch;
+          const bool valid = s.time_text.size() >= 8 && s.time_text[2] == ':' && s.time_text[5] == ':';
           if (!show || !valid) {
-            set_hidden_clk(id(clk_h1), true, last_hidden_clk, 0);
-            set_hidden_clk(id(clk_h2), true, last_hidden_clk, 1);
-            set_hidden_clk(id(clk_c1), true, last_hidden_clk, 2);
-            set_hidden_clk(id(clk_m1), true, last_hidden_clk, 3);
-            set_hidden_clk(id(clk_m2), true, last_hidden_clk, 4);
-            set_hidden_clk(id(clk_c2), true, last_hidden_clk, 5);
-            set_hidden_clk(id(clk_s1), true, last_hidden_clk, 6);
-            set_hidden_clk(id(clk_s2), true, last_hidden_clk, 7);
+            set_hidden_clk(id(lbl_clk), true);
             return;
           }
-          set_hidden_clk(id(clk_h1), false, last_hidden_clk, 0);
-          set_hidden_clk(id(clk_h2), false, last_hidden_clk, 1);
-          set_hidden_clk(id(clk_c1), false, last_hidden_clk, 2);
-          set_hidden_clk(id(clk_m1), false, last_hidden_clk, 3);
-          set_hidden_clk(id(clk_m2), false, last_hidden_clk, 4);
-          set_hidden_clk(id(clk_c2), false, last_hidden_clk, 5);
-          set_hidden_clk(id(clk_s1), false, last_hidden_clk, 6);
-          set_hidden_clk(id(clk_s2), false, last_hidden_clk, 7);
-          static char last[6] = {0, 0, 0, 0, 0, 0};  // h1, h2, m1, m2, s1, s2
-          set_digit(id(clk_h1), digits[0], last[0]);
-          set_digit(id(clk_h2), digits[1], last[1]);
-          set_digit(id(clk_m1), digits[2], last[2]);
-          set_digit(id(clk_m2), digits[3], last[3]);
-          set_digit(id(clk_s1), digits[4], last[4]);
-          set_digit(id(clk_s2), digits[5], last[5]);
-          uint32_t color = parse_hex(s.footer_color);
-          static uint32_t last_color = 0xFFFFFFFF;
-          if (color != last_color) {
-            last_color = color;
-            lv_obj_set_style_text_color(id(clk_h1), lv_color_hex(color), 0);
-            lv_obj_set_style_text_color(id(clk_h2), lv_color_hex(color), 0);
-            lv_obj_set_style_text_color(id(clk_c1), lv_color_hex(color), 0);
-            lv_obj_set_style_text_color(id(clk_m1), lv_color_hex(color), 0);
-            lv_obj_set_style_text_color(id(clk_m2), lv_color_hex(color), 0);
-            lv_obj_set_style_text_color(id(clk_c2), lv_color_hex(color), 0);
-            lv_obj_set_style_text_color(id(clk_s1), lv_color_hex(color), 0);
-            lv_obj_set_style_text_color(id(clk_s2), lv_color_hex(color), 0);
-          }
+          set_hidden_clk(id(lbl_clk), false);
+          lv_label_set_text(id(lbl_clk), clock.c_str());
+          lv_obj_set_style_text_color(id(lbl_clk), lv_color_hex(parse_hex(s.footer_color)), 0);
       - lambda: |-
           // Only re-apply fonts when the web UI changed one (dirty flag).
           // Avoids touching LVGL/MSPI every tick when fonts are unchanged.
@@ -2030,14 +1920,7 @@ interval:
           // and the SAME y offset so they stay vertically aligned on LVGL.
           lv_obj_set_style_text_font(id(lbl_game), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_date), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(clk_h1), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(clk_h2), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(clk_c1), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(clk_m1), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(clk_m2), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(clk_c2), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(clk_s1), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(clk_s2), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(lbl_clk), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
 
   - interval: 5s
     then:
