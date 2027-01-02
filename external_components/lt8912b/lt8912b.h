@@ -101,6 +101,10 @@ class Lt8912b : public display::Display {
   display::ColorBitness color_depth_{display::COLOR_BITNESS_888};
   uint8_t bytes_per_pixel_{3};
   uint8_t *buffer_{nullptr};
+  // Scratch for packing partial regions into one tightly packed DSI
+  // transaction (see write_to_display_). Grown on demand, PSRAM.
+  uint8_t *scratch_{nullptr};
+  size_t scratch_cap_{0};
   uint16_t x_low_{1};
   uint16_t y_low_{1};
   uint16_t x_high_{0};

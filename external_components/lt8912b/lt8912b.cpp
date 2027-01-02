@@ -17,6 +17,11 @@ namespace lt8912b {
 // would otherwise cause a brief blue "no signal" flash.
 static constexpr int HDMI_READY_DEBOUNCE = 100;
 
+// Scratch cap for packing a partial region into one DSI transaction. The
+// 1 Hz countdown block is ~0.66 MB; 1.5 MB covers the largest realistic
+// partial while leaving the rest of PSRAM for the LVGL framebuffer.
+static constexpr size_t kPartialScratchCap = 1500000;
+
 static bool notify_refresh_ready(esp_lcd_panel_handle_t panel, esp_lcd_dpi_panel_event_data_t *edata, void *user_ctx) {
   SemaphoreHandle_t sem = static_cast<SemaphoreHandle_t>(user_ctx);
   BaseType_t need_yield = pdFALSE;
@@ -54,6 +59,11 @@ void Lt8912b::deinit() {
   if (this->buffer_ != nullptr) {
     free(this->buffer_);
     this->buffer_ = nullptr;
+  }
+  if (this->scratch_ != nullptr) {
+    free(this->scratch_);
+    this->scratch_ = nullptr;
+    this->scratch_cap_ = 0;
   }
   if (this->panel_ != nullptr) {
     esp_lcd_panel_del(this->panel_);
@@ -529,7 +539,36 @@ bool Lt8912b::write_to_display_(int x_start, int y_start, int w, int h, const ui
     }
   }
   ESP_LOGD(TAG, "DSI transfer %d,%d %dx%d", x_start, y_start, w, h);
-  if (x_offset == 0 && x_pad == 0) {
+  const size_t row_bytes = static_cast<size_t>(w) * this->bytes_per_pixel_;
+  const size_t total_bytes = row_bytes * static_cast<size_t>(h);
+  const bool tightly_packed = (x_offset == 0 && x_pad == 0);
+  // One DSI transaction per partial region. The per-row loop issues one
+  // transaction per line and lets the panel scan out a mix of old/new rows;
+  // for the 1 Hz countdown regions that was the visible flicker. Packing the
+  // region into a tightly packed scratch buffer and sending a single
+  // draw_bitmap keeps the update atomic on the panel. Single-row regions stay
+  // on the per-row path (same transaction count, no copy).
+  uint8_t *scratch = nullptr;
+  if (h > 1 && !tightly_packed && total_bytes <= kPartialScratchCap) {
+    if (this->scratch_ == nullptr || this->scratch_cap_ < total_bytes) {
+      uint8_t *grown = static_cast<uint8_t *>(heap_caps_malloc(total_bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+      if (grown != nullptr) {
+        free(this->scratch_);
+        this->scratch_ = grown;
+        this->scratch_cap_ = total_bytes;
+      }
+    }
+    if (this->scratch_ != nullptr && this->scratch_cap_ >= total_bytes)
+      scratch = this->scratch_;
+  }
+  if (scratch != nullptr) {
+    const uint32_t tc0 = millis();
+    for (int y = 0; y != h; y++)
+      memcpy(scratch + static_cast<size_t>(y) * row_bytes, ptr + static_cast<size_t>(y) * stride, row_bytes);
+    ESP_LOGD(TAG, "packed partial %d,%d %dx%d (%lu B) -> scratch in %lums", x_start, y_start, w, h,
+             static_cast<unsigned long>(total_bytes), static_cast<unsigned long>(millis() - tc0));
+    err = esp_lcd_panel_draw_bitmap(this->panel_, x_start, y_start, x_start + w, y_start + h, scratch);
+  } else if (tightly_packed) {
     err = esp_lcd_panel_draw_bitmap(this->panel_, x_start, y_start, x_start + w, y_start + h, ptr);
   } else {
     for (int y = 0; y != h; y++) {
