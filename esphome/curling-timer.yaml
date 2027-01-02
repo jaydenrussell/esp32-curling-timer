@@ -1011,7 +1011,7 @@ lvgl:
         x: -378
         y: 0
         width: 210
-        height: 506
+        height: 262
         text_font: font_cnt_lato_bold
         text_align: CENTER
         long_mode: CLIP
@@ -1023,7 +1023,7 @@ lvgl:
         x: -155
         y: 0
         width: 210
-        height: 506
+        height: 262
         text_font: font_cnt_lato_bold
         text_align: CENTER
         long_mode: CLIP
@@ -1035,7 +1035,7 @@ lvgl:
         x: 0
         y: 0
         width: 88
-        height: 506
+        height: 262
         text_font: font_cnt_lato_bold
         text_align: CENTER
         long_mode: CLIP
@@ -1047,7 +1047,7 @@ lvgl:
         x: 155
         y: 0
         width: 210
-        height: 506
+        height: 262
         text_font: font_cnt_lato_bold
         text_align: CENTER
         long_mode: CLIP
@@ -1059,7 +1059,7 @@ lvgl:
         x: 378
         y: 0
         width: 210
-        height: 506
+        height: 262
         text_font: font_cnt_lato_bold
         text_align: CENTER
         long_mode: CLIP
@@ -1071,7 +1071,7 @@ lvgl:
         x: -644
         y: 0
         width: 210
-        height: 506
+        height: 262
         text_font: font_cnt_lato_bold
         text_align: CENTER
         long_mode: CLIP
@@ -1083,7 +1083,7 @@ lvgl:
         x: -421
         y: 0
         width: 210
-        height: 506
+        height: 262
         text_font: font_cnt_lato_bold
         text_align: CENTER
         long_mode: CLIP
@@ -1095,7 +1095,7 @@ lvgl:
         x: -266
         y: 0
         width: 88
-        height: 506
+        height: 262
         text_font: font_cnt_lato_bold
         text_align: CENTER
         long_mode: CLIP
@@ -1107,7 +1107,7 @@ lvgl:
         x: -111
         y: 0
         width: 210
-        height: 506
+        height: 262
         text_font: font_cnt_lato_bold
         text_align: CENTER
         long_mode: CLIP
@@ -1119,7 +1119,7 @@ lvgl:
         x: 111
         y: 0
         width: 210
-        height: 506
+        height: 262
         text_font: font_cnt_lato_bold
         text_align: CENTER
         long_mode: CLIP
@@ -1131,7 +1131,7 @@ lvgl:
         x: 266
         y: 0
         width: 88
-        height: 506
+        height: 262
         text_font: font_cnt_lato_bold
         text_align: CENTER
         long_mode: CLIP
@@ -1143,7 +1143,7 @@ lvgl:
         x: 421
         y: 0
         width: 210
-        height: 506
+        height: 262
         text_font: font_cnt_lato_bold
         text_align: CENTER
         long_mode: CLIP
@@ -1155,7 +1155,7 @@ lvgl:
         x: 644
         y: 0
         width: 210
-        height: 506
+        height: 262
         text_font: font_cnt_lato_bold
         text_align: CENTER
         long_mode: CLIP
@@ -1325,13 +1325,98 @@ lvgl:
         recolor: true
         text: ""
     - label:
-        id: lbl_clk
-        align: BOTTOM_RIGHT
+        id: clk_h1
+        align: BOTTOM_LEFT
         x: 0
         y: -12
-        width: 422
+        width: 30
+        height: 40
         text_font: font_footer_lato_bold
-        text_align: RIGHT
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: clk_h2
+        align: BOTTOM_LEFT
+        x: 0
+        y: -12
+        width: 30
+        height: 40
+        text_font: font_footer_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: clk_c1
+        align: BOTTOM_LEFT
+        x: 0
+        y: -18
+        width: 16
+        height: 40
+        text_font: font_footer_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ":"
+        hidden: true
+    - label:
+        id: clk_m1
+        align: BOTTOM_LEFT
+        x: 0
+        y: -12
+        width: 30
+        height: 40
+        text_font: font_footer_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: clk_m2
+        align: BOTTOM_LEFT
+        x: 0
+        y: -12
+        width: 30
+        height: 40
+        text_font: font_footer_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: clk_c2
+        align: BOTTOM_LEFT
+        x: 0
+        y: -18
+        width: 16
+        height: 40
+        text_font: font_footer_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ":"
+        hidden: true
+    - label:
+        id: clk_s1
+        align: BOTTOM_LEFT
+        x: 0
+        y: -12
+        width: 30
+        height: 40
+        text_font: font_footer_lato_bold
+        text_align: CENTER
+        long_mode: CLIP
+        text: ""
+        hidden: true
+    - label:
+        id: clk_s2
+        align: BOTTOM_LEFT
+        x: 0
+        y: -12
+        width: 30
+        height: 40
+        text_font: font_footer_lato_bold
+        text_align: CENTER
         long_mode: CLIP
         text: ""
         hidden: true
@@ -1443,17 +1528,20 @@ interval:
           lv_label_set_text(id(lbl_header), new_text.c_str());
       - lambda: |-
           if (esphome::curling_engine::g_display_paused.load()) return;
-          int y = id(g_snap).show_pace ? -140 : 0;
+          int base_y = id(g_snap).show_pace ? -140 : 0;
           static int last_y = INT_MIN;
-          if (y != last_y) {
-            last_y = y;
-            lv_obj_set_y(id(cntA_m1), y); lv_obj_set_y(id(cntA_m2), y);
-            lv_obj_set_y(id(cntA_c1), y); lv_obj_set_y(id(cntA_s1), y);
-            lv_obj_set_y(id(cntA_s2), y);
-            lv_obj_set_y(id(cntB_h1), y); lv_obj_set_y(id(cntB_h2), y);
-            lv_obj_set_y(id(cntB_c1), y); lv_obj_set_y(id(cntB_m1), y);
-            lv_obj_set_y(id(cntB_m2), y); lv_obj_set_y(id(cntB_c2), y);
-            lv_obj_set_y(id(cntB_s1), y); lv_obj_set_y(id(cntB_s2), y);
+          if (base_y != last_y) {
+            last_y = base_y;
+            int fc = id(engine)->get_font_countdown();
+            int colon_off = (fc == 4) ? -32 : 0;
+            lv_obj_set_y(id(cntA_m1), base_y); lv_obj_set_y(id(cntA_m2), base_y);
+            lv_obj_set_y(id(cntA_s1), base_y); lv_obj_set_y(id(cntA_s2), base_y);
+            lv_obj_set_y(id(cntB_h1), base_y); lv_obj_set_y(id(cntB_h2), base_y);
+            lv_obj_set_y(id(cntB_m1), base_y); lv_obj_set_y(id(cntB_m2), base_y);
+            lv_obj_set_y(id(cntB_s1), base_y); lv_obj_set_y(id(cntB_s2), base_y);
+            lv_obj_set_y(id(cntA_c1), base_y + colon_off);
+            lv_obj_set_y(id(cntB_c1), base_y + colon_off);
+            lv_obj_set_y(id(cntB_c2), base_y + colon_off);
           }
           auto set_hidden = [](lv_obj_t *obj, bool hidden) {
           #if LVGL_VERSION_MAJOR > 9 || (LVGL_VERSION_MAJOR == 9 && LVGL_VERSION_MINOR >= 6)
@@ -1855,28 +1943,48 @@ interval:
             std::string txt(1, c);
             lv_label_set_text(lbl, txt.c_str());
           };
-          // Cache clock visibility the same way as the countdown: re-setting
-          // hidden/visible every tick repaints the whole footer clock group
-          // (including the seconds and minutes digits) on every 1 Hz tick.
-          static bool last_clk_visible = true;
-          auto set_hidden_clk = [&set_hidden](lv_obj_t *obj, bool hidden) {
-            if (obj == nullptr) return;
-            if (last_clk_visible == hidden) return;
-            last_clk_visible = hidden;
-            set_hidden(obj, hidden);
-          };
           std::string mode = id(g_display_test_mode);
           auto &s = id(g_snap);
           bool show = (mode == "normal") && s.show_date_time;
           const int tlen = static_cast<int>(strlen(s.time_text));
           const bool valid = tlen >= 8 && strchr(s.time_text, ':') != nullptr;
+          static bool last_clk_visible = true;
+          auto set_hidden_clk = [&set_hidden](lv_obj_t *obj, bool hidden) {
+            if (obj == nullptr) return;
+            set_hidden(obj, hidden);
+          };
           if (!show || !valid) {
-            set_hidden_clk(id(lbl_clk), true);
+            if (last_clk_visible) {
+              last_clk_visible = false;
+              set_hidden_clk(id(clk_h1), true); set_hidden_clk(id(clk_h2), true);
+              set_hidden_clk(id(clk_c1), true); set_hidden_clk(id(clk_m1), true);
+              set_hidden_clk(id(clk_m2), true); set_hidden_clk(id(clk_c2), true);
+              set_hidden_clk(id(clk_s1), true); set_hidden_clk(id(clk_s2), true);
+            }
             return;
           }
-          set_hidden_clk(id(lbl_clk), false);
-          lv_label_set_text(id(lbl_clk), s.time_text);
-          lv_obj_set_style_text_color(id(lbl_clk), lv_color_hex(parse_hex(s.footer_color)), 0);
+          if (!last_clk_visible) {
+            last_clk_visible = true;
+            set_hidden_clk(id(clk_h1), false); set_hidden_clk(id(clk_h2), false);
+            set_hidden_clk(id(clk_c1), false); set_hidden_clk(id(clk_m1), false);
+            set_hidden_clk(id(clk_m2), false); set_hidden_clk(id(clk_c2), false);
+            set_hidden_clk(id(clk_s1), false); set_hidden_clk(id(clk_s2), false);
+          }
+          lv_label_set_text(id(clk_h1), std::string(1, s.time_text[0]).c_str());
+          lv_label_set_text(id(clk_h2), std::string(1, s.time_text[1]).c_str());
+          lv_label_set_text(id(clk_m1), std::string(1, s.time_text[3]).c_str());
+          lv_label_set_text(id(clk_m2), std::string(1, s.time_text[4]).c_str());
+          lv_label_set_text(id(clk_s1), std::string(1, s.time_text[6]).c_str());
+          lv_label_set_text(id(clk_s2), std::string(1, s.time_text[7]).c_str());
+          uint32_t color = parse_hex(s.footer_color);
+          lv_obj_set_style_text_color(id(clk_h1), lv_color_hex(color), 0);
+          lv_obj_set_style_text_color(id(clk_h2), lv_color_hex(color), 0);
+          lv_obj_set_style_text_color(id(clk_c1), lv_color_hex(color), 0);
+          lv_obj_set_style_text_color(id(clk_m1), lv_color_hex(color), 0);
+          lv_obj_set_style_text_color(id(clk_m2), lv_color_hex(color), 0);
+          lv_obj_set_style_text_color(id(clk_c2), lv_color_hex(color), 0);
+          lv_obj_set_style_text_color(id(clk_s1), lv_color_hex(color), 0);
+          lv_obj_set_style_text_color(id(clk_s2), lv_color_hex(color), 0);
       - lambda: |-
           // Only re-apply fonts when the web UI changed one (dirty flag).
           // Avoids touching LVGL/MSPI every tick when fonts are unchanged.
@@ -1914,11 +2022,57 @@ interval:
           lv_obj_set_style_text_font(id(cntB_c2), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(cntB_s1), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(cntB_s2), cnt_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          // Montserrat (font 4) has taller digits; give its labels a taller box
+          // so the ink stays vertically centered at the new 262px baseline.
+          if (fc == 4) {
+            lv_obj_set_height(id(cntA_m1), 284); lv_obj_set_height(id(cntA_m2), 284);
+            lv_obj_set_height(id(cntA_c1), 284); lv_obj_set_height(id(cntA_s1), 284);
+            lv_obj_set_height(id(cntA_s2), 284);
+            lv_obj_set_height(id(cntB_h1), 284); lv_obj_set_height(id(cntB_h2), 284);
+            lv_obj_set_height(id(cntB_c1), 284); lv_obj_set_height(id(cntB_m1), 284);
+            lv_obj_set_height(id(cntB_m2), 284); lv_obj_set_height(id(cntB_c2), 284);
+            lv_obj_set_height(id(cntB_s1), 284); lv_obj_set_height(id(cntB_s2), 284);
+          } else {
+            lv_obj_set_height(id(cntA_m1), 262); lv_obj_set_height(id(cntA_m2), 262);
+            lv_obj_set_height(id(cntA_c1), 262); lv_obj_set_height(id(cntA_s1), 262);
+            lv_obj_set_height(id(cntA_s2), 262);
+            lv_obj_set_height(id(cntB_h1), 262); lv_obj_set_height(id(cntB_h2), 262);
+            lv_obj_set_height(id(cntB_c1), 262); lv_obj_set_height(id(cntB_m1), 262);
+            lv_obj_set_height(id(cntB_m2), 262); lv_obj_set_height(id(cntB_c2), 262);
+            lv_obj_set_height(id(cntB_s1), 262); lv_obj_set_height(id(cntB_s2), 262);
+          }
           // Footer date / game name / clock digits all use the SAME footer font
           // and the SAME y offset so they stay vertically aligned on LVGL.
           lv_obj_set_style_text_font(id(lbl_game), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
           lv_obj_set_style_text_font(id(lbl_date), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
-          lv_obj_set_style_text_font(id(lbl_clk), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(clk_h1), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(clk_h2), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(clk_c1), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(clk_m1), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(clk_m2), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(clk_c2), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(clk_s1), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          lv_obj_set_style_text_font(id(clk_s2), footer_f, LV_PART_MAIN | LV_STATE_DEFAULT);
+          // Lay out the clock glyphs right-to-left using the footer font's
+          // real advances so the group sits flush against the right edge.
+          {
+            const char *clk_text = "HH:MM:SS";
+            lv_font_glyph_dsc_t dsc;
+            int adv[8];
+            int total = 0;
+            for (int i = 0; i < 8; i++) {
+              lv_font_get_glyph_dsc(footer_f, &dsc, clk_text[i], clk_text[i + 1]);
+              adv[i] = dsc.adv_w;
+              total += adv[i];
+            }
+            int x = 1280 - total;
+            lv_obj_t *objs[8] = {id(clk_h1), id(clk_h2), id(clk_c1), id(clk_m1),
+                                 id(clk_m2), id(clk_c2), id(clk_s1), id(clk_s2)};
+            for (int i = 0; i < 8; i++) {
+              lv_obj_set_x(objs[i], x);
+              x += adv[i];
+            }
+          }
 
   - interval: 5s
     then:
@@ -1997,6 +2151,20 @@ interval:
             id(pulse_relay_3).execute(static_cast<int>(ring.duration_ms_3 ? ring.duration_ms_3 : ring.duration_ms));
           if (ring.mask & ::esphome::curling_engine::BELL_RELAY_4)
             id(pulse_relay_4).execute(static_cast<int>(ring.duration_ms_4 ? ring.duration_ms_4 : ring.duration_ms));
+      - lambda: |-
+          auto &s = id(g_snap);
+          int base_y = s.show_pace ? -140 : 0;
+          int fc = id(engine)->get_font_countdown();
+          int colon_off = (fc == 4) ? -32 : 0;
+          int bob = 0;
+          if (s.is_pregame) {
+            float phase = (float)(millis() % 1600) / 1600.0f;
+            bob = (int)(30.0f * sinf(phase * 6.2831853f));
+          }
+          int cy = base_y + colon_off + bob;
+          lv_obj_set_y(id(cntA_c1), cy);
+          lv_obj_set_y(id(cntB_c1), cy);
+          lv_obj_set_y(id(cntB_c2), cy);
 
   - interval: 5s
     then:
