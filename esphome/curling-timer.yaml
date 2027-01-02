@@ -318,7 +318,7 @@ external_components:
   - source:
       type: git
       url: https://github.com/jaydenrussell/esp32-curling-timer
-      ref: v2027.01.025
+      ref: v2027.01.026
       path: external_components   # required: ESPHome only auto-scans
                                   # components/ and esphome/components/
     components: [curling_engine, web_editor, lt8912b, calendar_import]
@@ -419,29 +419,29 @@ font:
   # All fonts are bpp:8 for smooth rasterization.
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Regular.ttf"
     id: font_cnt_lato_reg
-    size: 280
+    size: 340
     bpp: 8
     glyphs: ["0123456789", ":"]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/lato/Lato-Bold.ttf"
     id: font_cnt_lato_bold
-    size: 280
+    size: 340
     bpp: 8
     glyphs: ["0123456789", ":"]
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/robotomono/RobotoMono%5Bwght%5D.ttf"
     id: font_cnt_mono
-    size: 280
+    size: 340
     bpp: 8
     glyphs: ["0123456789", ":"]
   # Source Code Pro — excellent tabular digits, recommended monospace alternative.
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/sourcecodepro/SourceCodePro%5Bwght%5D.ttf"
     id: font_cnt_source_code_pro
-    size: 280
+    size: 340
     bpp: 8
     glyphs: ["0123456789", ":"]
   # Montserrat — geometric sans, larger display size (~305px), added as a selectable countdown font.
   - file: "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat%5Bwght%5D.ttf"
     id: font_cnt_montserrat
-    size: 305
+    size: 380
     bpp: 8
     glyphs: ["0123456789", ":"]
   # ── Footer (proportional or monospace) ──
@@ -1008,9 +1008,9 @@ lvgl:
     - label:
         id: cntA_m1
         align: CENTER
-        x: -312
-        y: -45
-        width: 184
+        x: -378
+        y: 0
+        width: 210
         height: 506
         text_font: font_cnt_lato_bold
         text_align: CENTER
@@ -1020,9 +1020,9 @@ lvgl:
     - label:
         id: cntA_m2
         align: CENTER
-        x: -128
-        y: -45
-        width: 184
+        x: -155
+        y: 0
+        width: 210
         height: 506
         text_font: font_cnt_lato_bold
         text_align: CENTER
@@ -1033,8 +1033,8 @@ lvgl:
         id: cntA_c1
         align: CENTER
         x: 0
-        y: -45
-        width: 72
+        y: 0
+        width: 88
         height: 506
         text_font: font_cnt_lato_bold
         text_align: CENTER
@@ -1044,9 +1044,9 @@ lvgl:
     - label:
         id: cntA_s1
         align: CENTER
-        x: 128
-        y: -45
-        width: 184
+        x: 155
+        y: 0
+        width: 210
         height: 506
         text_font: font_cnt_lato_bold
         text_align: CENTER
@@ -1056,9 +1056,9 @@ lvgl:
     - label:
         id: cntA_s2
         align: CENTER
-        x: 312
-        y: -45
-        width: 184
+        x: 378
+        y: 0
+        width: 210
         height: 506
         text_font: font_cnt_lato_bold
         text_align: CENTER
@@ -1068,9 +1068,9 @@ lvgl:
     - label:
         id: cntB_h1
         align: CENTER
-        x: -532
-        y: -45
-        width: 184
+        x: -644
+        y: 0
+        width: 210
         height: 506
         text_font: font_cnt_lato_bold
         text_align: CENTER
@@ -1080,9 +1080,9 @@ lvgl:
     - label:
         id: cntB_h2
         align: CENTER
-        x: -348
-        y: -45
-        width: 184
+        x: -421
+        y: 0
+        width: 210
         height: 506
         text_font: font_cnt_lato_bold
         text_align: CENTER
@@ -1092,9 +1092,9 @@ lvgl:
     - label:
         id: cntB_c1
         align: CENTER
-        x: -220
-        y: -45
-        width: 72
+        x: -266
+        y: 0
+        width: 88
         height: 506
         text_font: font_cnt_lato_bold
         text_align: CENTER
@@ -1104,9 +1104,9 @@ lvgl:
     - label:
         id: cntB_m1
         align: CENTER
-        x: -92
-        y: -45
-        width: 184
+        x: -111
+        y: 0
+        width: 210
         height: 506
         text_font: font_cnt_lato_bold
         text_align: CENTER
@@ -1116,9 +1116,9 @@ lvgl:
     - label:
         id: cntB_m2
         align: CENTER
-        x: 92
-        y: -45
-        width: 184
+        x: 111
+        y: 0
+        width: 210
         height: 506
         text_font: font_cnt_lato_bold
         text_align: CENTER
@@ -1128,9 +1128,9 @@ lvgl:
     - label:
         id: cntB_c2
         align: CENTER
-        x: 220
-        y: -45
-        width: 72
+        x: 266
+        y: 0
+        width: 88
         height: 506
         text_font: font_cnt_lato_bold
         text_align: CENTER
@@ -1140,9 +1140,9 @@ lvgl:
     - label:
         id: cntB_s1
         align: CENTER
-        x: 348
-        y: -45
-        width: 184
+        x: 421
+        y: 0
+        width: 210
         height: 506
         text_font: font_cnt_lato_bold
         text_align: CENTER
@@ -1152,9 +1152,9 @@ lvgl:
     - label:
         id: cntB_s2
         align: CENTER
-        x: 532
-        y: -45
-        width: 184
+        x: 644
+        y: 0
+        width: 210
         height: 506
         text_font: font_cnt_lato_bold
         text_align: CENTER
